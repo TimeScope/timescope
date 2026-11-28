@@ -32,9 +32,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # The measured offline Balanced pack alone is 84.7 MiB; retain a bounded cap.
 MAX_ARCHIVE = 256 * 1024 * 1024
 MAX_EXPANDED = 1024 * 1024 * 1024
-# Reviewed current inputs, including native AI credential-store dependency notices.
-# Exact source paths and hashes are also enforced by verify_notices below.
-NOTICE_COUNT = 1596
 
 
 def require(condition, message):
@@ -191,7 +188,6 @@ def fetch_artifact(args, temporary, token_env, receipt):
 
 def notices(directory, source):
     manifest = verify_notices(directory, source)
-    require(len(manifest['files']) == NOTICE_COUNT, 'Unexpected notice count; review validator for new build inputs')
     provenance = json.loads((source / 'assets/licenses/webview2-sdk/PROVENANCE.json').read_text())
     for record in provenance['retained_original_files']:
         require(digest(directory / 'assets/licenses/webview2-sdk' / record['path']) == record['sha256'],

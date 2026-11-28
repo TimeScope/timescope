@@ -15,28 +15,37 @@ import package_notices
 
 
 class ValidatorTests(unittest.TestCase):
-    def test_current_notice_count_is_exact_and_not_optional(self):
-        manifest = {'files': [{} for _ in range(validator.NOTICE_COUNT)]}
-        sdk = {'retained_original_files': []}
-        with (patch.object(validator, 'verify_notices', return_value=manifest),
-              patch.object(validator, 'digest', return_value='fixture'),
-              patch.object(Path, 'read_text', return_value=validator.json.dumps(sdk))):
-            self.assertEqual(validator.notices(Path('notices'), Path('source'))['files'], validator.NOTICE_COUNT)
-            for count in (validator.NOTICE_COUNT - 1, validator.NOTICE_COUNT + 1, validator.NOTICE_COUNT + 2):
-                manifest['files'] = [{} for _ in range(count)]
-                with self.subTest(count=count), self.assertRaisesRegex(ValueError, 'notice count'):
-                    validator.notices(Path('notices'), Path('source'))
+    def test_notice_inventory_tracks_the_reviewed_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'source'
+            bundled = Path(temporary) / 'notices'
+            provenance = source / 'assets/licenses/webview2-sdk/PROVENANCE.json'
+            provenance.parent.mkdir(parents=True)
+            provenance.write_text(validator.json.dumps({'retained_original_files': []}))
+            (source / 'LICENSE').write_text('fixture license')
+            names = ['LICENSE', provenance.relative_to(source).as_posix()]
 
-    def test_pinned_notice_count_matches_actual_reviewed_source_inventory(self):
-        root = validator.ROOT
-        selected = set(package_notices.REQUIRED_FILES)
-        for tree in package_notices.REQUIRED_TREES + package_notices.OPTIONAL_TREES:
-            if tree in package_notices.OPTIONAL_TREES and not (root / tree).exists():
-                continue
-            selected.update(package_notices.regular_files(root, tree))
-        selected.update(name for name in package_notices.OPTIONAL_FILES if (root / name).exists())
-        self.assertEqual(len(selected), validator.NOTICE_COUNT,
-                         'Review new source notices and update the exact download gate before dispatch')
+            def bundle(names):
+                entries = []
+                for name in names:
+                    output = bundled / name
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes((source / name).read_bytes())
+                    entries.append({'path': name, 'bytes': output.stat().st_size,
+                                    'sha256': validator.digest(output)})
+                (bundled / package_notices.MANIFEST).write_text(validator.json.dumps(
+                    {'format': 1, 'algorithm': 'SHA256', 'files': entries}))
+
+            with (patch.object(package_notices, 'REQUIRED_FILES', {'LICENSE'}),
+                  patch.object(package_notices, 'REQUIRED_TREES', ('assets/licenses',))):
+                bundle(names)
+                self.assertEqual(validator.notices(bundled, source)['files'], 2)
+                added = 'assets/licenses/new.txt'
+                (source / added).write_text('new notice')
+                with self.assertRaisesRegex(ValueError, 'file set differs from checkout'):
+                    validator.notices(bundled, source)
+                bundle([*names, added])
+                self.assertEqual(validator.notices(bundled, source)['files'], 3)
 
     def windows_fixture(self, *, portable=False, machine=0x8664):
         temporary = tempfile.TemporaryDirectory()

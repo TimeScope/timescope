@@ -23,6 +23,19 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertEqual(len(metadata['versions']), 9)
         self.assertEqual(set(metadata['versions'].values()), {metadata['version']})
 
+    def test_lockfile_patch_entries_are_not_packages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            lockfile = root/'Cargo.lock'
+            packages = lockfile.read_text()
+            unused = '\n[[patch.unused]]\nname = "chronoscope"\nversion = "9.9.9"\n'
+            lockfile.write_text(packages + unused)
+            self.assertEqual(check_metadata(root)['version'], '0.15.3')
+            lockfile.write_text(packages + unused.replace('patch.unused', 'package'))
+            with self.assertRaisesRegex(ValueError, 'Cargo.lock must contain one chronoscope package'):
+                check_metadata(root)
+
     def test_manifest_and_lock_mismatches_are_detected(self):
         for name in ['frontend/package.json', 'frontend/package-lock.json', 'Cargo.lock']:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:

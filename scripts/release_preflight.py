@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFESTS = ['Cargo.toml', 'src-tauri/Cargo.toml', 'package.json',
@@ -36,9 +37,10 @@ def check_metadata(root=ROOT, for_release=False):
     lock = json.loads((root/'frontend/package-lock.json').read_text())
     versions['frontend/package-lock.json:version'] = lock['version']
     versions['frontend/package-lock.json:packages/root'] = lock['packages']['']['version']
-    packages = (root/'Cargo.lock').read_text().split('[[package]]')[1:]
+    with (root/'Cargo.lock').open('rb') as lockfile:
+        packages = tomllib.load(lockfile).get('package', [])
     for name in ['chronoscope', 'chronoscope-desktop']:
-        matches = [literal(block, 'version') for block in packages if literal(block, 'name') == name]
+        matches = [package.get('version') for package in packages if package.get('name') == name]
         if len(matches) != 1:
             raise ValueError(f'Cargo.lock must contain one {name} package')
         versions['Cargo.lock:'+name] = matches[0]
