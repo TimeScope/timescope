@@ -1,4 +1,8 @@
-use chronoscope::{display::GridRequest, model::*, store::DataStore};
+use chronoscope::{
+    display::{DensityShape, DisplayOptions, GridRequest},
+    model::*,
+    store::DataStore,
+};
 use std::collections::BTreeSet;
 
 #[test]
@@ -60,9 +64,8 @@ fn check_viewports(with_geometry: bool) {
         }
     }
     store.load_events(events.clone()).unwrap();
-    store
-        .selection_changed(&events.iter().step_by(5).map(|e| e.id).collect())
-        .unwrap();
+    let selected: BTreeSet<_> = events.iter().step_by(5).map(|e| e.id).collect();
+    store.selection_changed(&selected).unwrap();
     let viewports = [
         GeoBounds {
             west: -180.,
@@ -147,30 +150,109 @@ fn check_viewports(with_geometry: bool) {
                 expected,
                 "{filter:?}, {viewport:?}"
             );
-            let packet = store
-                .display_grid(
-                    filter,
-                    Some(viewport),
-                    GridRequest {
-                        level: 4,
-                        minutes: 0,
-                        partition: "all",
-                        weight: "count",
-                        limit: 4000,
-                    },
-                )
-                .unwrap();
             let count:usize=store.connection.query_row(&format!("SELECT count(*) FROM events e WHERE ({base}) AND ({spatial}) AND e.lat IS NOT NULL AND e.lon IS NOT NULL"),rusqlite::params_from_iter(&args),|r|r.get(0)).unwrap();
-            assert_eq!(packet.count, count);
-            for bin in packet.bins {
-                assert_eq!(
-                    store
-                        .display_members(filter, None, &[bin.cell])
-                        .unwrap()
-                        .len(),
-                    bin.count
-                );
+            for shape in [DensityShape::Square, DensityShape::Hexagon] {
+                let packet = store
+                    .display_grid(
+                        filter,
+                        Some(viewport),
+                        GridRequest {
+                            shape,
+                            level: 4,
+                            minutes: 0,
+                            partition: "all",
+                            weight: "count",
+                            limit: 4000,
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(packet.count, count);
+                let cells: Vec<_> = packet.bins.iter().map(|bin| bin.cell.clone()).collect();
+                let union = store.display_members(filter, None, &cells).unwrap();
+                assert_eq!(union.len(), count);
+                for bin in packet.bins {
+                    let members = store
+                        .display_members(filter, None, std::slice::from_ref(&bin.cell))
+                        .unwrap();
+                    assert_eq!(members.len(), bin.count);
+                    assert_eq!(members.intersection(&selected).count(), bin.selected_count);
+                    let (cell_filter, mut cell_args) =
+                        DataStore::display_cell_sql(&bin.cell).unwrap();
+                    let mut scoped_args = args.clone();
+                    scoped_args.append(&mut cell_args);
+                    let table_ids = store.connection.prepare(&format!("SELECT e.id FROM events e WHERE ({base}) AND ({spatial}) AND ({cell_filter})"))
+                        .unwrap().query_map(rusqlite::params_from_iter(&scoped_args), |r| r.get::<_, String>(0))
+                        .unwrap().map(|id| id.unwrap().parse::<u64>().unwrap()).collect::<BTreeSet<_>>();
+                    assert_eq!(table_ids, members);
+                }
             }
         }
     }
+}
+
+#[test]
+fn h3_density_matches_reference_index_and_retains_pentagons() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = DataStore::new(dir.path()).unwrap();
+    let template = chronoscope::demo::dataset().events.remove(0);
+    let pentagon = h3o::Resolution::Two.pentagons().next().unwrap();
+    let center = h3o::LatLng::from(pentagon);
+    let points = [
+        (45., 40.),
+        (center.lat(), center.lng()),
+        (10., -180.),
+        (10., 180.),
+    ];
+    let events: Vec<_> = points
+        .into_iter()
+        .enumerate()
+        .map(|(i, (lat, lon))| {
+            let mut event = template.clone();
+            event.id = i as u64 + 1;
+            event.lat = Some(lat);
+            event.lon = Some(lon);
+            event.geometry_wkt = None;
+            event.location_kind = None;
+            event
+        })
+        .collect();
+    store.load_events(events).unwrap();
+    let packet = store
+        .display_grid(
+            &Filter::default(),
+            None,
+            GridRequest {
+                shape: DensityShape::Hexagon,
+                level: 2,
+                minutes: 0,
+                partition: "all",
+                weight: "count",
+                limit: 4000,
+            },
+        )
+        .unwrap();
+    assert_eq!(packet.count, 4);
+    assert_eq!(packet.bins.len(), 3);
+    // The H3 docs use this coordinate pair and resolution as a worked example.
+    let reference = packet
+        .bins
+        .iter()
+        .find(|bin| bin.cell.hex_id.as_deref() == Some("822d57fffffffff"))
+        .unwrap();
+    assert_eq!(reference.boundary.as_ref().unwrap().len(), 6);
+    let polar_exception = packet
+        .bins
+        .iter()
+        .find(|bin| bin.cell.hex_id.as_ref() == Some(&pentagon.to_string()))
+        .unwrap();
+    assert_eq!(polar_exception.count, 1);
+    let seam = packet.bins.iter().find(|bin| bin.count == 2).unwrap();
+    assert_eq!(
+        store
+            .display_members(&Filter::default(), None, std::slice::from_ref(&seam.cell))
+            .unwrap(),
+        BTreeSet::from([3, 4])
+    );
+    let options: DisplayOptions = serde_json::from_str(r#"{"mode":"density"}"#).unwrap();
+    assert_eq!(options.density_shape, DensityShape::Square);
 }

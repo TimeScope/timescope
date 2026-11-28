@@ -93,6 +93,7 @@ rand_xoshiro = "=0.6.0"
 rustfft = "=6.4.1"
 petgraph = { version = "=0.8.3", default-features = false, features = ["std"] }
 strsim = "=0.11.1"
+h3o = { version = "=0.11.1", default-features = false }
 
 [profile.dev]
 debug = 0

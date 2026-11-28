@@ -70,8 +70,6 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
     );
     assert.equal(desktopConfig.productName, "TimeScope");
     assert.equal(desktopConfig.identifier, "org.timescope.desktop");
-    assert.equal(await page.locator("#vfx-smooth-playback, .smooth-playback-controls").count(), 0);
-    await page.evaluate(() => localStorage.setItem("chronoscope-smooth-playback", "false"));
     await page.reload();
     await page.waitForFunction(() => window.__chronoscope?.snapshot?.count === 100000 && !window.__chronoscope.busy);
     await page.evaluate(() => window.__chronoscope.sceneIdle());
@@ -80,7 +78,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
       action: "configure", speed: 0.25, increment_seconds: 60, fade_amount: 50,
     }));
     pass(
-      "Automatic graphics survives reload and ignores the retired manual opt-out without reserving a bottom bar",
+      "Automatic graphics resumes after reloading the 100,000-event workspace",
     );
     pass(
       "Full application imports 100k real records and retains ordinary workspace controls",

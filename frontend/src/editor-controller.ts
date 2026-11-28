@@ -4,6 +4,7 @@ export interface EditorTarget {
   id: string;
   revision: number;
   originalWkt: string;
+  originalTime: number;
 }
 /** Primitive UI identity captured before a local scene-only RPC. */
 export interface SceneSyncFence {

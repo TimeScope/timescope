@@ -45,13 +45,12 @@ await withLocalApp(
       "SI chat",
     );
     await page.locator("#si-settings").click();
-    assert.equal(
-      await page.locator("#ai-service-options").getAttribute("aria-label"),
-      "Super Intelligence settings",
-    );
+    const category = page.locator("#preferences-tab-ai");
+    assert.equal(await category.getAttribute("aria-selected"), "true");
+    assert.equal(await category.innerText(), "SI chat");
     assert.match(
       await page.locator("#si-service-heading").textContent(),
-      /SI service/,
+      /AI service|SI service/,
     );
     await page.locator("[data-close]").last().click();
 

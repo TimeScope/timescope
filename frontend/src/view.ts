@@ -15,7 +15,6 @@ import {
   Viewer,
   Cartesian2,
   Cartesian3,
-  Cartesian4,
   Cartographic,
   Color,
   CreditDisplay,
@@ -64,7 +63,7 @@ import {
   type DisplayCell,
 } from "./display-options";
 import { trailEdges } from "./display-math";
-import { timeAxisTicks, timeElevationFraction } from "./time-axis";
+import { timeElevationFraction } from "./time-axis";
 import { groundWindow, spaceTimePadding } from "./space-time-frame";
 import { flatLineGeometry, flatLineVertexShader } from "./flat-lines";
 import { ResidentPlayback } from "./resident-playback";
@@ -579,6 +578,11 @@ export class SpaceTimeView {
       tilt: number;
     };
   };
+  get mapPanActive() {
+    const drag = this.drag;
+    return this.mode === "map" && !!drag?.moved && drag.button === 0 &&
+      !drag.box && !drag.orbit && !drag.navigation;
+  }
   private triangleImage = "";
   private renderErrors = 0;
   private idleTimer?: ReturnType<typeof setTimeout>;
@@ -2417,17 +2421,12 @@ export class SpaceTimeView {
       this.setFocus(this.focusFraction);
       return;
     }
-    const [w, , e, n] = this.sceneBounds();
-    const altitude = this.physicalAltitude;
-    if (altitude && (navigation || !this.axisAltitudeRange))
+    const [w, , , n] = this.sceneBounds();
+    if (navigation || !this.axisAltitudeRange)
       this.axisAltitudeRange = this.altitudeSummary();
-    const summary = altitude ? this.axisAltitudeRange! : null;
-    const base = altitude
-      ? Math.min(0, summary!.minimum)
-      : this.centerGroundHeight() + 2;
-    const sourceTop = altitude
-      ? Math.max(base + 1, summary!.maximum)
-      : base + this.timeHeightMeters;
+    const summary = this.axisAltitudeRange;
+    const base = Math.min(0, summary.minimum);
+    const sourceTop = Math.max(base + 1, summary.maximum);
     // Crop the annotation to the visible elevation range when zoomed below
     // the full Time column. Source time/altitude positions are never shifted.
     const top =
@@ -2493,17 +2492,6 @@ export class SpaceTimeView {
     this.axisFrame = {lon,lat,base,span:sourceTop-base,top};
     const position = (fraction: number) =>
       Cartesian3.fromDegrees(lon, lat, top + (base - top) * fraction);
-    const atTime = (epoch: number) =>
-      Cartesian3.fromDegrees(
-        lon,
-        lat,
-        base +
-          timeElevationFraction(epoch, this.lo, this.hi) * (sourceTop - base),
-      );
-    const axisLo =
-      sourceTop > base
-        ? this.hi - ((top - base) / (sourceTop - base)) * (this.hi - this.lo)
-        : this.hi;
     const color =
       this.theme === "light"
         ? Color.fromCssColorString("#3a5264").withAlpha(0.38)
@@ -2515,69 +2503,24 @@ export class SpaceTimeView {
         material: Material.fromType("Color", { color }),
       });
     line([position(0), position(1)]);
-    const projection = Matrix4.multiply(
-      this.camera.frustum.projectionMatrix,
-      this.camera.viewMatrix,
-      new Matrix4(),
-    );
-    const clip = (epoch: number): [number, number, number, number] => {
-      const p = this.cameraWorldPosition(atTime(epoch));
-      const q = Matrix4.multiplyByVector(
-        projection,
-        new Cartesian4(p.x, p.y, p.z, 1),
-        new Cartesian4(),
+    const first = this.project(position(0)),
+      last = this.project(position(1));
+    const count =
+      first && last && Math.hypot(first.x - last.x, first.y - last.y) > 140
+        ? 4
+        : 1;
+    for (let i = 1; i <= count; i++) {
+      const fraction = i / count;
+      const meters = top + (base - top) * fraction;
+      this.label(
+        `${Math.abs(meters) >= 1000 ? (meters / 1000).toFixed(1) + " km" : meters.toFixed(Math.abs(meters) < 10 ? 1 : 0) + " m"}`,
+        position(fraction),
+        "altitude-label",
       );
-      return [q.x, q.y, q.z, q.w];
-    };
-    const ticks = timeAxisTicks(
-      axisLo,
-      this.hi,
-      clip(axisLo),
-      clip(this.hi),
-      width,
-      height,
-    );
-    const visibleTicks =
-      ticks.length > 4
-        ? Array.from(
-            { length: 4 },
-            (_, i) => ticks[Math.round((i * (ticks.length - 1)) / 3)],
-          )
-        : ticks;
-    if (altitude) {
-      const first = this.project(position(0)),
-        last = this.project(position(1));
-      const count =
-        first && last && Math.hypot(first.x - last.x, first.y - last.y) > 140
-          ? 4
-          : 1;
-      for (let i = 1; i <= count; i++) {
-        const fraction = i / count,
-          meters = top + (base - top) * fraction;
-        const p = position(fraction);
-        this.label(
-          `${Math.abs(meters) >= 1000 ? (meters / 1000).toFixed(1) + " km" : meters.toFixed(Math.abs(meters) < 10 ? 1 : 0) + " m"}`,
-          p,
-          "altitude-label",
-        );
-      }
-    } else
-      for (const tick of this.timeHeightMeters > 0 ? visibleTicks : []) {
-        this.label(tick.text, atTime(tick.time), "time-label");
-        line([
-          atTime(tick.time),
-          Cartesian3.fromDegrees(
-            lon + (e - w) * 0.015,
-            lat,
-            base +
-              timeElevationFraction(tick.time, this.lo, this.hi) *
-                (sourceTop - base),
-          ),
-        ]);
-      }
+    }
     if (top > base) {
       this.label(
-        altitude ? "ALTITUDE / m" : "TIME / UTC",
+        "ALTITUDE / m",
         position(0),
         "axis-title",
         new Cartesian2(-14, -22),
@@ -4413,11 +4356,19 @@ export class SpaceTimeView {
       const pixel = new Cartesian2(x, y),
         hit = this.scene.pick(pixel, 7, 7),
         first = hit?.id as PickId | undefined;
+      const isHex = (id: PickId | undefined) =>
+        id?.kind === "cluster" && !!id.bin.cell.hex_id;
+      // The wider event hit target can overlap a neighboring H3 cell. Test
+      // the actual pixel for density geometry before accepting a hex hit.
+      if (this.displayLayer.hasHexDensity) {
+        const exact = this.scene.pick(pixel, 1, 1)?.id as PickId | undefined;
+        if (isHex(exact)) return exact;
+      }
       if (this.resident && hit?.id?.residentEntity !== undefined) {
         const id = this.resident.pick(hit.id.residentEntity, x, y, p => this.project(this.resident!.pointPosition(p.id) || this.pos(p)),!!hit.id.residentSelection);
         if (id) return { kind: "event", id };
       }
-      if (first?.kind) return first;
+      if (first?.kind && !isHex(first)) return first;
       const gis = this.gis.pick(hit);
       if (gis) return gis;
       // Track/axis strokes can be nearer than their coincident marker. Walk the real GPU pick stack;
@@ -4432,7 +4383,7 @@ export class SpaceTimeView {
         (hit) =>
           hit.id?.kind === "event" ||
           hit.id?.kind === "geometry" ||
-          hit.id?.kind === "cluster" ||
+          (hit.id?.kind === "cluster" && !isHex(hit.id)) ||
           hit.id?.kind === "orbit",
       );
       if (item) return item.id as PickId;

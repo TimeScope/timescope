@@ -726,7 +726,9 @@ export class ImportDialog {
             );
             return;
           }
-          if (!alive() || this.hooks.workspace() !== workspace) return;
+          const current = this.hooks.workspace();
+          // A replacement can publish its new workspace before the job response arrives.
+          if (!alive() || (current !== workspace && current !== result.workspace_id)) return;
           completed = true;
           dialog.close();
           try {

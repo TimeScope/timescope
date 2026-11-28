@@ -170,56 +170,9 @@ try {
   pass(
     "Review supports editable tags, per-record acceptance, blank skipping, additive apply and one Undo",
   );
-  await page.click("[data-tab=patterns]");
-  await page.click("#find-patterns");
-  await page.evaluate(() => window.__chronoscope.patternsIdle());
-  await page.waitForSelector("[data-pattern-explain]");
-  await page.locator("[data-pattern-explain]").first().click();
-  await page.waitForFunction(
-    () => !document.querySelector("#focused-ai-provider")?.disabled,
-  );
-  await page.selectOption("#focused-ai-provider", "connected");
-  // Hold this fixture response until cancellation is acknowledged. Taking a
-  // software-rendered screenshot can exceed a fixed model-response delay.
-  holdReplies = true;
-  await page.click("#focused-ai-generate");
-  await page.waitForSelector("#focused-ai-generate[aria-busy=true]");
-  await page.screenshot({ path: path.join(out, "explain-processing.png") });
-  const cancellation = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/invoke") &&
-      response.request().postDataJSON()?.command === "job_cancel",
-  );
-  await page.click("#focused-ai-cancel");
-  assert((await cancellation).ok());
-  holdReplies = false;
-  for (const release of heldReplies) release();
-  heldReplies.clear();
-  await page.waitForFunction(
-    () =>
-      !document
-        .querySelector("#focused-ai-generate")
-        ?.hasAttribute("aria-busy"),
-  );
-  assert.match(await page.textContent(".focused-ai-status"), /cancel/i);
-  while (pending) await new Promise((r) => setTimeout(r, 50));
-  pass(
-    "Explain result has indeterminate AI progress and cancellation without edits",
-  );
-  await page.click("#focused-ai-generate");
-  await page.waitForSelector(".focused-ai-answer");
-  assert.match(
-    await page.textContent(".focused-ai-answer"),
-    /does not establish a cause/,
-  );
-  assert.match(await page.textContent(".focused-ai-result"), /Source evidence/);
-  await page.screenshot({ path: path.join(out, "explain-result.png") });
+  assert(await page.locator('[data-tab="patterns"]').isDisabled());
   assert.equal((await api("si_history")).messages.length, 0);
-  pass(
-    "Pattern explanations show the engine evidence and do not enter SI Chat history",
-  );
-  await page.click("#focused-ai-cancel");
-  await page.click("[data-tab=inspect]");
+  await page.evaluate(() => window.__chronoscope.refresh());
   await openTags();
   await page.click("#focused-ai-generate");
   await page.waitForSelector("#focused-ai-apply:visible");

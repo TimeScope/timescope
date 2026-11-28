@@ -408,7 +408,7 @@ try {
       await popup.inputValue("#si-prompt"),
       "AI draft stays verbatim",
     );
-    assert.equal(await popup.title(), `${full} — Chronoscope`);
+    assert.equal(await popup.title(), `${full} — TimeScope`);
     assert.equal(
       await popup
         .locator(".si-message-assistant > strong")

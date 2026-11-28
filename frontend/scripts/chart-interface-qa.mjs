@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { PNG } from "pngjs";
 import { randomBytes } from "node:crypto";
 import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
 import { roundTripChart } from "./workspace-qa-helpers.mjs";
@@ -289,6 +290,74 @@ try {
     "Clicking a plotted bar selects its exact original dives and Selected Events uses that scope",
   );
 
+  // Emit the chart's item event directly to distinguish disposal from mouseout.
+  await plot.evaluate((host) => {
+    const chart = host.workspaceChart;
+    const dispatch = chart.dispatchAction.bind(chart);
+    const hover = {
+      chart,
+      shown: 0,
+      arm: () =>
+        chart.trigger("mouseover", {
+          data: { chartRow: {} },
+          seriesIndex: 0,
+          dataIndex: 0,
+        }),
+    };
+    chart.dispatchAction = (payload, ...args) => {
+      if (payload.type === "showTip") hover.shown++;
+      return dispatch(payload, ...args);
+    };
+    window.chartHover = hover;
+    hover.arm();
+  });
+  assert.equal(await page.evaluate(() => window.chartHover.shown), 0);
+  await page.waitForFunction(() => window.chartHover.shown === 1);
+  await page.evaluate(() => {
+    window.chartHover.shown = 0;
+    window.chartHover.arm();
+    document.querySelector('[data-tab="views"]').click();
+  });
+  await page.waitForFunction(() => window.chartHover.chart.isDisposed());
+  await page.waitForTimeout(1100);
+  assert.equal(await page.evaluate(() => window.chartHover.shown), 0);
+  await page.locator('[data-tab="charts"]').click();
+  await idle();
+  check(
+    "Chart tooltips are delayed and a pending tooltip is canceled when the chart closes",
+  );
+
+  const exportChart = async (name) => {
+    const host = page.locator("#chart-preview");
+    await host.scrollIntoViewIfNeeded();
+    const icon = await host.evaluate((e) => {
+      const chart = e.workspaceChart;
+      const model = chart.getModel().getComponent("toolbox");
+      const view = chart.getViewOfComponentModel(model);
+      const path =
+        view._features.get("saveAsImage").model.iconPaths.saveAsImage;
+      const bounds = path.getBoundingRect().clone();
+      bounds.applyTransform(path.getComputedTransform());
+      return {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+        width: chart.getWidth(),
+        height: chart.getHeight(),
+      };
+    });
+    const box = await host.boundingBox();
+    const download = page.waitForEvent("download");
+    await page.mouse.click(box.x + icon.x, box.y + icon.y);
+    const file = await download;
+    assert.match(file.suggestedFilename(), /\.png$/);
+    const output = out + "/" + name + ".png";
+    await file.saveAs(output);
+    const png = PNG.sync.read(fs.readFileSync(output));
+    assert.equal(png.width, Math.round(icon.width * 2));
+    assert.equal(png.height, Math.round(icon.height * 2));
+    assert(fs.statSync(output).size > 2000);
+    check("Native ECharts PNG export works: " + name);
+  };
   for (const value of [
     "line",
     "bar",
@@ -313,6 +382,7 @@ try {
       assert.notEqual(c.x, c.y);
       await select("x", "attribute:DURATION");
       await select("y", "value");
+      await exportChart("scatter");
     }
     if (value === "histogram") {
       assert.match(
@@ -321,9 +391,10 @@ try {
       );
       await select("y", "attribute:DURATION");
     }
-    if (value === "heatmap")
+    if (value === "heatmap") {
       assert.equal(await page.locator(".chart-fixed-axis").count(), 2);
-    else await navigatorFits();
+      await exportChart("heatmap");
+    } else await navigatorFits();
   }
   check(
     "All eight chart types render; scatter axes are independent and fixed statistical axes are labeled",

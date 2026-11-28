@@ -23,7 +23,7 @@
       "space-time-frame-test.mjs",
       "time-axis-test.mjs",
       "time-rail-ticks-test.mjs",
-      "timeline-labels-test.mjs",
+      "date-time-format-test.mjs",
       "chart-guidance-test.mjs",
       "publication-attribution-test.mjs",
       "viewport-refresh-test.mjs",
@@ -57,6 +57,7 @@
       "cesium-terrain-qa.mjs",
       "cluster-identity-qa.mjs",
       "display-recovery-qa.mjs",
+      "hex-density-qa.mjs",
       "empty-workspace-qa.mjs",
       "event-table-qa.mjs",
       "detachable-tables-qa.mjs",
@@ -112,7 +113,6 @@
       "playback-fade-qa.mjs",
       "resource-pressure-qa.mjs",
       "flight-week-qa.mjs",
-      "idf-demo-qa.mjs",
       "globe-framing-qa.mjs",
       "si-toolbar-label-qa.mjs",
       "playback-recovery-qa.mjs",
@@ -145,10 +145,8 @@
       "vfx-playground-qa.mjs",
       "vfx-resident-qa.mjs",
       "charts-qa.mjs",
-      "chart-shortcuts-qa.mjs",
       "chart-workflow-qa.mjs",
-      "charts-timezone-qa.mjs",
-      "patterns-qa.mjs"
+      "charts-timezone-qa.mjs"
     ]
   },
   "requirements": {
@@ -171,7 +169,6 @@
     "resource-pressure-qa.mjs",
     "flight-week-qa.mjs",
     "flight-pan-qa.mjs",
-    "idf-demo-qa.mjs",
     "resident-reference-qa.mjs",
     "upload-paging-qa.mjs",
     "vfx-coverage-qa.mjs",
@@ -246,6 +243,7 @@
         "cesium-globe-time-qa.mjs",
         "cluster-identity-qa.mjs",
         "display-recovery-qa.mjs",
+        "hex-density-qa.mjs",
         "spectrum-qa.mjs",
         "renderer-reuse-qa.mjs",
         "track-style-qa.mjs",
@@ -261,6 +259,7 @@
       ],
       "rust": [
         "display_lod",
+        "viewport_planning",
         "map_presets",
         "resource_pressure"
       ]
@@ -373,8 +372,7 @@
       "browser": [
         "altitude-qa.mjs",
         "space-demos-qa.mjs",
-        "flight-week-qa.mjs",
-        "idf-demo-qa.mjs"
+        "flight-week-qa.mjs"
       ],
       "rust": [
         "altitude",

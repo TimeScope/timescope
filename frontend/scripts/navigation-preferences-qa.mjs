@@ -262,11 +262,11 @@ try {
       .getAttribute("aria-selected"),
     "true",
   );
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Close without saving preferences", exact: true }).click();
   assert.equal((await api("preferences")).theme, "dark");
   assert.equal((await api("preferences")).date_format, "system");
   check(
-    "Preferences use keyboard-accessible left categories/right settings, preserve drafts, and Cancel discards edits",
+    "Preferences use keyboard-accessible left categories/right settings, preserve drafts, and closing without saving discards edits",
   );
   await page.locator("#settings").click();
   await page.locator("#pref-theme").selectOption("light");
@@ -484,23 +484,27 @@ try {
   await page.locator("#playback-increment").click();
   await page.locator('#playback-increment-menu [data-speed="1"]').click();
   await page.keyboard.press("Escape");
-  const initial = await page.evaluate(() => ({
-    ids: window.__chronoscope.view.points.map((p) => p.id),
-    start: window.__chronoscope.snapshot.filter.start,
-  }));
+  const playingEvents = () => page.evaluate(() => {
+    const { view, snapshot } = window.__chronoscope;
+    return {
+      filter: snapshot.filter,
+      ids: (view.residentPlaybackActive ? view.resident.visiblePoints() : view.points).map((p) => p.id),
+    };
+  });
+  const initial = await playingEvents();
   await page.locator("#play").click();
   await page.waitForFunction(
     // The metadata snapshot can arrive before its queued renderer publication.
     // Observe the retained Events as well as clock progress before asserting.
-    ({end,count}) => window.__chronoscope.snapshot.filter.end > end &&
-      window.__chronoscope.view.points.length > count,
+    ({end,count}) => {
+      const { view, snapshot } = window.__chronoscope;
+      return snapshot.filter.end > end &&
+        (view.residentPlaybackActive ? view.resident.visiblePoints() : view.points).length > count;
+    },
     {end:base + 33,count:initial.ids.length},
   );
-  let playback = await page.evaluate(() => ({
-    filter: window.__chronoscope.snapshot.filter,
-    ids: window.__chronoscope.view.points.map((p) => p.id),
-  }));
-  assert.equal(playback.filter.start, initial.start);
+  let playback = await playingEvents();
+  assert.equal(playback.filter.start, initial.filter.start);
   assert(initial.ids.every((id) => playback.ids.includes(id)));
   assert(playback.ids.length > initial.ids.length);
   await page.locator("#play").click();

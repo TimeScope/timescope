@@ -2040,6 +2040,14 @@ impl DataStore {
             )
             .map_err(err)
     }
+    pub(crate) fn export_columns(&self) -> Result<std::collections::BTreeSet<String>, String> {
+        let mut query = self
+            .connection
+            .prepare("SELECT DISTINCT key FROM attributes")
+            .map_err(err)?;
+        let keys = query.query_map([], |row| row.get(0)).map_err(err)?;
+        keys.collect::<Result<_, _>>().map_err(err)
+    }
     pub fn columns(&self, source: Option<&str>) -> Result<Vec<String>, String> {
         let key = source.map(str::to_owned);
         if let Some(value) = self.column_cache.borrow().get(&key) {

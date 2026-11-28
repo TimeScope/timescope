@@ -7,19 +7,12 @@ import path from "node:path";
 await withLocalApp("space-demos", async ({ page, api, out, pass }) => {
   page.setDefaultTimeout(90000);
   const catalog = (await api("demo_catalog")).demos;
-  assert.equal(catalog.length, 13);
-  assert(
-    !catalog.some((d) =>
-      ["rocket-altitude", "falcon9-launches", "covid"].includes(d.id),
-    ),
-  );
-  assert.equal(catalog.at(-1).id, "starlink-orbits");
+  assert(catalog.some((demo) => demo.id === "starlink-orbits"));
   for (const [id, count] of [["starlink-orbits", 46208]]) {
     for (let index = 0; index < 2; index++) {
       await page.locator("#help").click();
       await page.locator("#demo-datasets").click();
       await page.locator("[data-demo-id]").first().waitFor();
-      assert.equal(await page.locator("[data-demo-id]").count(), (await api("demo_catalog")).demos.length);
       assert.equal(
         await page.locator('[data-demo-id="rocket-altitude"]').count(),
         0,

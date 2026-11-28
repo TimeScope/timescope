@@ -115,13 +115,13 @@ pub fn aggregation() -> Value {
 }
 pub fn display_options() -> Value {
     object(
-        json!({"mode":choice(&["auto","points","clusters","density","heatmap"]),"cluster_pixels":{"type":"number","minimum":8,"maximum":128},"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"spatial_culling":boolean(),"show_points":boolean(),"show_centroids":boolean(),"point_scale":{"type":"number","minimum":0.4,"maximum":3},"track_opacity":{"type":"number","minimum":0,"maximum":1},"trail_opacity":{"type":"number","minimum":0,"maximum":1},"show_tracks":boolean(),"show_trails":boolean(),"trail_pixels":{"type":"number","minimum":0,"maximum":20},"trail_gap_minutes":integer(0,5259600000),"heat_radius":{"type":"number","minimum":4,"maximum":128},"heat_weight":choice(&["count","value"]),"heat_max":nullable(json!({"type":"number","exclusiveMinimum":0})),"heat_reference_zoom":nullable(json!({"type":"number","minimum":0,"maximum":24})),"bloom":boolean(),"bloom_strength":{"type":"number","minimum":0,"maximum":3},"bloom_radius":{"type":"number","minimum":0,"maximum":1},"bloom_threshold":{"type":"number","minimum":0,"maximum":1}}),
+        json!({"mode":choice(&["auto","points","clusters","density","heatmap"]),"density_shape":choice(&["square","hexagon"]),"cluster_pixels":{"type":"number","minimum":8,"maximum":128},"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"spatial_culling":boolean(),"show_points":boolean(),"show_centroids":boolean(),"point_scale":{"type":"number","minimum":0.4,"maximum":3},"track_opacity":{"type":"number","minimum":0,"maximum":1},"trail_opacity":{"type":"number","minimum":0,"maximum":1},"show_tracks":boolean(),"show_trails":boolean(),"trail_pixels":{"type":"number","minimum":0,"maximum":20},"trail_gap_minutes":integer(0,5259600000),"heat_radius":{"type":"number","minimum":4,"maximum":128},"heat_weight":choice(&["count","value"]),"heat_max":nullable(json!({"type":"number","exclusiveMinimum":0})),"heat_reference_zoom":nullable(json!({"type":"number","minimum":0,"maximum":24})),"bloom":boolean(),"bloom_strength":{"type":"number","minimum":0,"maximum":3},"bloom_radius":{"type":"number","minimum":0,"maximum":1},"bloom_threshold":{"type":"number","minimum":0,"maximum":1}}),
         &[],
     )
 }
 fn display_cell() -> Value {
     object(
-        json!({"level":integer(0,24),"x":integer(0,16777215),"y":integer(0,16777215),"slab":integer(i64::MIN,i64::MAX),"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"key":string(),"viewport":nullable(vector(4))}),
+        json!({"level":integer(0,24),"x":integer(0,16777215),"y":integer(0,16777215),"hex_id":{"type":"string","pattern":"^[0-9a-f]{15}$"},"slab":integer(i64::MIN,i64::MAX),"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"key":string(),"viewport":nullable(vector(4))}),
         &[
             "level",
             "x",
@@ -337,7 +337,7 @@ pub fn command_schema(command: &str) -> Option<Value> {
             vec![],
         ),
         "display_data" => (
-            json!({"flat":boolean(),"bounds":vector(4),"level":integer(0,24),"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"weight":choice(&["count","value"]),"max_cells":integer(100,8000),"expected_revision":integer(1,i64::MAX)}),
+            json!({"flat":boolean(),"bounds":vector(4),"level":integer(0,24),"density_shape":choice(&["square","hexagon"]),"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"weight":choice(&["count","value"]),"max_cells":integer(100,8000),"expected_revision":integer(1,i64::MAX)}),
             vec![],
         ),
         "render_data" => (
@@ -681,6 +681,12 @@ pub fn command_schema(command: &str) -> Option<Value> {
             let mut nested = command_schema(name).expect("registered batch command");
             let properties = nested["properties"].as_object_mut().unwrap();
             for control in ["dry_run", "expected_revision", "expected_workspace", "idempotency_key"] { properties.remove(control); }
+            // Evidence selection reads a committed snapshot outside the batch transaction.
+            if *name == "select_query" {
+                for evidence in ["config", "chart_marks", "pattern_scan_id", "pattern_finding_id"] {
+                    properties.remove(evidence);
+                }
+            }
             let required = if nested["required"].as_array().is_some_and(|v| !v.is_empty()) { vec!["command", "args"] } else { vec!["command"] };
             object(json!({"command":{"const":name},"args":nested}), &required)
         }).collect::<Vec<_>>()});

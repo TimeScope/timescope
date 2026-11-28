@@ -1,5 +1,5 @@
 use super::*;
-use crate::display::{Bin, Cell as DisplayCell, Packet};
+use crate::display::{Bin, Cell as DisplayCell, DensityShape, Packet};
 use std::collections::BTreeSet;
 pub(super) fn register(c: &Connection) -> Result<(), String> {
     use rusqlite::functions::FunctionFlags as F;
@@ -20,6 +20,20 @@ pub(super) fn register(c: &Connection) -> Result<(), String> {
         })
         .map_err(err)?;
     }
+    c.create_scalar_function("display_hex", 3, F::SQLITE_DETERMINISTIC, |ctx| {
+        let invalid =
+            || rusqlite::Error::UserFunctionError("Invalid H3 coordinates or resolution".into());
+        let resolution = h3o::Resolution::try_from(ctx.get::<u8>(2)?).map_err(|_| invalid())?;
+        let latitude = ctx.get::<f64>(0)?;
+        // Make the two representations of the date line identical.
+        let longitude = match ctx.get::<f64>(1)? {
+            180. => -180.,
+            longitude => longitude,
+        };
+        let point = h3o::LatLng::new(latitude, longitude).map_err(|_| invalid())?;
+        Ok(u64::from(point.to_cell(resolution)) as i64)
+    })
+    .map_err(err)?;
     for (name, sine) in [("display_sin", true), ("display_cos", false)] {
         c.create_scalar_function(name, 1, F::SQLITE_DETERMINISTIC, move |ctx| {
             let value: f64 = ctx.get(0)?;
@@ -43,6 +57,30 @@ pub(super) fn register(c: &Connection) -> Result<(), String> {
     .map_err(err)?;
     Ok(())
 }
+// Keep aggregation, selected counts, table queries and selections on the
+// same direct index at the requested level. H3 parent cells are unsuitable
+// here because geometric containment across resolutions is approximate.
+fn grid_axes(shape: DensityShape, level: impl std::fmt::Display) -> (String, String) {
+    match shape {
+        DensityShape::Square => (
+            format!("display_x(e.lon,{level})"),
+            format!("display_y(e.lat,{level})"),
+        ),
+        DensityShape::Hexagon => (
+            format!("display_hex(e.lat,e.lon,{level})"),
+            "CAST(0 AS INTEGER)".into(),
+        ),
+    }
+}
+
+fn cell_shape(cell: &DisplayCell) -> DensityShape {
+    if cell.hex_id.is_some() {
+        DensityShape::Hexagon
+    } else {
+        DensityShape::Square
+    }
+}
+
 impl DataStore {
     /// Exact union of homogeneous display cells, without thousands of SQL ORs.
     pub fn display_members(
@@ -56,7 +94,8 @@ impl DataStore {
         };
         for cell in cells {
             cell.validate()?;
-            if cell.level != first.level
+            if cell_shape(cell) != cell_shape(first)
+                || cell.level != first.level
                 || cell.time_bin_minutes != first.time_bin_minutes
                 || cell.partition != first.partition
                 || cell.viewport != first.viewport
@@ -70,8 +109,9 @@ impl DataStore {
             .prepare("INSERT OR IGNORE INTO display_picked VALUES(?,?,?,?)")
             .map_err(err)?;
         for cell in cells {
+            let (x, y) = cell.grid_key()?;
             insert
-                .execute(rusqlite::params![cell.x, cell.y, cell.slab, cell.key])
+                .execute(rusqlite::params![x, y, cell.slab, cell.key])
                 .map_err(err)?;
         }
         let mut scoped = filter.clone();
@@ -103,7 +143,8 @@ impl DataStore {
             "source" => "e.source",
             _ => "''",
         };
-        let sql=format!("SELECT e.id FROM events e WHERE ({clause}) AND e.lat IS NOT NULL AND e.lon IS NOT NULL AND (display_x(e.lon,{}),display_y(e.lat,{}),display_slab(e.time,{}),{partition}) IN (SELECT x,y,slab,key FROM display_picked)",first.level,first.level,first.time_bin_minutes);
+        let (x, y) = grid_axes(cell_shape(first), first.level);
+        let sql=format!("SELECT e.id FROM events e WHERE ({clause}) AND e.lat IS NOT NULL AND e.lon IS NOT NULL AND ({x},{y},display_slab(e.time,{}),{partition}) IN (SELECT x,y,slab,key FROM display_picked)",first.time_bin_minutes);
         let mut query = self.connection.prepare(&sql).map_err(err)?;
         let rows = query
             .query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(0))
@@ -119,15 +160,15 @@ impl DataStore {
     }
     pub fn display_cell_sql(cell: &DisplayCell) -> Result<(String, Vec<SqlValue>), String> {
         cell.validate()?;
+        let (key_x, key_y) = cell.grid_key()?;
+        let (x, y) = grid_axes(cell_shape(cell), cell.level);
         let mut args = vec![
-            SqlValue::Integer(cell.level as i64),
-            SqlValue::Integer(cell.x as i64),
-            SqlValue::Integer(cell.level as i64),
-            SqlValue::Integer(cell.y as i64),
+            SqlValue::Integer(key_x),
+            SqlValue::Integer(key_y),
             SqlValue::Integer(cell.time_bin_minutes),
             SqlValue::Integer(cell.slab),
         ];
-        let mut sql="e.lat IS NOT NULL AND e.lon IS NOT NULL AND display_x(e.lon,?)=? AND display_y(e.lat,?)=? AND display_slab(e.time,?)=?".to_string();
+        let mut sql=format!("e.lat IS NOT NULL AND e.lon IS NOT NULL AND {x}=? AND {y}=? AND display_slab(e.time,?)=?");
         if cell.partition != "all" {
             sql.push_str(if cell.partition == "entity" {
                 " AND e.entity=?"
@@ -161,17 +202,22 @@ impl DataStore {
         request: crate::display::GridRequest<'_>,
     ) -> Result<Packet, String> {
         let crate::display::GridRequest {
+            shape,
             mut level,
             mut minutes,
             partition,
             weight,
             limit,
         } = request;
+        if shape == DensityShape::Hexagon && h3o::Resolution::try_from(level).is_err() {
+            return Err("INVALID_ARGUMENT: H3 resolution must be between 0 and 15".into());
+        }
         let key = serde_json::to_string(&(
             "display",
             self.query_stamp(filter.selected_only),
             filter,
             viewport,
+            shape,
             level,
             minutes,
             partition,
@@ -212,13 +258,42 @@ impl DataStore {
             let mut bins;
             loop {
                 crate::operation::check()?;
-                let sql=format!("SELECT display_x(e.lon,{level}),display_y(e.lat,{level}),display_slab(e.time,{minutes}),{part},COUNT(*),{weighting},MIN(e.time),MAX(e.time),MIN(e.id),MIN(e.lon),MIN(e.lat),MAX(e.lon),MAX(e.lat),AVG(e.lat),AVG(CASE WHEN e.lon=180 THEN -180 ELSE e.lon END),SUM(display_sin(e.lon)),SUM(display_cos(e.lon)) FROM events e WHERE {clause} GROUP BY 1,2,3,4 ORDER BY 1,2,3,4 LIMIT {}",limit+1);
+                let (x, y) = grid_axes(shape, level);
+                let slab = if minutes == 0 {
+                    "CAST(0 AS INTEGER)".into()
+                } else {
+                    format!("display_slab(e.time,{minutes})")
+                };
+                // H3 positions are cell centers. Square cells need their
+                // event centroid; only the global square wraps in longitude.
+                let centroid = match (shape, level) {
+                    (DensityShape::Hexagon, _) => "",
+                    (DensityShape::Square, 0) => {
+                        ",AVG(e.lat),SUM(display_sin(e.lon)),SUM(display_cos(e.lon))"
+                    }
+                    (DensityShape::Square, _) => {
+                        ",AVG(e.lat),AVG(CASE WHEN e.lon=180 THEN -180 ELSE e.lon END)"
+                    }
+                };
+                let sql=format!("SELECT {x},{y},{slab},{part},COUNT(*),{weighting},MIN(e.time),MAX(e.time),MIN(e.id),MIN(e.lon),MIN(e.lat),MAX(e.lon),MAX(e.lat){centroid} FROM events e WHERE {clause} GROUP BY 1,2,3,4 ORDER BY 1,2,3,4 LIMIT {}",limit+1);
                 let mut q = self.connection.prepare(&sql).map_err(err)?;
                 let rows = q
                     .query_map(rusqlite::params_from_iter(&args), |r| {
+                        let hex = if shape == DensityShape::Hexagon {
+                            Some(h3o::CellIndex::try_from(r.get::<_, u64>(0)?).map_err(|e| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    0,
+                                    rusqlite::types::Type::Integer,
+                                    Box::new(e),
+                                )
+                            })?)
+                        } else {
+                            None
+                        };
                         let cell = DisplayCell {
                             level,
-                            x: r.get(0)?,
+                            hex_id: hex.map(|id| id.to_string()),
+                            x: if hex.is_some() { 0 } else { r.get(0)? },
                             y: r.get(1)?,
                             slab: r.get(2)?,
                             time_bin_minutes: minutes,
@@ -226,8 +301,27 @@ impl DataStore {
                             key: r.get(3)?,
                             viewport: viewport.map(|b| [b.west, b.south, b.east, b.north]),
                         };
-                        let bounds = cell.bounds();
                         let count: usize = r.get(4)?;
+                        let hex_center = hex.map(h3o::LatLng::from);
+                        let (boundary, bounds) = if let Some((id, center)) = hex.zip(hex_center) {
+                            let center = center.lng();
+                            let boundary: Vec<_> =
+                                id.boundary().iter().map(|p| [p.lng(), p.lat()]).collect();
+                            let mut bounds: [f64; 4] =
+                                [f64::INFINITY, 90., f64::NEG_INFINITY, -90.];
+                            for &[lon, lat] in &boundary {
+                                let lon = center + (lon - center + 180.).rem_euclid(360.) - 180.;
+                                bounds = [
+                                    bounds[0].min(lon),
+                                    bounds[1].min(lat),
+                                    bounds[2].max(lon),
+                                    bounds[3].max(lat),
+                                ];
+                            }
+                            (Some(boundary), bounds)
+                        } else {
+                            (None, cell.bounds())
+                        };
                         Ok(Bin {
                             cell,
                             count,
@@ -236,18 +330,27 @@ impl DataStore {
                             first_time: r.get(6)?,
                             last_time: r.get(7)?,
                             sample_id: r.get(8)?,
-                            longitude: if count == 1 {
+                            longitude: if let Some(center) = hex_center {
+                                center.lng()
+                            } else if count == 1 {
                                 r.get(9)?
                             } else {
                                 if level == 0 {
-                                    let y: f64 = r.get(15)?;
-                                    let x: f64 = r.get(16)?;
+                                    let y: f64 = r.get(14)?;
+                                    let x: f64 = r.get(15)?;
                                     y.atan2(x).to_degrees()
                                 } else {
                                     r.get(14)?
                                 }
                             },
-                            latitude: if count == 1 { r.get(10)? } else { r.get(13)? },
+                            latitude: if let Some(center) = hex_center {
+                                center.lat()
+                            } else if count == 1 {
+                                r.get(10)?
+                            } else {
+                                r.get(13)?
+                            },
+                            boundary,
                             event_bounds: [r.get(9)?, r.get(10)?, r.get(11)?, r.get(12)?],
                             bounds,
                         })
@@ -286,6 +389,10 @@ impl DataStore {
                 ]
             });
             let p=Packet{bounds,bins,count,aggregated:count>2000,level,time_bin_minutes:minutes,cache_hit:false,revision:0,semantics:"Exact counts of matching located events in a hierarchical Web Mercator grid; edge rows include polar latitudes. UTC start-time slabs, half-open cells; +180 wraps to -180. Summaries are display positions, not measurements. Missing locations and non-point WKT are excluded. Value weights omit missing/negative values. No source records are removed.".into()};
+            let mut p = p;
+            if shape == DensityShape::Hexagon {
+                p.semantics = "Exact counts of matching located events directly indexed into H3 cells at the reported resolution; the global grid includes pentagons and cell areas vary. UTC start-time slabs. Missing locations and non-point WKT are excluded. Value weights omit missing/negative values. No source records are removed.".into();
+            }
             self.cache_summary(key, &serde_json::to_value(&p).map_err(err)?, false)?;
             p
         };
@@ -312,14 +419,15 @@ impl DataStore {
                 "source" => "e.source",
                 _ => "''",
             };
-            let sql=format!("SELECT display_x(e.lon,{}),display_y(e.lat,{}),display_slab(e.time,{}),{p},COUNT(*) FROM selection selected CROSS JOIN events e INDEXED BY sqlite_autoindex_events_1 ON e.id=selected.id WHERE ({clause}) AND e.lat IS NOT NULL AND e.lon IS NOT NULL GROUP BY 1,2,3,4",packet.level,packet.level,packet.time_bin_minutes);
+            let (x, y) = grid_axes(shape, packet.level);
+            let sql=format!("SELECT {x},{y},display_slab(e.time,{}),{p},COUNT(*) FROM selection selected CROSS JOIN events e INDEXED BY sqlite_autoindex_events_1 ON e.id=selected.id WHERE ({clause}) AND e.lat IS NOT NULL AND e.lon IS NOT NULL GROUP BY 1,2,3,4",packet.time_bin_minutes);
             let mut q = self.connection.prepare(&sql).map_err(err)?;
             let rows = q
                 .query_map(rusqlite::params_from_iter(args), |r| {
                     Ok((
                         (
-                            r.get::<_, u32>(0)?,
-                            r.get::<_, u32>(1)?,
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, i64>(1)?,
                             r.get::<_, i64>(2)?,
                             r.get::<_, String>(3)?,
                         ),
@@ -329,8 +437,9 @@ impl DataStore {
                 .map_err(err)?;
             let counts = rows.collect::<Result<BTreeMap<_, _>, _>>().map_err(err)?;
             for b in &mut packet.bins {
+                let (x, y) = b.cell.grid_key()?;
                 b.selected_count = counts
-                    .get(&(b.cell.x, b.cell.y, b.cell.slab, b.cell.key.clone()))
+                    .get(&(x, y, b.cell.slab, b.cell.key.clone()))
                     .copied()
                     .unwrap_or(0);
             }

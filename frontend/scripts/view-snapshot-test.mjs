@@ -54,7 +54,9 @@ async function load(name) {
   );
 }
 const { ViewportRefresh } = await load("viewport-refresh"),
-  { SceneTransitions } = await load("scene-transitions");
+  { SceneTransitions } = await load("scene-transitions"),
+  { SnapshotRequests } = await load("view-snapshot"),
+  { boundsOverlap } = await load("geographic");
 const deferred = () => {
   let resolve, reject;
   const promise = new Promise((yes, no) => {
@@ -141,6 +143,7 @@ function harness() {
   };
   const context = vm.createContext({
     ViewportRefresh,
+    boundsOverlap,
     SceneTransitions,
     Promise,
     setTimeout,
@@ -154,10 +157,7 @@ function harness() {
     scheduleInteraction() {},
     tab: "inspect",
     mode: "map",
-    serial: 0,
-    viewportDataGeneration: 0,
-    snapshotRequestSerial: 0,
-    refreshWork: Promise.resolve(),
+    snapshotRequests: new SnapshotRequests(),
     sceneSyncWork: Promise.resolve(),
     cameraSaveWork: Promise.resolve(),
     flushSceneSync: async () => {},
@@ -285,7 +285,6 @@ function harness() {
   const names = [
     "bounds",
     "sceneTimeBounds",
-    "snapshotIntent",
     "snapshotApplication",
     "refresh",
     "runRefresh",
@@ -481,6 +480,57 @@ test("each latest-goal caller waits its own publication and obsolete active quer
     "only initial and newest complete query publish",
   );
 });
+
+for (const scenario of [
+  "overlap",
+  "date line",
+  "disjoint",
+  "released pointer",
+  "canceled",
+  "new filter revision",
+  "forced reconciliation",
+]) {
+  test(`a slow streamed Map pan handles ${scenario} without publishing invalid results`, async () => {
+    const h = harness();
+    await h.refresh();
+    h.context.displayOptions.spatial_culling = true;
+    h.context.view.mapPanActive = true;
+    let visible = scenario === "date line" ? [170, 1, -175, 3] : [1, 1, 3, 3];
+    h.context.view.visibleDataBounds = () => visible;
+    const first = deferred(), second = deferred(), entered = deferred();
+    const originalRevision = h.context.snapshot.revision;
+    let reads = 0;
+    h.context.view.requestSnapshot = async (args, intent) => {
+      h.requests.push({ args, intent });
+      if (++reads === 1) {
+        entered.resolve();
+        await first.promise;
+        return model(originalRevision);
+      }
+      await second.promise;
+      return model(h.context.snapshot.revision);
+    };
+    const a = h.context.refreshViewportData();
+    await entered.promise;
+    visible = scenario === "date line" ? [-178, 1, -160, 3] :
+      scenario === "disjoint" ? [4, 1, 6, 3] : [2, 1, 4, 3];
+    if (scenario === "released pointer") h.context.view.mapPanActive = false;
+    if (scenario === "canceled") h.context.viewportDataRefresh.cancel();
+    if (scenario === "new filter revision")
+      h.context.snapshot = { ...h.context.snapshot, revision: originalRevision + 1 };
+    if (scenario === "forced reconciliation")
+      h.context.queueRepresentation("metadata-reconcile", true);
+    const b = h.context.refreshViewportData();
+    first.resolve();
+    await bounded(a);
+    const progressive = scenario === "overlap" || scenario === "date line";
+    assert.equal(h.publications.length, progressive ? 2 : 1);
+    second.resolve();
+    await bounded(b);
+    assert.deepEqual([...h.requests.at(-1).args.bounds], visible);
+    assert.equal(h.publications.length, progressive ? 3 : 2);
+  });
+}
 
 test("failed query settles failed ticket and a later force request succeeds without LOD or bounds", async () => {
   const h = harness();

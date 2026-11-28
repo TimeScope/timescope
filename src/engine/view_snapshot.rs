@@ -54,6 +54,16 @@ impl Engine {
                     "entity"
                 };
                 let mut grid = json!({"level":args["display_level"].as_u64().unwrap_or(4),"time_bin_minutes":minutes,"partition":partition,"weight":if options.mode=="heatmap"{options.heat_weight.as_str()}else{"count"},"max_cells":4000});
+                if mode == "map"
+                    && options.mode == "density"
+                    && !ground_effect
+                    && options.density_shape == crate::display::DensityShape::Hexagon
+                {
+                    grid["density_shape"] = json!("hexagon");
+                    grid["level"] = json!(u8::from(crate::display::DensityShape::hex_resolution(
+                        grid["level"].as_u64().unwrap_or(4) as u8,
+                    )));
+                }
                 if let Some(cap) = args["resource_max_points"].as_u64() {
                     grid["max_cells"] = json!(4000_u64.min(cap));
                 }

@@ -89,8 +89,13 @@ try {
   });
   const holdParsing = () => {
     let entered, release;
-    const arrived = new Promise((resolve) => {
-      entered = resolve;
+    const arrived = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error("Edit did not request timestamp parsing")), 15000);
+      timeout.unref();
+      entered = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
     });
     const hold = new Promise((resolve) => {
       release = resolve;
@@ -104,6 +109,9 @@ try {
         response.url().endsWith("/api/invoke") &&
         response.request().postDataJSON()?.command === "edit",
     );
+  // An untouched time now keeps the original epoch without a time_parse request.
+  const changedTime = "2026-01-01 00:00:00";
+  await page.fill("#edit-time", changedTime);
   const first = holdParsing(),
     completed = editResponse();
   await page.click("#apply-edit");
@@ -117,16 +125,16 @@ try {
     response.request().postDataJSON().args.changes.note,
     "Submitted draft",
   );
-  assert.equal(
-    (await api("events", { id: "1" })).events[0].note,
-    "Submitted draft",
-  );
+  const updated = (await api("events", { id: "1" })).events[0];
+  assert.equal(updated.note, "Submitted draft");
+  assert.equal(updated.time, (await api("time_parse", { value: changedTime })).epoch);
   console.log(
     "PASS refresh during timestamp parsing cannot discard or rewrite submitted values",
   );
 
   await refresh();
   await page.fill("#edit-note", "Must not reach another document");
+  await page.fill("#edit-time", "2026-01-02 00:00:00");
   const second = holdParsing(),
     rejected = editResponse();
   await page.click("#apply-edit");

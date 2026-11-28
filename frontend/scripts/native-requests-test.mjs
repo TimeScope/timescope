@@ -11,17 +11,12 @@ const transpile = (source) =>
       module: ts.ModuleKind.ESNext,
     },
   }).outputText;
-const { SceneTransitions } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(
-      transpile(
-        fs.readFileSync(
-          new URL("../src/scene-transitions.ts", import.meta.url),
-          "utf8",
-        ),
-      ),
-    ).toString("base64")
-);
+const load = (name) =>
+  import("data:text/javascript;base64," + Buffer.from(transpile(
+    fs.readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
+  )).toString("base64"));
+const { SceneTransitions } = await load("scene-transitions");
+const { SnapshotRequests } = await load("view-snapshot");
 const source = fs.readFileSync(
   new URL("../src/main.ts", import.meta.url),
   "utf8",
@@ -92,7 +87,7 @@ function harness() {
     clearTimeout,
     sceneTransitions: transitions,
     drainSceneEvents: async () => {},
-    refreshWork: Promise.resolve(),
+    snapshotRequests: new SnapshotRequests(),
     sceneSyncWork: Promise.resolve(),
     cameraSaveWork: Promise.resolve(),
     flushSceneSync: async () => {},
@@ -178,7 +173,7 @@ test("native execution still waits for workspace restoration and already-started
   const h = harness(),
     restore = deferred(),
     publication = deferred();
-  h.context.refreshWork = publication.promise;
+  h.context.snapshotRequests.track(publication.promise);
   h.transitions.enqueue(async () => {
     await restore.promise;
     h.context.snapshot = { revision: 2, workspace_id: "reopened" };
@@ -245,7 +240,7 @@ test("native commands retain response ordering while the camera keeps moving", a
 test("native app capture joins current publication without requiring future camera loads to stop", async () => {
   const h = harness(),
     publication = deferred();
-  h.context.refreshWork = publication.promise;
+  h.context.snapshotRequests.track(publication.promise);
   try {
     const work = h.dispatch("capture");
     await turn();

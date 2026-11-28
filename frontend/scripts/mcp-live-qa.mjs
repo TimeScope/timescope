@@ -57,12 +57,10 @@ await withLocalApp("mcp-live", async ({ page, api, out, pass }) => {
     document.querySelector("#play").click();
   });
   await page.evaluate(() => window.__chronoscope.filterIdle());
-  await page.waitForTimeout(50);
-  assert.equal(
-    (await request("view_playback", { action: "status" })).playing,
-    true,
+  await page.waitForFunction(async () =>
+    document.querySelector("#play").textContent.includes("Pause") &&
+    (await window.__chronoscope.liveViewRequest("view_playback", { action: "status" })).playing,
   );
-  assert((await page.locator("#play").innerText()).includes("Pause"));
   await request("view_playback", { action: "pause" });
   pass("Real timeline seek/step/play/pause and visible speed control");
   const steps = [

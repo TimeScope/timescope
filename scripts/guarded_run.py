@@ -64,6 +64,27 @@ def is_guarded(root=ROOT):
         owner = json.loads((Path(root)/'.qa/heavy-work-owner.json').read_text())
         if owner['token'] != token:
             return False
+        if os.name == 'nt':
+            # Signal zero is CTRL_C_EVENT on Windows. Probe a process handle instead.
+            import ctypes
+            from ctypes import wintypes
+            kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+            open_process = kernel.OpenProcess
+            open_process.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+            open_process.restype = wintypes.HANDLE
+            wait = kernel.WaitForSingleObject
+            wait.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            wait.restype = wintypes.DWORD
+            close = kernel.CloseHandle
+            close.argtypes = (wintypes.HANDLE,)
+            close.restype = wintypes.BOOL
+            handle = open_process(0x00100000, False, owner['pid'])  # SYNCHRONIZE
+            if not handle:
+                return False
+            try:
+                return wait(handle, 0) == 0x102  # WAIT_TIMEOUT: process still running
+            finally:
+                close(handle)
         os.kill(owner['pid'], 0)
         return True
     except (OSError, ValueError, KeyError):

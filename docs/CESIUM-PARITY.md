@@ -90,7 +90,7 @@ The retired Three.js runners listed above have been removed; their historical lo
 | Native terrain accuracy and mode transitions | `cesium-terrain-qa.mjs` |
 | WKT shapes, WMTS cache/offline/server workflows | `wkt-wmts-qa.mjs`, `gis-files-qa.mjs` |
 | Basemap composition and styling | `basemap-qa.mjs` |
-| Pattern analysis and chart actions | `patterns-qa.mjs`, `chart-shortcuts-qa.mjs` |
+| Pattern analysis engine and chart actions | `pattern_scan` Rust tests, `chart-interface-qa.mjs`, `chart_shortcuts` Rust tests |
 | Theme contrast and local help | `spectrum-qa.mjs`, `webmcp-disabled-qa.mjs` |
 
 The inventory in `scripts/validation-suites.json` lists every maintained suite, with no retired-file exclusions or forwarding aliases. Rust and numerical unit cases remain separate where they exercise different invariants; reducing script count is not a reason to discard filesystem, document-identity, numerical or async-edit regressions.

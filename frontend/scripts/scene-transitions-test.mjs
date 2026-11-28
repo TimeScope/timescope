@@ -21,6 +21,11 @@ const { SceneTransitions } = await import(
   "data:text/javascript;base64," +
     Buffer.from(transpile(source)).toString("base64")
 );
+const { SnapshotRequests } = await import(
+  "data:text/javascript;base64," + Buffer.from(transpile(
+    fs.readFileSync(new URL("../src/view-snapshot.ts", import.meta.url), "utf8"),
+  )).toString("base64")
+);
 const deferred = () => {
   let resolve, reject;
   const promise = new Promise((yes, no) => {
@@ -628,7 +633,7 @@ for (const kind of ["view_navigate", "capture-map", "capture-app", "capture-si"]
       guiSync: Promise.resolve(),
       sceneIdle: () => ui.transitions.idle(),
       transitionIdle: () => ui.transitions.idle(),
-      refreshWork: Promise.resolve(),
+      snapshotRequests: new SnapshotRequests(),
       sceneSyncWork: Promise.resolve(),
       cameraSaveWork: Promise.resolve(),
       tab: "views",

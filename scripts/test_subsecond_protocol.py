@@ -3,7 +3,7 @@
 import json
 import os
 from pathlib import Path
-import select
+from native_mcp import read_rpc_messages
 import subprocess
 import tempfile
 
@@ -29,6 +29,7 @@ def main():
             [CLI, '--data-dir', str(profile), 'mcp', '--root', str(root)],
             text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, bufsize=1)
+        messages = read_rpc_messages(process.stdout)
         sequence = 0
 
         def request(method, params):
@@ -37,9 +38,8 @@ def main():
             message = {'jsonrpc': '2.0', 'id': sequence, 'method': method, 'params': params}
             process.stdin.write(json.dumps(message) + '\n')
             process.stdin.flush()
-            assert select.select([process.stdout], [], [], 30)[0], 'MCP response timed out'
-            response = json.loads(process.stdout.readline())
-            assert response.get('id') == sequence and 'error' not in response, response
+            response = messages.get(timeout=30)
+            assert response is not None and response.get('id') == sequence and 'error' not in response, response
             return response['result']
 
         def tool(name, arguments):
@@ -70,7 +70,7 @@ def main():
             tool('edit', {'id': '2', 'changes': {'time': BASE + .400123}})
             file = root / 'precision.chronoscope'
             saved = tool('save', {'path': str(file)})
-            assert saved['format'] == 'zip_v6', saved
+            assert Path(saved['saved']).samefile(file), saved
             tool('open', {'path': str(file)})
             reopened = tool('events', {'id': '2'})['events'][0]
             assert reopened['time'] == BASE + .400123, reopened

@@ -300,10 +300,13 @@ try {
   await page.locator("#globe-time-height").focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
-    (scale) => window.__chronoscope.view.globeTimeScale > scale,
+    (scale) => {
+      const { snapshot, view, busy } = window.__chronoscope;
+      return !busy && snapshot.scene.globe_time_scale > scale &&
+        view.globeTimeScale === snapshot.scene.globe_time_scale;
+    },
     scaleBefore,
   );
-  assert((await state()).scale > scaleBefore);
   await page.keyboard.press("Escape");
   assert(await page.locator("#time-elevation-popup").isHidden());
   await page.locator("#time-elevation").click();

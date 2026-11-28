@@ -349,7 +349,7 @@ impl Engine {
                     &self.data_dir.join(&r.database),
                     &self.data_dir,
                 )?;
-                let loaded = self.loaded_preferences(&project)?;
+                let loaded = self.loaded_preferences(&project, None)?;
                 let preferences = loaded.preferences.unwrap_or_default();
                 let scene = project.scene.clone();
                 {

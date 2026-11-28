@@ -6,11 +6,25 @@ import subprocess
 import time
 
 
+def read_rpc_messages(stdout):
+    """Read subprocess pipes on both Windows and POSIX with caller-side timeouts."""
+    messages = queue.Queue(maxsize=128)
+
+    def read():
+        try:
+            for line in stdout:
+                messages.put(json.loads(line), timeout=5)
+        finally:
+            messages.put(None, timeout=5)
+
+    threading.Thread(target=read, daemon=True).start()
+    return messages
+
+
 class NativeMcp:
     def __init__(self, binary, profile, output, ui=False):
         self.sequence = 0
         self.notifications = []
-        self.messages = queue.Queue(maxsize=128)
         command = [str(binary), '--data-dir', str(profile)]
         subprocess.run([*command, 'agent', 'enable'], check=True, capture_output=True, timeout=10)
         deadline = time.monotonic() + 20
@@ -24,13 +38,7 @@ class NativeMcp:
         self.stderr = (output/'mcp-stderr.log').open('w')
         self.process = subprocess.Popen([*command, 'mcp', '--attach'], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.stderr, text=True)
-        def read():
-            try:
-                for line in self.process.stdout:
-                    self.messages.put(json.loads(line), timeout=5)
-            finally:
-                self.messages.put(None, timeout=5)
-        threading.Thread(target=read, daemon=True).start()
+        self.messages = read_rpc_messages(self.process.stdout)
         capabilities = {'extensions': {'io.modelcontextprotocol/ui': {'mimeTypes': ['text/html;profile=mcp-app']}}} if ui else {}
         self.rpc('initialize', {'protocolVersion': '2025-11-25', 'capabilities': capabilities,
                                'clientInfo': {'name': 'chronoscope-native-qa', 'version': '1'}})

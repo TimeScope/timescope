@@ -15,6 +15,81 @@ export interface SnapshotRequestIntent {
   readonly expected_workspace?: string;
   readonly expected_revision?: number;
 }
+interface SnapshotScope {
+  readonly workspace_id: string;
+  readonly revision: number;
+}
+
+/** Owns refresh and viewport generations and the scene refresh barrier. A new
+ * refresh invalidates both lanes; moving the camera invalidates only viewport
+ * work. Workspace and revision fence scoped reads even before a refresh starts. */
+export class SnapshotRequests {
+  private sequence = 0;
+  private refreshGeneration = 0;
+  private viewportGeneration = 0;
+  private pending = new Set<Promise<unknown>>();
+
+  get generation() {
+    return this.refreshGeneration;
+  }
+
+  beginRefresh(mode: string): SnapshotRequestIntent {
+    this.refreshGeneration++;
+    this.viewportGeneration++;
+    return this.intent("refresh", mode);
+  }
+
+  beginViewport(
+    lane: "viewport" | "metadata-reconcile",
+    mode: string,
+    scope: SnapshotScope,
+  ): SnapshotRequestIntent {
+    this.viewportGeneration++;
+    return this.intent(lane, mode, scope);
+  }
+
+  accepts(intent: SnapshotRequestIntent, scope?: SnapshotScope): boolean {
+    return intent.refresh_generation === this.refreshGeneration &&
+      (intent.lane === "refresh" ||
+        (intent.viewport_generation === this.viewportGeneration &&
+          intent.expected_workspace === scope?.workspace_id &&
+          intent.expected_revision === scope?.revision));
+  }
+
+  track<T>(work: Promise<T>): Promise<T> {
+    this.pending.add(work);
+    const released = () => { this.pending.delete(work); };
+    void work.then(released, released);
+    return work;
+  }
+
+  currentWork() {
+    return Promise.allSettled([...this.pending]);
+  }
+
+  async idle() {
+    while (this.pending.size) await this.currentWork();
+  }
+
+  private intent(
+    lane: SnapshotRequestIntent["lane"],
+    mode: string,
+    scope?: SnapshotScope,
+  ): SnapshotRequestIntent {
+    return Object.freeze({
+      ui_request_id: String(++this.sequence),
+      lane,
+      refresh_generation: this.refreshGeneration,
+      viewport_generation: this.viewportGeneration,
+      mode,
+      ...(scope && {
+        expected_workspace: scope.workspace_id,
+        expected_revision: scope.revision,
+      }),
+    });
+  }
+}
+
 export interface SnapshotData {
   readonly points: readonly Point[];
   readonly names: readonly string[];

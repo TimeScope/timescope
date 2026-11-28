@@ -2,6 +2,8 @@
 import { chromium as playwrightChromium } from "playwright";
 import { spawn as nodeSpawn } from "node:child_process";
 import fs from "node:fs";
+import { rm } from "node:fs/promises";
+import { once } from "node:events";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { browserOptions, runPaths } from "./qa-config.mjs";
@@ -53,6 +55,16 @@ export function spawn(command, args, options) {
   child.once("exit", () => children.delete(child));
   publish();
   return child;
+}
+
+export async function removeServerProfile(server, profile) {
+  if (server.pid && server.exitCode === null && server.signalCode === null) {
+    const exited = once(server, "exit", { signal: AbortSignal.timeout(10000) });
+    server.kill();
+    await exited;
+  }
+  // Windows may briefly retain SQLite handles after the process exits.
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 export function localServerUrl(server, timeout = 30000) {

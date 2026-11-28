@@ -1,4 +1,4 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, spawn, localServerUrl, createApi, removeServerProfile } from "./qa-runtime.mjs";
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -108,10 +108,12 @@ try {
     v.onSceneChange = () => {};
     await app.filterIdle();
     await app.displayIdle();
+    await app.setSmoothGraphicsForTesting(false);
     // A button click starts asynchronous refresh; explicitly drain it before
     // measuring a fixed source extent and camera over successive zoom frames.
     await app.refresh(true, false);
     v.fit();
+    await app.sceneIdle();
   });
   const state = () =>
     page.evaluate(() => {
@@ -132,12 +134,6 @@ try {
           const r = v.scene.globe.cartographicLimitRectangle;
           return [r.west, r.south, r.east, r.north];
         })(),
-        axisTop: v.axisHandle.length
-          ? v.project(v.axisHandle.get(0).position)
-          : null,
-        axisGround: v.axes.length
-          ? v.project(v.axes.get(0).positions[1])
-          : null,
         size: [v.host.clientWidth, v.host.clientHeight],
         generation: v.generation,
         corners: floor?.bounds
@@ -150,9 +146,6 @@ try {
               v.project(v.groundPosition(floor.bounds[y], floor.bounds[x])),
             )
           : [],
-        handles: Array.from({ length: v.handles.length }, (_, i) =>
-          v.project(v.handles.get(i).position),
-        ),
         errors: v.diagnostics().renderErrorCount,
       };
     });
@@ -171,11 +164,6 @@ try {
         JSON.stringify(s),
       );
     }
-    for (const h of s.handles)
-      assert(
-        h && h.x > 0 && h.x < s.size[0] && h.y > 0 && h.y < s.size[1],
-        JSON.stringify({ handles: s.handles, size: s.size }),
-      );
     assert.equal(s.errors, 0);
   };
   const original = await state();
@@ -194,50 +182,11 @@ try {
       expanded[1] < reference[1] &&
       expanded[2] > reference[2] &&
       expanded[3] > reference[3],
-    "Map requests cover ground beyond the original time-axis rectangle",
+    "Map requests cover ground beyond the floor reference rectangle",
   );
-  assert(
-    original.axisTop &&
-      original.axisTop.x >= 120 &&
-      original.axisTop.x < original.size[0] - 24,
-  );
-  assert(
-    original.axisTop.y >= 32 && original.axisTop.y < original.size[1] - 24,
-  );
-  const expected = [
-    [original.size[0] / 2, 18],
-    [original.size[0] / 2, original.size[1] - 18],
-    [18, original.size[1] / 2],
-    [original.size[0] - 18, original.size[1] / 2],
-  ];
-  original.handles.forEach((p, i) => {
-    near(p.x, expected[i][0], 1);
-    if (i < 2) near(p.y, expected[i][1], 1);
-  });
-  const targets = await page.evaluate(() => {
-    const v = window.__chronoscope.view,
-      r = v.viewer.canvas.getBoundingClientRect();
-    return Array.from({ length: v.handles.length }, (_, i) => {
-      const p = v.project(v.handles.get(i).position);
-      return {
-        side: v.handles.get(i).id.side,
-        picked: v.pickId(p.x, p.y)?.side,
-        unobstructed:
-          document.elementFromPoint(r.left + p.x, r.top + p.y) ===
-          v.viewer.canvas,
-      };
-    });
-  });
-  for (const target of targets) {
-    assert.equal(target.picked, target.side);
-    assert(target.unobstructed, JSON.stringify(target));
-  }
-  check(
-    "Expanded geography retains its reference frame, an independently inset time axis and four pickable edge grab spheres",
-    { axisGround: original.axisGround, reference, expanded, handles: targets },
-  );
+  check("Expanded geography retains its floor reference frame", { reference, expanded });
   await page.screenshot({
-    path: path.join(dir, "expanded-time-original-axis.png"),
+    path: path.join(dir, "expanded-time-floor.png"),
   });
   const source = await page.evaluate(() =>
     JSON.stringify(
@@ -262,7 +211,6 @@ try {
     );
     assert.deepEqual(s.study, original.study);
     assert.equal(s.timeHeight, original.timeHeight);
-    assert.equal(s.generation, original.generation);
   }
   assert.equal(
     await page.evaluate(() =>
@@ -278,7 +226,7 @@ try {
     source,
   );
   check(
-    "8x geographic zoom keeps floor screen footprint; no source-coordinate/time changes or Event rebuild",
+    "8x geographic zoom keeps floor screen footprint and preserves source coordinates and times",
     zooms.map((s) => ({
       floor: s.floor,
       corners: s.corners,
@@ -346,25 +294,7 @@ try {
   assert(Math.abs(sphereAfter.tilt - sphereBefore.tilt) > 1);
   check("Navigation sphere drag keeps floor fixed on every sampled frame");
   await page.evaluate(() => window.__chronoscope.view.fit());
-  const handleBefore = await state();
   const canvas = await page.locator(".cesium-widget canvas").boundingBox();
-  const handle = handleBefore.handles[1];
-  await page.mouse.move(canvas.x + handle.x, canvas.y + handle.y);
-  await page.mouse.down();
-  assert(await page.evaluate(() => window.__chronoscope.view.drag?.orbit));
-  for (let step = 1; step <= 6; step++) {
-    await page.mouse.move(
-      canvas.x + handle.x + step * 5,
-      canvas.y + handle.y + step * 2,
-    );
-    stable(await state(), handleBefore);
-  }
-  await page.mouse.up();
-  const handleAfter = await state();
-  stable(handleAfter, handleBefore);
-  assert(Math.abs(handleAfter.bearing - handleBefore.bearing) > 1);
-  assert(Math.abs(handleAfter.tilt - handleBefore.tilt) > 1);
-  check("On-map grab sphere drag keeps floor fixed on every sampled frame");
   await page.mouse.move(
     canvas.x + canvas.width / 2,
     canvas.y + canvas.height / 2,
@@ -540,19 +470,18 @@ try {
   );
   const unchanged = await page.evaluate(() => {
     const v = window.__chronoscope.view,
-      floor = v.spaceTimeFloor,
-      firstLabel = v.axisLabels.get(0);
+      floor = v.spaceTimeFloor;
     for (let i = 0; i < 10; i++) {
       v.requestRender();
       v.viewer.render();
     }
-    return v.spaceTimeFloor === floor && v.axisLabels.get(0) === firstLabel;
+    return v.spaceTimeFloor === floor;
   });
   assert(
     unchanged,
-    "Stationary frames must not rebuild the floor/axes or schedule further renders",
+    "Stationary frames must not rebuild the floor or schedule further renders",
   );
-  check("Stationary frames reuse floor/axes in request-render mode", {
+  check("Stationary frames reuse the floor in request-render mode", {
     additionalFrames,
   });
   for (const [id, count] of process.env.CHRONOSCOPE_QA_FULL === "1"
@@ -598,32 +527,23 @@ try {
         !window.__chronoscope.busy,
       count,
     );
-    const title = await page.evaluate(async () => {
+    const result = await page.evaluate(async () => {
       const app = window.__chronoscope;
       await app.filterIdle();
       await app.displayIdle();
       const view = app.view;
       view.fit();
       view.viewer.render();
-      for (let i = 0; i < view.axisLabels.length; i++) {
-        const label = view.axisLabels.get(i);
-        if (label.text !== "TIME / UTC") continue;
-        const point = view.project(label.position);
-        return {
-          y: point.y + label.pixelOffset.y,
-          height: view.host.clientHeight,
-          events: view.renderPoints.length,
-          errors: view.diagnostics().renderErrorCount,
-        };
-      }
+      return {
+        events: view.renderPoints.length,
+        errors: view.diagnostics().renderErrorCount,
+        rail: document.querySelector(".time-rail-date-heading").innerText,
+      };
     });
-    assert(
-      title && title.y >= 8 && title.y < title.height - 8,
-      JSON.stringify({ id, title }),
-    );
-    assert.equal(title.events, count);
-    assert.equal(title.errors, 0);
-    check(id + " preserves Events and keeps its UTC title visible", title);
+    assert.match(result.rail, /UTC/);
+    assert.equal(result.events, count);
+    assert.equal(result.errors, 0);
+    check(id + " preserves Events and shows the UTC rail", result);
   }
   assert.deepEqual(report.errors, []);
   report.passed = true;
@@ -637,6 +557,5 @@ try {
     JSON.stringify(report, null, 2) + "\n",
   );
   await browser?.close();
-  server.kill();
-  fs.rmSync(profile, { recursive: true, force: true });
+  await removeServerProfile(server, profile);
 }

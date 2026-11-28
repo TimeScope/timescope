@@ -21,8 +21,9 @@ interface Work extends ViewportRefreshTicket {
 
 /** One active load and one latest pending viewport. Bounds are read by refresh
  * when work starts. Supersession/cancellation invalidates acceptance but does
- * not interrupt a running load or permit overlap. "accepted" means the refresh
- * callback completed while current; the caller still owns publication checks.
+ * not interrupt a running load or permit overlap. Callers can distinguish an
+ * explicit cancellation from a newer request when publishing partial coverage.
+ * "accepted" means the refresh callback completed while current.
  *
  * flush/drain/idle are outer barriers: never await them from refresh/onError,
  * whose completion they necessarily await. They do not wait for imagery. */
@@ -31,13 +32,14 @@ export class ViewportRefresh {
   private active?: Work;
   private pending?: Work;
   private version = 0;
+  private cancellation = 0;
   private draining = 0;
   private readonly quiet = Promise.resolve();
   private completion: Promise<void> = this.quiet;
   private latest?: ViewportRefreshOutcome;
 
   constructor(
-    private refresh: (superseded: () => boolean) => Promise<void>,
+    private refresh: (superseded: () => boolean, canceled: () => boolean) => Promise<void>,
     private onError: (error: unknown) => void,
     private interval = 120,
   ) {}
@@ -81,6 +83,7 @@ export class ViewportRefresh {
   }
 
   cancel() {
+    this.cancellation++;
     const generation = ++this.version;
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -169,7 +172,11 @@ export class ViewportRefresh {
 
   private async run(work: Work) {
     try {
-      await this.refresh(() => work.generation !== this.version);
+      const cancellation = this.cancellation;
+      await this.refresh(
+        () => work.generation !== this.version,
+        () => cancellation !== this.cancellation,
+      );
       this.settle(work, {
         kind: work.generation === this.version ? "accepted" : "superseded",
         generation: work.generation,

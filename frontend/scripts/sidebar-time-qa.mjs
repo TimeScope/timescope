@@ -257,7 +257,7 @@ try {
     };
   });
   assert(moving.lo > narrow.lo);
-  assert.equal(moving.hi - moving.lo, narrow.hi - narrow.lo);
+  assert(Math.abs((moving.hi - moving.lo) - (narrow.hi - narrow.lo)) < 1e-6);
   assert.equal(moving.errors, 0);
   for (const key of ["position", "direction", "up"]) {
     const before = camera.cesium_camera[key],
@@ -559,7 +559,14 @@ try {
   ])
     await peek("sidebar", section);
   await dismiss("sidebar");
-  for (const section of ["views", "charts", "patterns", "si", "inspect"])
+  const patterns = page.locator('.inspector [data-pane-section="patterns"]');
+  assert.equal(await patterns.getAttribute("aria-disabled"), "true");
+  await patterns.hover();
+  assert.notEqual(
+    await page.locator(".inspector").getAttribute("data-peek-section"),
+    "patterns",
+  );
+  for (const section of ["views", "charts", "si", "inspect"])
     await peek("inspector", section);
   await page.locator("#edit-note").waitFor({ state: "visible" });
   assert.equal(
@@ -574,7 +581,7 @@ try {
   );
   await dismiss("inspector");
   check(
-    "Both rails expose every section; floating panels preserve drafts and leave scene size unchanged",
+    "Both rails expose enabled sections, keep Patterns disabled, preserve drafts, and leave scene size unchanged",
   );
 
   const entitiesIcon = page.locator('.sidebar [data-pane-section="entity"]');

@@ -159,6 +159,11 @@ pub fn date(s: &str, order: DateOrder) -> Result<NaiveDate, String> {
             return Ok(d);
         }
     }
+    // JavaScript ISO strings use a signed, six-digit year outside 0000..9999.
+    if s.starts_with(['-', '+']) {
+        return NaiveDate::parse_from_str(s, "%Y-%m-%d")
+            .map_err(|_| format!("Invalid calendar date: {s}"));
+    }
     let parts: Vec<_> = s.split(['-', '/', '.', ' ']).collect();
     if parts.len() == 3
         && parts

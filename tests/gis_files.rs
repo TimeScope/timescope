@@ -287,3 +287,36 @@ fn native_models_tiles_and_gpx_samples_keep_explicit_identity_and_dependencies()
     );
     assert_eq!(rows["count"], 3);
 }
+
+#[test]
+fn timeline_bin_selection_uses_enabled_reference_layer_time_bounds() {
+    let d = tempfile::tempdir().unwrap();
+    let mut data = chronoscope::demo::dataset();
+    data.events.truncate(2);
+    for (i, event) in data.events.iter_mut().enumerate() {
+        event.time = 1_750_000_000. + i as f64 * 86_400.;
+        event.end = None;
+    }
+    let e = Engine::new(Project::new(data), d.path().to_owned()).unwrap();
+    let layer = invoke(&e, "gis_load", json!({"path":sample("timed-zones.kml")}));
+    for enabled in [true, false] {
+        invoke(
+            &e,
+            "gis_set",
+            json!({"id":layer["layer"]["id"],"enabled":enabled}),
+        );
+        let frame = invoke(&e, "snapshot", json!({}));
+        let bins = frame["histogram"].as_array().unwrap();
+        assert_eq!(bins[99], if enabled { 0 } else { 1 });
+        for (bin, count) in bins.iter().enumerate().filter(|(_, value)| **value != 0) {
+            assert_eq!(
+                invoke(&e, "select_visible", json!({"bin":bin}))["selected"],
+                *count
+            );
+        }
+        assert_eq!(
+            invoke(&e, "select_visible", json!({"bin":99}))["selected"],
+            bins[99]
+        );
+    }
+}

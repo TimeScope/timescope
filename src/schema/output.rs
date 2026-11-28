@@ -83,6 +83,15 @@ fn derived(command: &str) -> Option<Value> {
         schema["properties"]["cache_hit"] = json!({"type":"boolean"});
     }
     required_outputs(&mut schema);
+    if command == "display_data" {
+        // Square cells omit the H3-only members during serialization.
+        for (definition, field) in [("Bin", "boundary"), ("Cell", "hex_id")] {
+            schema["$defs"][definition]["required"]
+                .as_array_mut()
+                .expect("display DTO properties")
+                .retain(|key| key != field);
+        }
+    }
     Some(schema)
 }
 pub fn domain_output_schema(command: &str) -> Value {

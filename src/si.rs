@@ -310,13 +310,41 @@ impl Assistant {
                     remember_key: remember && !key.is_empty(),
                     auto_connect: remember,
                 };
-                if settings.remember_key {
-                    self.vault.0.set(
-                        &credentials::account(&engine.data_dir, &settings.url)?,
-                        &key,
-                    )?;
+                let old_account = previous
+                    .remember_key
+                    .then(|| credentials::account(&engine.data_dir, &previous.url))
+                    .transpose()?;
+                let new_account = settings
+                    .remember_key
+                    .then(|| credentials::account(&engine.data_dir, &settings.url))
+                    .transpose()?;
+                let vault = &self.vault.0;
+                let old_key = match &old_account {
+                    Some(account) => vault.get(account)?,
+                    None => None,
+                };
+                if let Some(account) = old_account.as_ref().filter(|_| old_account != new_account) {
+                    vault.delete(account)?;
                 }
-                settings.save(&engine.data_dir)?;
+                let saved = (|| {
+                    if let Some(account) = &new_account {
+                        vault.set(account, &key)?;
+                    }
+                    settings.save(&engine.data_dir)
+                })();
+                if let Err(error) = saved {
+                    let remove = match &new_account {
+                        Some(account) if old_account != new_account || old_key.is_none() => {
+                            vault.delete(account)
+                        }
+                        _ => Ok(()),
+                    };
+                    if let (Some(account), Some(key)) = (&old_account, &old_key) {
+                        vault.set(account, key)?;
+                    }
+                    remove?;
+                    return Err(error);
+                }
                 *self.restore_error.lock().map_err(|_| "SI unavailable")? = None;
                 *self
                     .connection
@@ -329,7 +357,7 @@ impl Assistant {
                     transport: Arc::new(transport::Client::default()),
                 });
                 Ok(
-                    json!({"connected":true,"key_storage":if remember {"operating system credential store"} else {"session memory (not saved)"}}),
+                    json!({"connected":true,"key_storage":if new_account.is_some() {"operating system credential store"} else {"session memory (not saved)"}}),
                 )
             }
             "si_history" | "si_clear" => {
@@ -378,7 +406,10 @@ impl Assistant {
                 Ok(json!({"root":root}))
             }
             "si_disconnect" => {
-                self.cancel();
+                let running = self.running.lock().map_err(|_| "SI unavailable")?;
+                if let Some(cancel) = running.as_ref() {
+                    cancel.store(true, Ordering::Relaxed);
+                }
                 let mut settings = Settings::read(&engine.data_dir);
                 if args["forget_key"].as_bool().unwrap_or(false) && settings.remember_key {
                     self.vault

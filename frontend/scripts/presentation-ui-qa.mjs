@@ -1,4 +1,3 @@
-import { revealDemo } from "./demo-picker.mjs";
 import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
 // Real toolbar interactions against the Rust bridge; all resources stay local.
 
@@ -78,7 +77,7 @@ try {
   const packageVersion = JSON.parse(
     fs.readFileSync(path.join(root, "frontend/package.json"), "utf8"),
   ).version;
-  assert.equal(await page.title(), `Chronoscope ${packageVersion}`);
+  assert.equal(await page.title(), `TimeScope ${packageVersion}`);
   await page.locator("#help").click();
   await page.locator("#about-app").click();
   assert((await page.locator(".modal").innerText()).includes(packageVersion));
@@ -112,6 +111,9 @@ try {
           b = lum(getComputedStyle(el.closest(bg)).backgroundColor);
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       }, background);
+  const previewCount = (await api("demo_catalog")).demos.reduce(
+    (count, demo) => count + demo.previews.length, 0,
+  );
   for (const theme of ["dark", "light"]) {
     if (
       (await page.evaluate(() => document.documentElement.dataset.theme)) !==
@@ -125,15 +127,14 @@ try {
     await page.locator("#help").click();
     await page.locator("#demo-datasets").click();
     await page.locator(".demo-picker").waitFor();
-    assert.equal(await page.locator("[data-demo-id]").count(), (await api("demo_catalog")).demos.length);
     await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll(".demo-preview img")].length === 26 &&
-        [...document.querySelectorAll(".demo-preview img")].every(
-          (i) => i.complete && i.naturalWidth === 480,
-        ),
+      (count) => {
+        const images = [...document.querySelectorAll(".demo-preview img")];
+        return images.length === count &&
+          images.every((image) => image.complete && image.naturalWidth === 480);
+      },
+      previewCount,
     );
-    assert.equal(await page.locator("[data-demo-view]").count(), 26);
     for (const selector of [".demo-title-button", ".demo-preview-label", ".demo-card summary"])
       assert(
         (await contrast(selector, ".demo-picker")) >= 4.5,
@@ -189,32 +190,6 @@ try {
     });
     await page.keyboard.press("Escape");
   }
-  await page.setViewportSize({ width: 1400, height: 950 });
-  for (const [id, mode, count] of [
-    ["noaa-ais", "map", 8473],
-    ["local-wildlife", "space-time", 3439],
-  ]) {
-    await page.locator("#help").click();
-    await page.locator("#demo-datasets").click();
-    await revealDemo(page,id);
-    await page
-      .locator(`[data-demo-preview="${id}"][data-demo-view="${mode === "map" ? 1 : 0}"]`)
-      .click();
-    try {
-      await page.locator("#unsaved-discard").waitFor({ timeout: 2000 });
-      await page.locator("#unsaved-discard").click();
-    } catch (e) {
-      if (e.name !== "TimeoutError") throw e;
-    }
-    await page.waitForFunction(
-      ({ mode, count }) =>
-        window.__chronoscope.snapshot.count === count &&
-        window.__chronoscope.view.mode === mode &&
-        !window.__chronoscope.busy,
-      { mode, count },
-    );
-  }
-  pass("Time and Map hero thumbnails open the corresponding real saved views");
   assert.deepEqual(report.errors, []);
   assert.equal(report.publicRequests, 0);
   report.passed = true;

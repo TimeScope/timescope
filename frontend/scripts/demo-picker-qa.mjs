@@ -6,6 +6,7 @@ await withLocalApp(
   "demo-picker",
   async ({ page, api, out, pass }) => {
     const demos = (await api("demo_catalog")).demos;
+    assert(!demos.some((demo) => /madagascar|uav/i.test(demo.id)));
     assert.deepEqual(
       demos.filter((demo) => demo.id.startsWith("hurricanes")).map((demo) => demo.id),
       ["hurricanes"],

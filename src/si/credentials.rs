@@ -130,6 +130,7 @@ mod tests {
             engine.invoke("si_status", json!({})).unwrap()["key_present"],
             false
         );
+        assert!(vault.values.lock().unwrap().is_empty());
     }
     #[test]
     fn blank_reconnect_reuses_saved_key_and_forget_removes_it() {

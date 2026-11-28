@@ -3,10 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { withLocalApp } from "./local-browser.mjs";
-const reportPath = new URL(
-  "../../docs/validation/priority-demos-2026-10-26/capture-report.json",
-  import.meta.url,
-);
+const reportPath = path.join(process.env.CHRONOSCOPE_QA_OUT, "capture-report.json");
 const requested = process.env.CHRONOSCOPE_DEMO_IDS?.split(",");
 const receipt =
   requested && fs.existsSync(reportPath)
@@ -26,7 +23,6 @@ for (const [id, count] of [
       await page.locator("#help").click();
       await page.locator("#demo-datasets").click();
       await page.locator("[data-demo-id]").first().waitFor();
-      assert.equal(await page.locator("[data-demo-id]").count(), (await api("demo_catalog")).demos.length);
       await revealDemo(page,id);
       await page.locator(`[data-demo-preview="${id}"]`).first().click();
       await page.waitForFunction(
@@ -98,9 +94,7 @@ for (const [id, count] of [
       assert.equal(diag.trackPolylines, 0);
       assert.equal(diag.stemSegments, 0);
       assert.equal(diag.geometryLimited, false);
-      const dest = path.join(root, "docs/validation/priority-demos-2026-10-26");
-      fs.mkdirSync(dest, { recursive: true });
-      const hero = path.join(dest, `${id}-hero.png`);
+      const hero = path.join(out, `${id}-hero.png`);
       if (id === "fire-detections") await page.waitForFunction(() => {
         const d = window.__chronoscope.view.displayLayer;
         return !d.updating && !d.diagnostics.pending && d.diagnostics.atlasLayers === 1 && d.diagnostics.heatCeiling === 300;
@@ -115,11 +109,11 @@ for (const [id, count] of [
         filter: s.filter,
         diagnostics: diag,
         screenshot: path.relative(root, hero),
-        browser: "Chromium / SwiftShader WebGL2",
+        browser: diag.graphics?.renderer || "Cesium WebGL",
         publicRequests: 0,
       });
       fs.writeFileSync(
-        path.join(dest, "capture-report.json"),
+        reportPath,
         JSON.stringify(receipt, null, 2) + "\n",
       );
       if (id === "electricity-access") {
@@ -134,7 +128,7 @@ for (const [id, count] of [
         await page.locator(".measurement-legend").waitFor({ state: "visible" });
         await page.waitForTimeout(1200);
         await page.screenshot({
-          path: path.join(dest, "electricity-access-1990.png"),
+          path: path.join(out, "electricity-access-1990.png"),
         });
         // Measurement controls reject an inverted scale before writing a scene.
         await page.evaluate(() => document.body.classList.remove("fullscreen"));

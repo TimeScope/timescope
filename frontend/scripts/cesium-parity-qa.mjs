@@ -1691,6 +1691,17 @@ try {
   const polarModes = [];
   for (const name of ["space-time", "map", "globe"]) {
     await mode(name);
+    if (name !== "globe") {
+      await page.waitForFunction((ids) => {
+        const v = window.__chronoscope.view;
+        v.viewer.render();
+        return ids.some((id) => {
+          const pixel = v.projectEvent(id);
+          const hit = pixel && v.pickId(pixel.x, pixel.y);
+          return hit?.kind === "event" && hit.id === id;
+        });
+      }, polarSource.map((event) => event.id));
+    }
     const state = await page.evaluate(() => {
       const v = window.__chronoscope.view;
       return {
@@ -1704,20 +1715,14 @@ try {
             source = v.scene.globe.ellipsoid.cartesianToCartographic(
               marker.position,
             ),
-            pixel = v.projectEvent(marker.id.id);
+            pixel = v.projectEvent(marker.id.id),
+            hit = pixel && v.pickId(pixel.x, pixel.y);
           return {
             id: marker.id.id,
             lat: (source.latitude * 180) / Math.PI,
             show: marker.show,
             pixel,
-            picked:
-              pixel &&
-              v.scene
-                .drillPick(pixel, 20, 9, 9)
-                .some(
-                  (hit) =>
-                    hit.id?.kind === "event" && hit.id.id === marker.id.id,
-                ),
+            picked: hit?.kind === "event" && hit.id === marker.id.id,
           };
         }),
       };

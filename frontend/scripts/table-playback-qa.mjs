@@ -226,6 +226,10 @@ try {
   );
   const gis = (await api("gis_load", { path: gisFile })).layer;
   await page.evaluate(() => window.__chronoscope.refresh(false));
+  await page.waitForFunction((id) =>
+    window.__chronoscope.snapshot.gis_layers.some((layer) => layer.id === id),
+    gis.id,
+  );
   async function openGis() {
     await page.click("#toggle-table");
     await page.locator(`[data-table-gis-id="${gis.id}"]`).click();

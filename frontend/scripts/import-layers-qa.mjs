@@ -60,7 +60,6 @@ await withLocalApp("import-layers", async ({ page, api, out, pass }) => {
   await page.locator("#gis-layer-only").click();
   await page.waitForFunction(()=>window.__chronoscope.snapshot.layers.every(l=>!l.enabled) && window.__chronoscope.snapshot.gis_layers.every(l=>l.enabled));
   pass("Show only this layer also isolates GIS layers and hides other Event/GIS layers");
-  assert(!(await api("demo_catalog")).demos.some(d=>d.id==="idf-uav"));
   await page.evaluate(async()=>{
     const c=window.__chronoscope;
     const result=await c.call("demo_open",{id:"flight-altitude"});

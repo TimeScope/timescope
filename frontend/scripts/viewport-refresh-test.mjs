@@ -3,21 +3,70 @@ import { test } from "node:test";
 import fs from "node:fs";
 import ts from "typescript";
 
-const code = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/viewport-refresh.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
+const loadModule = (name) => {
+  const code = ts.transpileModule(
+    fs.readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+      },
     },
-  },
-).outputText;
-const { ViewportRefresh } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-);
+  ).outputText;
+  return import(
+    "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
+};
+const { ViewportRefresh } = await loadModule("viewport-refresh");
+const { SnapshotRequests } = await loadModule("view-snapshot");
+
+test("scene refresh generations fence viewport results without dropping the active refresh", () => {
+  const requests = new SnapshotRequests();
+  const scope = { workspace_id: "one", revision: 2 };
+  const refresh = requests.beginRefresh("map");
+  const pan = requests.beginViewport("viewport", "map", scope);
+  assert(requests.accepts(refresh));
+  assert(requests.accepts(pan, scope));
+  assert(!requests.accepts(pan, { ...scope, revision: 3 }));
+  assert(!requests.accepts(pan, { ...scope, workspace_id: "two" }));
+  const reconcile = requests.beginViewport("metadata-reconcile", "map", scope);
+  assert(!requests.accepts(pan, scope));
+  assert(requests.accepts(reconcile, scope));
+  const next = requests.beginRefresh("map");
+  assert(!requests.accepts(refresh));
+  assert(!requests.accepts(reconcile, scope));
+  assert(requests.accepts(next));
+});
+
+test("scene refresh idle follows overlapping work, including failures and newly tracked refreshes", async () => {
+  const requests = new SnapshotRequests();
+  let release,
+    finish,
+    settled = false;
+  requests.track(
+    new Promise((resolve) => {
+      release = resolve;
+    }),
+  );
+  const idle = requests.idle().then(() => {
+    settled = true;
+  });
+  requests.track(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await assert.rejects(
+    requests.track(Promise.reject(new Error("snapshot failed"))),
+    /snapshot failed/,
+  );
+  release();
+  await Promise.resolve();
+  assert.equal(settled, false);
+  finish();
+  await idle;
+  assert.equal(settled, true);
+});
 const flush = async () => {
   await Promise.resolve();
   await Promise.resolve();

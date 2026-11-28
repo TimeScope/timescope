@@ -1,5 +1,7 @@
 //! Dataset statistics and selection summaries have separate cache dependencies.
 use super::*;
+const HISTOGRAM_BIN: &str = "min(99,max(0,cast((e.time-?1)*100.0/(?2-?1) AS INTEGER)))";
+
 impl DataStore {
     pub(super) fn cache_summary(
         &self,
@@ -294,6 +296,27 @@ impl DataStore {
         self.cache_summary(key, &result, true)?;
         Ok(result)
     }
+    pub(crate) fn histogram_members(
+        &self,
+        table: &str,
+        lo: f64,
+        hi: f64,
+        bin: u64,
+    ) -> Result<std::collections::BTreeSet<u64>, String> {
+        let mut query = self
+            .connection
+            .prepare(&format!(
+                "SELECT e.id FROM {table} o JOIN events e ON e.r=o.r WHERE {HISTOGRAM_BIN}=?3"
+            ))
+            .map_err(err)?;
+        let ids = query
+            .query_map(params![lo, hi.max(lo + f64::EPSILON), bin], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(err)?;
+        ids.map(|id| id.map_err(err)?.parse().map_err(err))
+            .collect()
+    }
     pub fn histogram_in_range(&self, filter: &Filter, lo: f64, hi: f64) -> Result<Value, String> {
         let key = serde_json::to_string(&(
             "gis-global-time",
@@ -308,7 +331,7 @@ impl DataStore {
             return Ok(hit.clone());
         }
         let table = self.ordered(filter, None, "time", false)?;
-        let sql=format!("SELECT min(99,max(0,cast((e.time-?1)*100.0/(?2-?1) AS INTEGER))),count(*),sum(EXISTS(SELECT 1 FROM selection s WHERE s.id=e.id)) FROM {table} o JOIN events e ON e.r=o.r GROUP BY 1");
+        let sql=format!("SELECT {HISTOGRAM_BIN},count(*),sum(EXISTS(SELECT 1 FROM selection s WHERE s.id=e.id)) FROM {table} o JOIN events e ON e.r=o.r GROUP BY 1");
         let mut q = self.connection.prepare(&sql).map_err(err)?;
         let mut rows = q
             .query(params![lo, hi.max(lo + f64::EPSILON)])

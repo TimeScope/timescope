@@ -853,29 +853,22 @@ try {
     await c.openAttributes(null);
     c.view.fit();
   });
-  await page.waitForTimeout(300);
   const linkedID = (await api("query", { limit: 100 })).events.find(
     (e) => e.label === "Linked 58",
   ).id;
-  const linkedTarget = await page.evaluate((id) => {
-    const v = window.__chronoscope.view,
-      point = v.points.find((p) => p.id === id),
-      pixel = v.projectEvent(id);
-    if (!point || !pixel) throw Error("Linked event is not visible in Cesium");
+  const linkedPick = await page.waitForFunction((id) => {
+    const v = window.__chronoscope.view;
+    const pixel = v.projectEvent(id);
+    if (!pixel) return false;
     v.viewer.render();
     const picked = v.viewer.scene
       .drillPick(pixel, 16, 7, 7)
-      .map((hit) => hit.id)
-      .find((hit) => hit?.kind === "event" && hit.id === id);
+      .some((hit) => hit.id?.kind === "event" && hit.id.id === id);
+    if (!picked) return false;
     const rect = v.host.getBoundingClientRect();
-    return { id: point.id, x: rect.x + pixel.x, y: rect.y + pixel.y, picked };
+    return { id, x: rect.x + pixel.x, y: rect.y + pixel.y };
   }, linkedID);
-  assert.equal(
-    linkedTarget.picked?.kind,
-    "event",
-    "Linked-table test uses native Cesium picking",
-  );
-  assert.equal(linkedTarget.picked?.id, linkedID);
+  const linkedTarget = await linkedPick.jsonValue();
   await page.mouse.click(linkedTarget.x, linkedTarget.y);
   await page.waitForSelector(
     `#table-body tr[data-event="${linkedTarget.id}"].selected`,

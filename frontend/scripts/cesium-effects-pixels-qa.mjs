@@ -42,10 +42,6 @@ try {
   await api("preferences", {
     preferences: {
       ...prefs,
-      // Axis assertions below require English month names and a 24-hour clock;
-      // system date/time preferences vary across local test hosts.
-      date_format: "mdy-long",
-      time_format: "24h",
       map: { ...prefs.map, enabled: false },
       basemap: "none",
       map_layers: [],
@@ -373,50 +369,51 @@ try {
     const c = window.__chronoscope;
     await c.refresh();
     await c.restoreScene(c.snapshot.scene);
-    c.view.axes.show = true;
-    c.view.focusLines.show = true;
-    c.view.handles.show = true;
     c.view.fit();
   });
-  const labels = () =>
+  const ruler = () =>
     page.evaluate(() => {
-      const v = window.__chronoscope.view;
-      return Array.from(
-        { length: v.axisLabels.length },
-        (_, i) => v.axisLabels.get(i).text,
-      ).filter((t) => t !== "TIME / UTC" && !t.includes("°"));
+      const rail = document.querySelector("#time-rail");
+      return {
+        heading: rail.querySelector(".time-rail-date-heading").innerText,
+        ticks: [...rail.querySelectorAll("#time-rail-labels [data-time]")].map(
+          (tick) => ({
+            time: Number(tick.dataset.time),
+            label: tick.innerText,
+          }),
+        ),
+        canvasTimeLabels: Array.from(
+          { length: window.__chronoscope.view.axisLabels.length },
+          (_, i) => window.__chronoscope.view.axisLabels.get(i).text,
+        ).some((text) => text === "TIME / UTC" || /\bOCT\b/i.test(text)),
+      };
     });
-  await page.waitForFunction(() => {
-    const v = window.__chronoscope.view;
-    return Array.from(
-      { length: v.axisLabels.length },
-      (_, i) => v.axisLabels.get(i).text,
-    ).some((t) => /^Oct/.test(t));
-  });
-  const overviewLabels = await labels();
+  await page.locator("#time-rail-labels .time-rail-tick").first().waitFor();
+  const overview = await ruler();
+  assert.match(overview.heading, /2026/);
+  assert.match(overview.heading, /OCT 15/);
+  assert.match(overview.heading, /UTC/);
+  assert(overview.ticks.length > 1);
+  assert(overview.ticks.some((tick) => /\d{2}:\d{2}/.test(tick.label)));
   assert(
-    overviewLabels.length > 0 &&
-      overviewLabels.every((t) => !/\d{2}:\d{2}/.test(t)),
-    "Fit/overview axis must show dates only",
+    overview.ticks.every(
+      (tick, i, ticks) => i === 0 || tick.time > ticks[i - 1].time,
+    ),
   );
-  await capture("time-axis-overview-canvas");
-  await page.screenshot({ path: path.join(out, "time-axis-overview.png") });
-  // Use the application's navigation transform in Columbus view.
+  assert.equal(overview.canvasTimeLabels, false);
+  await page.screenshot({ path: path.join(out, "time-rail-overview.png") });
+
   await page.evaluate(() => window.__chronoscope.view.zoom(6));
-  await page.waitForFunction(() => {
-    const v = window.__chronoscope.view;
-    return Array.from(
-      { length: v.axisLabels.length },
-      (_, i) => v.axisLabels.get(i).text,
-    ).some((t) => /\d{2}:\d{2} UTC/.test(t));
-  });
-  const detailedLabels = await labels();
-  assert(detailedLabels.length > 1 && detailedLabels.length <= 32);
-  await capture("time-axis-detail-canvas");
-  await page.screenshot({ path: path.join(out, "time-axis-detail.png") });
+  await capture("time-rail-zoom-canvas");
+  const zoomed = await ruler();
+  assert.deepEqual(
+    zoomed,
+    overview,
+    "Camera zoom must preserve the fixed UTC ruler",
+  );
+  await page.screenshot({ path: path.join(out, "time-rail-zoom.png") });
   const result = {
-    overviewLabels,
-    detailedLabels,
+    timeRail: overview,
     modes,
     details,
     errors,

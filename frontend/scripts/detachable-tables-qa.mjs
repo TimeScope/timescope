@@ -394,11 +394,11 @@ try {
       .evaluate((el) => getComputedStyle(el).textAlign),
     "left",
   );
-  assert.equal(
+  assert.match(
     await page
       .locator("#table-tabs [role=tab][aria-selected=true]")
       .evaluate((el) => getComputedStyle(el).justifyContent),
-    "flex-start",
+    /^(flex-start|flow-start|start)$/,
   );
   const beforeSearch = await api("snapshot");
   await page.fill("#table-search", "value13-39");

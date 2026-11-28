@@ -272,3 +272,36 @@ fn rejected_aggregation_credit_budget_does_not_replace_workspace() {
     assert_eq!(engine.invoke("snapshot", json!({})).unwrap()["count"], 3439);
     assert_eq!(saved(&engine, dir.path(), "unchanged").provenance, credit);
 }
+
+#[test]
+fn csv_export_keeps_attributes_beyond_the_table_discovery_limit() {
+    let d = tempfile::tempdir().unwrap();
+    let mut data = chronoscope::demo::dataset();
+    data.events.truncate(2);
+    for (row, event) in data.events.iter_mut().enumerate() {
+        event.source = format!("source-{row}");
+        event.attrs = (0..257)
+            .map(|column| (format!("column-{:03}", row * 257 + column), "value".into()))
+            .collect();
+    }
+    let selected = data.events[1].id.to_string();
+    let e = Engine::new(Project::new(data), d.path().join("profile")).unwrap();
+    e.invoke("select", json!({"ids":[selected]})).unwrap();
+    let file = d.path().join("wide.csv");
+    assert_eq!(
+        e.invoke("export", json!({"path":file,"selected_only":true}))
+            .unwrap()["exported"],
+        1
+    );
+    let mut reader = csv::Reader::from_path(file).unwrap();
+    let i = reader
+        .headers()
+        .unwrap()
+        .iter()
+        .position(|column| column == "attribute:column-513")
+        .unwrap();
+    assert_eq!(
+        reader.records().next().unwrap().unwrap().get(i),
+        Some("value")
+    );
+}

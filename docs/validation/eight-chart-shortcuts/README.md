@@ -59,7 +59,8 @@ Scott LaPoint (2026), Hudson Highlands Wildlife Connectivity Project; [DOI 10.54
   Linux `cargo check --locked --workspace` passed. All checks ran locally;
   no GitHub runner was used.
 
-Reproduce with `npm --prefix frontend run test:chart-shortcuts`,
+The original 2×4 shortcut layout was superseded. For the current interface and
+PNG exports, run `npm --prefix frontend run test:chart-interface`. Other checks use
 `npm --prefix frontend run test:charts`,
 `npm --prefix frontend run test:chart-workflow`,
 `npm --prefix frontend run test:field-roles`, and

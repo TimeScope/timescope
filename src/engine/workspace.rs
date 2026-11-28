@@ -118,13 +118,18 @@ impl Engine {
     pub(super) fn loaded_preferences(
         &self,
         project: &Project,
+        inherited: Option<Preferences>,
     ) -> Result<LoadedPresentation, String> {
         self.validate_loaded_resources(project)?;
         let root = crate::operation::intersect_scopes(
             crate::operation::scope(),
             self.terrain_scope.clone(),
         )?;
-        let mut preferences = project.workspace.as_ref().map(|w| w.preferences.clone());
+        let mut preferences = project
+            .workspace
+            .as_ref()
+            .map(|w| w.preferences.clone())
+            .or(inherited);
         let (terrain, missing) = if let Some(prefs) = &mut preferences {
             prefs.auto_save_unsaved = read_preferences(&self.data_dir).auto_save_unsaved;
             prepare_terrain(project, prefs, root.as_deref())
@@ -157,7 +162,18 @@ impl Engine {
             store.load_events(std::mem::take(&mut project.dataset.events))?;
             (store, project)
         };
-        let loaded = self.loaded_preferences(&project)?;
+        let inherited = if project.workspace.is_none() {
+            Some(
+                self.state
+                    .lock()
+                    .map_err(|_| "Workspace unavailable")?
+                    .preferences
+                    .clone(),
+            )
+        } else {
+            None
+        };
+        let loaded = self.loaded_preferences(&project, inherited)?;
         project.dataset.events.clear();
         validate_context_budget(&project)?;
         store.selection_changed(&project.selected)?;
@@ -184,21 +200,11 @@ impl Engine {
     pub fn from_path(path: &Path, data_dir: PathBuf, root: Option<&Path>) -> Result<Self, String> {
         let engine = Self::new_with_terrain_scope(Project::empty(), data_dir, root)?;
         engine.load_workspace(path)?;
-        {
-            let mut state = engine.state.lock().map_err(|_| "Workspace unavailable")?;
-            state.previous_store = None;
-            // Legacy startup files without workspace settings inherit user
-            // preferences, just like constructing the engine from that Project.
-            if state.project.workspace.is_none() {
-                let State {
-                    project,
-                    preferences,
-                    ..
-                } = &mut *state;
-                let (terrain, _) = prepare_terrain(project, preferences, root);
-                *engine.terrain.lock().map_err(|_| "Terrain unavailable")? = terrain;
-            }
-        }
+        engine
+            .state
+            .lock()
+            .map_err(|_| "Workspace unavailable")?
+            .previous_store = None;
         engine.lifecycle_changed(
             "open",
             1,

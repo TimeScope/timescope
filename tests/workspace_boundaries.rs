@@ -201,7 +201,16 @@ fn open_cancellation_respects_the_workspace_commit_point() {
     let terrain = || engine.invoke("terrain_info", json!({})).unwrap();
     let original_terrain = terrain();
     let file = dir.path().join("replacement.json");
-    write_project(&file, &Project::empty());
+    let mut replacement = Project::empty();
+    replacement.workspace = Some(chronoscope::project::WorkspaceSettings {
+        preferences: chronoscope::engine::Preferences {
+            terrain_builtin: false,
+            terrain_path: None,
+            ..Default::default()
+        },
+        terrain_files: vec![],
+    });
+    write_project(&file, &replacement);
     let open_at = |phase| {
         let cancelled = Arc::new(AtomicBool::new(false));
         let flag = cancelled.clone();
@@ -405,4 +414,29 @@ fn in_flight_si_cannot_edit_newly_opened_workspace() {
     assert!(error.starts_with("CONFLICT:"), "{error}");
     let row = e.invoke("events", json!({"id":"1"})).unwrap();
     assert_eq!(row["events"][0]["note"], "Untouched new workspace", "{row}");
+}
+
+#[test]
+fn legacy_open_keeps_live_terrain_and_embeds_it_in_next_save() {
+    let d = tempfile::tempdir().unwrap();
+    let e = Engine::new(Project::empty(), d.path().join("profile")).unwrap();
+    let tile = d.path().join("synthetic-n43.dt0");
+    std::fs::copy(fixture("terrain/synthetic-n43.dt0"), &tile).unwrap();
+    e.invoke("terrain_load", json!({"path":tile})).unwrap();
+    let terrain = e.invoke("terrain_info", json!({})).unwrap();
+    let legacy = d.path().join("legacy.json");
+    write_project(&legacy, &Project::empty());
+    e.invoke("open", json!({"path":legacy})).unwrap();
+    assert_eq!(e.invoke("terrain_info", json!({})).unwrap(), terrain);
+    let portable = d.path().join("portable.chronoscope");
+    e.invoke("save", json!({"path":portable})).unwrap();
+    std::fs::remove_file(tile).unwrap();
+    let reopened = Engine::from_path(&portable, d.path().join("reopened"), None).unwrap();
+    let restored = reopened.invoke("terrain_info", json!({})).unwrap();
+    let embedded = std::path::Path::new(restored["tiles"][0]["path"].as_str().unwrap());
+    assert!(embedded.starts_with(reopened.data_dir.join("project-assets")));
+    assert_eq!(
+        std::fs::read(embedded).unwrap(),
+        std::fs::read(fixture("terrain/synthetic-n43.dt0")).unwrap()
+    );
 }

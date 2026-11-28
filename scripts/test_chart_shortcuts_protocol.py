@@ -3,7 +3,7 @@
 import json
 import os
 from pathlib import Path
-import select
+from native_mcp import read_rpc_messages
 import subprocess
 import tempfile
 
@@ -22,6 +22,7 @@ def main():
         process = subprocess.Popen([CLI, '--data-dir', str(profile), 'mcp', '--root', str(root)],
                                    text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, bufsize=1)
+        messages = read_rpc_messages(process.stdout)
         sequence = 0
 
         def request(method, params):
@@ -30,9 +31,8 @@ def main():
             process.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': sequence,
                                             'method': method, 'params': params}) + '\n')
             process.stdin.flush()
-            assert select.select([process.stdout], [], [], 30)[0], 'MCP response timed out'
-            response = json.loads(process.stdout.readline())
-            assert response.get('id') == sequence and 'error' not in response, response
+            response = messages.get(timeout=30)
+            assert response is not None and response.get('id') == sequence and 'error' not in response, response
             return response['result']
 
         def tool(name, arguments):

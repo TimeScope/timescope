@@ -1,4 +1,4 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, spawn, localServerUrl, createApi, removeServerProfile } from "./qa-runtime.mjs";
 // Real AI settings and isolated dummy credential storage; no provider request or real user credential.
 
 import { randomBytes } from "node:crypto";
@@ -185,6 +185,5 @@ try {
     JSON.stringify(report, null, 2),
   );
   await browser?.close();
-  server.kill();
-  fs.rmSync(profile, { recursive: true, force: true });
+  await removeServerProfile(server, profile);
 }

@@ -64,7 +64,7 @@ class ValidationRunnerTests(unittest.TestCase):
     def test_focused_selection_is_deduplicated_and_does_not_expand_to_full(self):
         selected = select_browser(self.manifest, 'fast', True, ['navigation', 'navigation-qa.mjs'], ['navigation'])
         self.assertEqual(set(selected), set(self.manifest['features']['navigation']['browser']))
-        self.assertNotIn('chart-shortcuts-qa.mjs', selected)
+        self.assertNotIn('chart-workflow-qa.mjs', selected)
 
     def test_full_retains_every_registered_browser_regression(self):
         self.assertEqual(select_browser(self.manifest, 'full', False), self.manifest['groups']['browser'])

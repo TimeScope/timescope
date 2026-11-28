@@ -265,7 +265,7 @@ export function time(t: number) {
   if (!Number.isFinite(date.getTime())) return "Invalid time";
   fraction = fraction.replace(/0+$/, "");
   return (
-    date.toISOString().replace("T", " ").slice(0, 19) +
+    date.toISOString().split(".")[0].replace("T", " ") +
     (fraction ? "." + fraction : "")
   );
 }

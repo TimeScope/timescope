@@ -319,6 +319,27 @@ fn undoable(command: &str) -> bool {
 fn transactional(command: &str) -> bool {
     crate::command::Command::parse(command).is_some_and(|c| c.effects().transactional)
 }
+fn timeline_gis_range(s: &State, has_events: bool) -> Result<Option<(f64, f64)>, String> {
+    let mut bounds = s
+        .project
+        .gis_layers
+        .iter()
+        .filter(|layer| layer.enabled)
+        .filter_map(|layer| layer.time_bounds);
+    let Some([mut lo, mut hi]) = bounds.next() else {
+        return Ok(None);
+    };
+    for [start, end] in bounds {
+        lo = lo.min(start);
+        hi = hi.max(end);
+    }
+    if has_events {
+        let (start, end) = s.store.time_bounds()?;
+        lo = lo.min(start);
+        hi = hi.max(end);
+    }
+    Ok(Some((lo, if hi > lo { hi } else { lo + 1. })))
+}
 fn viewport_bounds(args: &Value) -> Result<Option<GeoBounds>, String> {
     if let Some(bounds) = args.get("bounds") {
         let [west, south, east, north]: [f64; 4] =
@@ -1053,32 +1074,13 @@ impl Engine {
                         args["include_statistics"].as_bool().unwrap_or(true),
                     )?
                 };
-                let mut global_time = if v["count"] == 0 {
-                    None
-                } else {
-                    Some(s.store.time_bounds()?)
-                };
-                for layer in &p.gis_layers {
-                    if layer.enabled {
-                        if let Some([lo, hi]) = layer.time_bounds {
-                            global_time =
-                                Some(global_time.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
-                        }
+                if let Some((lo, hi)) = timeline_gis_range(&s, v["count"] != 0)? {
+                    if v["time_bounds"] != json!([lo, hi]) && args["compact"] != true {
+                        let histogram = s.store.histogram_in_range(&p.filter, lo, hi)?;
+                        v["histogram"] = histogram["histogram"].clone();
+                        v["selected_histogram"] = histogram["selected_histogram"].clone();
                     }
-                }
-                if p.gis_layers
-                    .iter()
-                    .any(|l| l.enabled && l.time_bounds.is_some())
-                {
-                    if let Some((lo, hi)) = global_time {
-                        let hi = if hi > lo { hi } else { lo + 1. };
-                        if v["time_bounds"] != json!([lo, hi]) && args["compact"] != true {
-                            let histogram = s.store.histogram_in_range(&p.filter, lo, hi)?;
-                            v["histogram"] = histogram["histogram"].clone();
-                            v["selected_histogram"] = histogram["selected_histogram"].clone();
-                        }
-                        v["time_bounds"] = json!([lo, hi]);
-                    }
+                    v["time_bounds"] = json!([lo, hi]);
                 }
                 let limit = args["selection_limit"].as_u64().unwrap_or(1000) as usize;
                 for (k, value) in [
@@ -1643,6 +1645,11 @@ impl Engine {
                     &s.project.filter,
                     viewport.as_ref(),
                     crate::display::GridRequest {
+                        shape: if args["density_shape"] == "hexagon" {
+                            crate::display::DensityShape::Hexagon
+                        } else {
+                            crate::display::DensityShape::Square
+                        },
                         level: args["level"].as_u64().unwrap_or(4) as u8,
                         minutes: args["time_bin_minutes"].as_i64().unwrap_or(0),
                         partition: args["partition"].as_str().unwrap_or("all"),
@@ -1984,19 +1991,11 @@ impl Engine {
                         args["table_search"].as_str().unwrap_or(""),
                     )?;
                     if let Some(bin) = args["bin"].as_u64() {
-                        let (lo, hi) = s.store.time_bounds()?;
-                        let mut ids = BTreeSet::new();
-                        let count = s.store.table_count(&table)?;
-                        for offset in (0..count).step_by(1000) {
-                            for e in s.store.page(&table, offset, 1000)? {
-                                if (((e.time - lo) / (hi - lo) * 100.).floor() as u64).min(99)
-                                    == bin
-                                {
-                                    ids.insert(e.id);
-                                }
-                            }
-                        }
-                        ids
+                        let (lo, hi) = match timeline_gis_range(&s, s.store.count()? > 0)? {
+                            Some(bounds) => bounds,
+                            None => s.store.time_bounds()?,
+                        };
+                        s.store.histogram_members(&table, lo, hi, bin)?
                     } else {
                         s.store.ids(&table)?.into_iter().collect()
                     }
@@ -2456,6 +2455,18 @@ impl Engine {
                     let command = op["command"].as_str().unwrap();
                     let args = op.get("args").cloned().unwrap_or(json!({}));
                     crate::schema::validate(command, &args)?;
+                    if crate::command::canonical_name(command) == "select_query"
+                        && [
+                            "config",
+                            "chart_marks",
+                            "pattern_scan_id",
+                            "pattern_finding_id",
+                        ]
+                        .iter()
+                        .any(|key| args.get(key).is_some())
+                    {
+                        return Err("INVALID_ARGUMENT: resolve chart or pattern evidence before starting a batch".into());
+                    }
                     if !transactional(command)
                         || command == "batch"
                         || args.get("dry_run").is_some()
@@ -2577,7 +2588,7 @@ impl Engine {
                 let (count, attribution) = project::export_csv_attributed(
                     Path::new(&path),
                     events,
-                    s.store.columns(None)?.into_iter().collect(),
+                    s.store.export_columns()?,
                     &s.project.provenance,
                 )?;
                 Ok(json!({"exported":count,"path":path,"attribution":attribution}))

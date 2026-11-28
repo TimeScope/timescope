@@ -1,5 +1,6 @@
 export interface DisplayOptions {
   mode: "auto" | "points" | "clusters" | "density" | "heatmap";
+  density_shape: "square" | "hexagon";
   cluster_pixels: number;
   time_bin_minutes: number;
   partition: "all" | "entity" | "source";
@@ -24,6 +25,7 @@ export interface DisplayOptions {
 }
 export const defaultDisplay: DisplayOptions = {
   mode: "auto",
+  density_shape: "square",
   cluster_pixels: 48,
   time_bin_minutes: 0,
   partition: "all",
@@ -49,6 +51,7 @@ export const defaultDisplay: DisplayOptions = {
 export interface DisplayCell {
   level: number;
   x: number;
+  hex_id?: string;
   y: number;
   slab: number;
   time_bin_minutes: number;
@@ -68,6 +71,7 @@ export interface DisplayBin {
   latitude: number;
   bounds: number[];
   event_bounds: number[];
+  boundary?: [number, number][] | null;
 }
 export interface DisplayPacket {
   bins: DisplayBin[];

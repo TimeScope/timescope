@@ -3381,6 +3381,22 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "float_eq",
+    "version": "1.0.1",
+    "archive_sha256": "28a80e3145d8ad11ba0995949bbcf48b9df2be62772b3d351ef017dff6ecb853",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "ed1ce8f1fc7f85a4bf9ff0b95b78a1daeffb816555f72c8946edbb575c28f497"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "float_next_after",
     "version": "1.0.0",
     "archive_sha256": "8bf7cc16383c4b8d58b9905a8509f02926ce3058053c056376248d958c9df1e8",
@@ -4284,6 +4300,30 @@
       }
     ],
     "scope": "egui migration; conservative full lock inventory including inactive optional/platform entries"
+  },
+  {
+    "name": "h3o",
+    "version": "0.11.1",
+    "archive_sha256": "e09e90732a210d62fb37ce0452cac2b999aeff4ebd1998b53cf45290175b39b5",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "83d0dc0dba8549e6678aafaaf0ce4f3b2a1c6a4239b46a1a8ad16d2a68381031"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "h3o-bit",
+    "version": "0.1.2",
+    "archive_sha256": "3b42eb4efef1f96510ae1a33b2682562a677d504641e9903a77bf5c666b9013e",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "83d0dc0dba8549e6678aafaaf0ce4f3b2a1c6a4239b46a1a8ad16d2a68381031"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
     "name": "half",
@@ -6875,6 +6915,18 @@
     "name": "ordered-float",
     "version": "4.6.0",
     "archive_sha256": "7bb71e1b3fa6ca1c61f383464aaf2bb0e2f8e772a1f01d486832464de363b951",
+    "notices": [
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "f7715d38a3fa1b4ac97c5729740752505a39cb92ee83ab5b102aeb5eaa7cdea4"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "ordered-float",
+    "version": "5.5.1",
+    "archive_sha256": "7f59006ce1e204c30956638535b74d317bca99477b9356dfaec54c37f6f600ab",
     "notices": [
       {
         "path": "LICENSE-MIT",

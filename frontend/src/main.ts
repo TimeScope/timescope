@@ -1,5 +1,5 @@
 import { assistantName, assistantWording, bindAssistantWording, setAssistantWording } from "./assistant-wording";
-import type { SnapshotModel, SnapshotRequestIntent, SnapshotData, SnapshotApplication } from "./view-snapshot";
+import { SnapshotRequests, type SnapshotModel, type SnapshotData, type SnapshotApplication } from "./view-snapshot";
 import { SceneTransitions, type RestoreCommit } from "./scene-transitions";
 import { MeasurementLegend } from "./measurement-style";
 import { preferenceEffects } from "./preference-effects";
@@ -42,6 +42,7 @@ import { SIWindowHost, workspaceHost } from "./si-windows";
 import { RendererStatus } from "./renderer-status";
 import { FilterIntent } from "./filter-intent";
 import { ViewportRefresh } from "./viewport-refresh";
+import { boundsOverlap } from "./geographic";
 import { TimeRange } from "./time-range";
 import { DialogController } from "./dialog-controller";
 import { createPreferencesController } from "./preferences-controller";
@@ -139,7 +140,6 @@ let snapshot: Snapshot,
   tab: InspectorTab = "inspect",
   mode: ViewMode = "space-time",
   busy = 0,
-  serial = 0,
   focus = 0.45,
   terrainInfo: any = null,
   overrideBounds: Bounds | null = null,
@@ -414,10 +414,10 @@ const tableWindows = new TableWindowHost(
 );
 async function table(
   preloaded?: any,
-  parentGeneration = serial,
+  parentGeneration = snapshotRequests.generation,
   selectedIds?: string[],
 ) {
-  if (parentGeneration !== serial) return;
+  if (parentGeneration !== snapshotRequests.generation) return;
   await tables.render(preloaded, selectedIds);
 }
 const rendererStatus = new RendererStatus($("#backend"));
@@ -777,17 +777,10 @@ let renderBudget: 20000 | 100000 = 20000;
 let renderLOD = false,
   geometryLOD = false,
   renderedCount = 0;
-let viewportDataGeneration = 0;
-let refreshWork: Promise<unknown> = Promise.resolve();
+const snapshotRequests = new SnapshotRequests();
 let cameraSaveWork: Promise<unknown> = Promise.resolve();
 let flushSceneSync: () => Promise<unknown> = async () => {};
 let settleCameraSave = async () => {};
-let snapshotRequestSerial = 0;
-function snapshotIntent(lane: SnapshotRequestIntent["lane"], refreshGeneration: number, viewportGeneration: number, scoped = false): SnapshotRequestIntent {
-  return Object.freeze({ ui_request_id: String(++snapshotRequestSerial), lane,
-    refresh_generation: refreshGeneration, viewport_generation: viewportGeneration, mode,
-    ...(scoped ? { expected_workspace: snapshot.workspace_id, expected_revision: snapshot.revision } : {}) });
-}
 function snapshotApplication(model: SnapshotModel, data: SnapshotData | null, rebuild = false): SnapshotApplication {
   const state = model.snapshot as Snapshot;
   const [lo, hi] = data?.timeBounds || [view.lo, view.hi];
@@ -799,15 +792,14 @@ function snapshotApplication(model: SnapshotModel, data: SnapshotData | null, re
     focus: hi > lo ? (epoch - lo) / (hi - lo) : 0, awaitEffects: !view.playback });
 }
 function refresh(render = true, resources = true, canonical = false): Promise<void> {
-  const work = runRefresh(render, resources,canonical);
-  refreshWork = Promise.all([refreshWork, work.catch(() => {})]).then(() => {});
-  return work;
+  return snapshotRequests.track(runRefresh(render, resources, canonical));
 }
 async function runRefresh(render = true, resources = true,canonical=false) {
   if(canonical) interactionGeneration++;
-  viewportDataGeneration++;
   tables.tableSerial++;
-  const generation = ++serial;
+  const intent = snapshotRequests.beginRefresh(mode);
+  const generation = intent.refresh_generation;
+  const current = () => snapshotRequests.accepts(intent);
   const scopeKey = tables.currentScopeKey();
   if (scopeKey !== tables.tableScopeKey) {
     tables.tableScopeKey = scopeKey;
@@ -847,17 +839,16 @@ async function runRefresh(render = true, resources = true,canonical=false) {
           },
         }
       : {}),
-  }, snapshotIntent("refresh", generation, viewportDataGeneration)).catch((error: unknown) => {
+  }, intent).catch((error: unknown) => {
     // Native offers can reject before the original post-read generation guard.
     // Only a demonstrably obsolete cancellation gets that silent-drop behavior.
-    if (generation !== serial && (error as { name?: unknown } | null)?.name === "AbortError") return undefined;
+    if (!current() && (error as { name?: unknown } | null)?.name === "AbortError") return undefined;
     throw error;
   });
-  if (!model) return;
+  if (!model || !current()) return;
   // Validate the complete point payload before publishing any new UI state.
   const decoded = model.render ? decode(model.render) : null;
   const s = model.snapshot as Snapshot;
-  if (generation !== serial) return;
   const stamp=JSON.stringify([model.stamp?.store_id,model.stamp?.data_revision]);
   if (
     view.spectatingEntity !== undefined &&
@@ -877,7 +868,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   );
   await view.ready;
   await view.gis.sync((s.gis_layers || []) as GisLayer[]);
-  if (generation !== serial) return;
+  if (!current()) return;
   tables.tableScopeKey = JSON.stringify([
     tables.tableRespectFilters && !gisTable.layerId ? s.filter : null,
     tables.tableSource,
@@ -942,7 +933,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   histogram();
   layers();
   await inspector(model.inspected, generation);
-  if (generation !== serial) return;
+  if (!current()) return;
   await table(
     requestedTablePage === tables.page &&
       requestedTableSerial === tables.tableSerial
@@ -951,16 +942,16 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     generation,
     model.selected,
   );
-  if (generation !== serial) return;
+  if (!current()) return;
   let data: SnapshotData | null = null;
   if (model.render) {
     const packed = model.render;
     renderLOD = packed.lod || !!model.display?.aggregated;
     renderedCount = packed.rendered_count;
-    if (generation !== serial) return;
+    if (!current()) return;
     const points = decoded!;
     const geometries = model.geometries;
-    if (generation !== serial) return;
+    if (!current()) return;
     const names = [...packed.entities];
     for (const feature of geometries.features) {
       if (!names.includes(feature.entity)) names.push(feature.entity);
@@ -994,10 +985,10 @@ async function runRefresh(render = true, resources = true,canonical=false) {
       timeBounds: Object.freeze([...sceneTimeBounds(s)]) as readonly [number, number],
       geometries: Object.freeze([...geometries.features]) });
   }
-  const publication = await view.publishSnapshot(model, snapshotApplication(model, data, colorChanged || dateDisplayChanged), () => generation === serial);
+  const publication = await view.publishSnapshot(model, snapshotApplication(model, data, colorChanged || dateDisplayChanged), current);
   if (canonical && publication.kind === "accepted") endSmoothPlayback();
   if(playTimer===undefined) residentWindow();
-  if (generation !== serial) return;
+  if (!current()) return;
   if (publication.kind === "stale") {
     if (view.nativeSnapshots) queueRepresentation("metadata-reconcile", true);
     return;
@@ -1019,7 +1010,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
       loadRasters().catch((e) => toast(String(e), true));
   }
 
-  if (generation !== serial) return;
+  if (!current()) return;
   updateNavigationControls();
   entityLegend.content.innerHTML =
     Object.keys(s.entities)
@@ -1785,7 +1776,7 @@ function locationLabel(e: any): string {
 function history() {
   return `<div class="row"><button id="undo" class="secondary" ${snapshot.undo ? "" : "disabled"}>Undo</button><button id="redo" ${snapshot.redo ? "" : "disabled"}>Redo</button></div>`;
 }
-async function inspector(preloaded?: any, parentGeneration = serial) {
+async function inspector(preloaded?: any, parentGeneration = snapshotRequests.generation) {
   const el = $("#inspector-content");
   if (tab === "charts") {
     void chartsPanel
@@ -1800,6 +1791,7 @@ async function inspector(preloaded?: any, parentGeneration = serial) {
   }
   if (tab === "views") {
     viewsPanel.render({
+      mode,
       showGrabHandles: view.showGrabHandles,
       options: displayOptions,
     });
@@ -1812,7 +1804,7 @@ async function inspector(preloaded?: any, parentGeneration = serial) {
   }
   const r =
     preloaded || (await call("events", { id: snapshot.selected[0], limit: 1 }));
-  if (parentGeneration !== serial) return;
+  if (parentGeneration !== snapshotRequests.generation) return;
   const e = r.events[0];
   if (!e) return;
   const focused = document.activeElement as
@@ -1834,6 +1826,7 @@ async function inspector(preloaded?: any, parentGeneration = serial) {
       id: e.id,
       revision: snapshot.revision,
       originalWkt: e.geometry_wkt || "",
+      originalTime: e.time,
     },
     {
       entity: e.entity,
@@ -2169,17 +2162,19 @@ const mapLayerMenu = () => mapSettings.mapLayerMenu();
 let mapLoadGeneration = 0;
 const activeMapJobs = new Set<string>();
 const viewportDataRefresh = new ViewportRefresh(
-  async (superseded) => {
+  async (superseded, canceled) => {
     if (restoringScene) return;
-    for (;;) { const observed = refreshWork; await observed.catch(() => {}); if (observed === refreshWork) break; }
+    await snapshotRequests.idle();
     if (superseded()) return;
     const goal = representationGoal;
     representationGoal = undefined;
     if (goal && goal.workspace !== snapshot.workspace_id) return;
     await view.navigationIdle();
-    if (superseded()) return;
+    await snapshotRequests.idle();
+    if (superseded() || restoringScene || (goal && goal.workspace !== snapshot.workspace_id)) return;
     const bounds = view.visibleDataBounds() || view.visibleBounds() || goal?.fallback || null;
-    if (bounds || goal?.force) await runViewportData(bounds, goal?.force, superseded, goal?.lane);
+    if (bounds || goal?.force)
+      await runViewportData(bounds, goal?.force, superseded, goal?.lane, canceled);
   },
   (e) => { if (!String(e).includes("CONFLICT:")) toast(String(e), true); },
 );
@@ -2536,7 +2531,13 @@ async function refreshViewportData(bounds?: Bounds) {
   const outcome = await ticket.done;
   if (outcome.kind === "failed") throw outcome.error;
 }
-async function runViewportData(bounds: Bounds | null, force = false, superseded = () => false, lane: "viewport" | "metadata-reconcile" = "viewport") {
+async function runViewportData(
+  bounds: Bounds | null,
+  force = false,
+  superseded = () => false,
+  lane: "viewport" | "metadata-reconcile" = "viewport",
+  canceled = () => false,
+) {
   if (view.smoothPlaybackActive) {
     if(view.resourceLimits.name!=="full") {
       preparedPool=undefined;
@@ -2579,14 +2580,23 @@ async function runViewportData(bounds: Bounds | null, force = false, superseded 
     !view.displayLayer.active
   )
     return;
-  const generation = ++viewportDataGeneration,
-    revision = snapshot.revision, workspace = snapshot.workspace_id, refreshGeneration = serial;
-  const current = () => !superseded() && generation === viewportDataGeneration
-    && revision === snapshot.revision && workspace === snapshot.workspace_id && refreshGeneration === serial;
+  const intent = snapshotRequests.beginViewport(lane, mode, snapshot);
+  const current = () => {
+    if (canceled() || restoringScene || !snapshotRequests.accepts(intent, snapshot)) return false;
+    if (!superseded()) return true;
+    // During a held pan, each slow request may have a newer camera request
+    // queued. Its points still cover part of the visible map. Keep the strict
+    // fence for filters, forced reconciliation, and other representations.
+    if (!bounds || force || representationGoal?.force || lane !== "viewport" ||
+        !view.mapPanActive || displayOptions.mode !== "points" ||
+        !displayOptions.spatial_culling) return false;
+    const visible = view.visibleDataBounds() || view.visibleBounds();
+    return !!visible && boundsOverlap(bounds, visible);
+  };
   try {
     const model = await view.requestSnapshot({
       version: 1,
-      generation: String(generation),
+      generation: String(intent.viewport_generation),
       include_render: true,
       display_level: displayLevel(),
       max_points: renderBudget,
@@ -2594,8 +2604,8 @@ async function runViewportData(bounds: Bounds | null, force = false, superseded 
       resource_max_vertices: view.resourceLimits.arcVertices,
       ...(displayOptions.spatial_culling && bounds ? { bounds } : {}),
       selection_ids: [],
-    }, snapshotIntent(lane, refreshGeneration, generation, true));
-    if (!current() || model.snapshot.revision !== revision || model.snapshot.workspace_id !== workspace) return;
+    }, intent);
+    if (!current() || model.snapshot.revision !== intent.expected_revision || model.snapshot.workspace_id !== intent.expected_workspace) return;
     const packet = model.render,
       geometries = model.geometries,
       names = [...packet.entities];
@@ -2619,7 +2629,7 @@ async function runViewportData(bounds: Bounds | null, force = false, superseded 
     );
     scheduleInteraction();
   } catch (e) {
-    if (current()) throw e;
+    if (!superseded() && current()) throw e;
   }
 }
 function scheduleViewportResources() {
@@ -3183,8 +3193,10 @@ $("#inspector-content").addEventListener("click", async (event) => {
     switch (b.id) {
       case "apply-edit": {
         await editor.submit(
-          async ({ values }) =>
-            (await call("time_parse", { value: values.time })).epoch,
+          async ({ target, values }) =>
+            values.time === time(target.originalTime)
+              ? target.originalTime
+              : (await call("time_parse", { value: values.time })).epoch,
           async ({ target, values }, epoch) =>
             call("edit", {
               id: target.id,
@@ -4537,7 +4549,7 @@ function transitionIdle() { return sceneTransitions.idle(() => drainSceneEvents(
  * Full sceneIdle remains the barrier for settled snapshots and saved state. */
 async function nativeRequestIdle() {
   await transitionIdle();
-  await Promise.all([refreshWork.catch(() => {}), sceneSyncWork.catch(() => {}), cameraSaveWork.catch(() => {})]);
+  await Promise.all([snapshotRequests.currentWork(), sceneSyncWork.catch(() => {}), cameraSaveWork.catch(() => {})]);
   await transitionIdle();
   await view.snapshotIdle();
 }
@@ -4545,19 +4557,19 @@ async function sceneIdle() {
   for (;;) {
     await transitionIdle();
     await flushSceneSync();
-    const refresh = refreshWork, scene = sceneSyncWork, camera = cameraSaveWork;
-    await Promise.all([refresh.catch(() => {}), scene.catch(() => {}), camera.catch(() => {}), viewportDataRefresh.drain()]);
+    const refresh = snapshotRequests.generation, scene = sceneSyncWork, camera = cameraSaveWork;
+    await Promise.all([snapshotRequests.idle(), scene.catch(() => {}), camera.catch(() => {}), viewportDataRefresh.drain()]);
     await transitionIdle();
     if (representationGoal && !restoringScene) { viewportDataRefresh.request(); continue; }
-    if (refresh !== refreshWork || scene !== sceneSyncWork || camera !== cameraSaveWork) continue;
+    if (refresh !== snapshotRequests.generation || scene !== sceneSyncWork || camera !== cameraSaveWork) continue;
     const generation = viewportDataRefresh.generation;
     try { await view.snapshotIdle(); }
     catch (error) {
-      if (refresh !== refreshWork || scene !== sceneSyncWork || camera !== cameraSaveWork
+      if (refresh !== snapshotRequests.generation || scene !== sceneSyncWork || camera !== cameraSaveWork
         || generation !== viewportDataRefresh.generation || representationGoal) continue;
       throw error;
     }
-    if (refresh === refreshWork && scene === sceneSyncWork && camera === cameraSaveWork
+    if (refresh === snapshotRequests.generation && scene === sceneSyncWork && camera === cameraSaveWork
       && generation === viewportDataRefresh.generation && !representationGoal) return;
   }
 }

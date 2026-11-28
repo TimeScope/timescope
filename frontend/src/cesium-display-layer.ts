@@ -2,9 +2,11 @@ import {
   Cartesian2,
   Cartesian3,
   Color,
+  ClassificationType,
   EllipsoidalOccluder,
   Ellipsoid,
   GeometryInstance,
+  GroundPrimitive,
   LabelCollection,
   LabelStyle,
   PerInstanceColorAppearance,
@@ -57,6 +59,16 @@ export interface CesiumDisplayContext {
   globeTime?: boolean;
   globeTimeScale?: number;
 }
+interface HexPick {
+  kind: "cluster";
+  bin: DisplayBin;
+}
+interface HexDensity {
+  primitive: GroundPrimitive;
+  picks: Map<string, HexPick>;
+  terrainGeneration: number | undefined;
+  exaggeration: number | undefined;
+}
 interface Hit {
   bin: DisplayBin;
   x: number;
@@ -102,6 +114,7 @@ export class DisplayLayer {
   private points?: PointPrimitiveCollection;
   private labels?: LabelCollection;
   private densityPrimitive?: Primitive;
+  private hexDensity?: HexDensity;
   private atlas?: ImageryLayer;
   private worker?: Worker;
   private generation = 0;
@@ -132,7 +145,7 @@ export class DisplayLayer {
     this.renderKey = "";
   }
   constructor(private view: CesiumDisplayContext) {}
-  private clear(keepAtlas = false) {
+  private clear(keepAtlas = false, keepHexDensity = false) {
     if (!keepAtlas) {
       cancelAnimationFrame(this.transitionFrame);
       clearTimeout(this.transitionTimer);
@@ -155,6 +168,10 @@ export class DisplayLayer {
     this.points = undefined;
     this.labels = undefined;
     this.densityPrimitive = undefined;
+    if (this.hexDensity && !keepHexDensity) {
+      scene.groundPrimitives.remove(this.hexDensity.primitive);
+      this.hexDensity = undefined;
+    }
     if (this.atlas && !keepAtlas) {
       this.view.viewer.imageryLayers.remove(this.atlas, true);
       this.atlas = undefined;
@@ -244,10 +261,13 @@ export class DisplayLayer {
   async rebuild() {
     const p = this.packet,
       o = this.options;
+    const reuseHexDensity = !!p && o.mode === "density" && !o.bloom &&
+      this.view.mode === "map" && this.updateHexDensity(p.bins);
     this.clear(
       !!p &&
         (o.mode === "heatmap" || o.bloom) &&
         (!!p.bins.length || this.playback),
+      reuseHexDensity,
     );
     this.active =
       !!p &&
@@ -267,8 +287,10 @@ export class DisplayLayer {
       return;
     }
     if (o.mode === "heatmap" || o.bloom) await this.groundEffects();
-    else if (o.mode === "density") await this.density();
-    else this.clusters();
+    else if (o.mode === "density") {
+      if (reuseHexDensity) this.diagnostics.densityInstances = p.bins.length;
+      else await this.density();
+    } else this.clusters();
     this.cameraChanged();
     this.view.requestRender();
   }
@@ -408,12 +430,15 @@ export class DisplayLayer {
         clientX - rect.left - hit.x,
         clientY - rect.top - hit.y,
       );
-      if (d <= hit.r && d < distance) {
+      if (d <= hit.r && d < distance && !hit.bin.cell.hex_id) {
         nearest = hit.bin;
         distance = d;
       }
     }
     return nearest;
+  }
+  get hasHexDensity() {
+    return !!this.hexDensity;
   }
   inBox(x0: number, y0: number, x1: number, y1: number): DisplayCell[] {
     const r = this.view.host.getBoundingClientRect();
@@ -551,13 +576,73 @@ export class DisplayLayer {
       schedule();
     });
   }
+  private densityMaximum(bins: DisplayBin[]) {
+    if (this.options.heat_max) return this.options.heat_max;
+    return bins.reduce((maximum, bin) => Math.max(maximum, bin.count), 1);
+  }
+  private updateHexDensity(bins: DisplayBin[]): boolean {
+    const density = this.hexDensity, v = this.view;
+    if (!density?.primitive.ready || density.picks.size !== bins.length ||
+        density.terrainGeneration !== v.terrainGeneration ||
+        density.exaggeration !== v.exaggeration) return false;
+
+    const updates = [];
+    const maximum = this.densityMaximum(bins);
+    for (const bin of bins) {
+      const pick = bin.cell.hex_id && density.picks.get(bin.cell.hex_id);
+      if (!pick) return false;
+      const attributes = density.primitive.getGeometryInstanceAttributes(pick);
+      const previous = attributes?.color as Uint8Array | undefined;
+      if (!previous) return false;
+      const color = ColorGeometryInstanceAttribute.toValue(this.color(bin, maximum, 0.68));
+      updates.push({ pick, bin, attributes, color, previous });
+    }
+    for (const { pick, bin, attributes, color, previous } of updates) {
+      if (!color.every((value, i) => value === previous[i])) attributes.color = color;
+      // Cesium keeps this object's identity for picking. Retain the latest
+      // viewport, count and member descriptor through each recolor.
+      pick.bin = bin;
+    }
+    return true;
+  }
   private async density() {
     const p = this.packet!,
       v = this.view;
-    let maximum = this.options.heat_max || 1;
-    if (!this.options.heat_max)
-      for (const b of p.bins) maximum = Math.max(maximum, b.count);
-    if (v.mode !== "space-time") {
+    const maximum = this.densityMaximum(p.bins);
+    if (v.mode === "map" && p.bins[0]?.boundary) {
+      const picks = new Map<string, HexPick>();
+      const instances = p.bins.map((bin) => {
+        const pick: HexPick = { kind: "cluster", bin };
+        picks.set(bin.cell.hex_id!, pick);
+        return new GeometryInstance({
+          geometry: new PolygonGeometry({
+            polygonHierarchy: new PolygonHierarchy(
+              Cartesian3.fromDegreesArray(bin.boundary!.flat()),
+            ),
+            vertexFormat: PerInstanceColorAppearance.FLAT_VERTEX_FORMAT,
+          }),
+          attributes: {
+            color: ColorGeometryInstanceAttribute.fromColor(
+              this.color(bin, maximum, 0.68),
+            ),
+          },
+          id: pick,
+        });
+      });
+      this.hexDensity = {
+        primitive: v.viewer.scene.groundPrimitives.add(
+          new GroundPrimitive({
+            geometryInstances: instances,
+            appearance: new PerInstanceColorAppearance({ flat: true, translucent: true }),
+            classificationType: ClassificationType.TERRAIN,
+          }),
+        ),
+        picks,
+        terrainGeneration: v.terrainGeneration,
+        exaggeration: v.exaggeration,
+      };
+      this.diagnostics.densityInstances = instances.length;
+    } else if (v.mode !== "space-time") {
       const bounds = [180, 90, -180, -90],
         canvas = document.createElement("canvas");
       for (const bin of p.bins) {

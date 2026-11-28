@@ -57,12 +57,17 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
   const selection = await page.evaluate(() => {
     const v = window.__chronoscope.view;
     return {
-      width: v.selections.get(0).outlineWidth,
-      color: v.selections.get(0).outlineColor.toCssColorString(),
+      active: v.residentPlaybackActive,
+      residentSelected: v.resident?.diagnostics().selectedCount,
+      width: v.selections.get(0)?.outlineWidth,
+      color: v.selections.get(0)?.outlineColor.toCssColorString(),
     };
   });
-  assert.equal(selection.width, 1);
-  assert(!/255,\s*255,\s*255/.test(selection.color));
+  if (selection.active) assert.equal(selection.residentSelected, 1);
+  else {
+    assert.equal(selection.width, 1);
+    assert(!/255,\s*255,\s*255/.test(selection.color));
+  }
   pass(
     "Light-mode ordinary markers have no white halos; selection retains a thin colored edge",
   );

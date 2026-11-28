@@ -3,24 +3,7 @@ import { withLocalApp } from "./local-browser.mjs";
 await withLocalApp(
   "settings-rework",
   async ({ page, api, pass, out }) => {
-    await page.locator("#collapse-right-pane").click();
-    for (const id of ["charts", "patterns"]) {
-      const b = page.locator(`[data-pane-section="${id}"]`);
-      assert.equal(await b.getAttribute("aria-disabled"), "true");
-      assert.match(await b.getAttribute("data-tooltip"), /In development/);
-      await b.click({ force: true });
-      assert.equal(await b.getAttribute("aria-expanded"), "false");
-    }
-    pass("Charts and Patterns icons are visibly disabled and do not open");
-    await page.locator('[data-pane-section="si"]').click();
-    await page.locator("#si-settings").click();
-    await page.waitForSelector("#preferences-panel-ai:not([hidden]) #si-url");
-    assert.equal(await page.locator(".preferences-dialog").count(), 1);
-    assert.equal(await page.locator(".si-settings-dialog").count(), 0);
-    await page.locator("#preferences-tab-general").click();
-    await page.locator("#preferences-tab-ai").click();
-    assert(await page.locator("#si-model").isVisible());
-    pass("Chat settings gear opens AI category in shared Settings");
+    await page.locator("#settings").click();
     await page.locator("#preferences-tab-maps").click();
     const options = await page
       .locator("#map-quick-pick option")

@@ -32,4 +32,20 @@ await withLocalApp("ancient-y-dna", async ({ page, api, out, pass }) => {
   const records = (await api("events", { limit: 20 })).events;
   assert(records.every((e) => e.attrs.y_assignment_tree === "AADR v66.p1 / ISOGG v15.73"));
   pass("The full demo retains its consistent AADR nomenclature subset");
+
+  const bce = records.find((record) => new Date(record.time * 1000).toISOString().startsWith("-"));
+  assert(bce, "The selected fixture includes a BCE date");
+  await api("select", { ids: [bce.id] });
+  await page.evaluate(() => window.__chronoscope.refresh());
+  await page.locator('[data-tab="inspect"]').click();
+  assert.match(await page.inputValue("#edit-time"), /^-\d{6}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  const note = "QA note on a BCE record";
+  await page.fill("#edit-note", note);
+  await page.click("#apply-edit");
+  await page.waitForFunction(async ({ id, note }) =>
+    (await window.__chronoscope.call("events", { id })).events[0]?.note === note,
+    { id: bce.id, note },
+  );
+  assert.equal((await api("events", { id: bce.id })).events[0].time, bce.time);
+  pass("Editing a BCE event note preserves the exact original time");
 });

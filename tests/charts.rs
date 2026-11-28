@@ -494,3 +494,37 @@ fn displayed_long_category_keys_remain_selectable() {
         assert_eq!(selected["selected"], 1);
     }
 }
+
+#[test]
+fn batch_rejects_unresolved_evidence_without_changing_selection() {
+    let d = tempfile::tempdir().unwrap();
+    let e = fixture(d.path());
+    e.invoke("select", json!({"ids":["1"]})).unwrap();
+    for args in [
+        json!({"config":{},"chart_marks":[{"x":"B","series":null}]}),
+        json!({"pattern_scan_id":"0".repeat(64),"pattern_finding_id":"finding"}),
+    ] {
+        let result = e.invoke(
+            "batch",
+            json!({"operations":[
+                {"command":"select","args":{"ids":["2"]}},
+                {"command":"select_query","args":args}
+            ]}),
+        );
+        assert!(result.unwrap_err().contains("INVALID_ARGUMENT"));
+        assert_eq!(
+            e.invoke("snapshot", json!({})).unwrap()["selected"],
+            json!(["1"])
+        );
+    }
+    assert_eq!(
+        e.invoke(
+            "batch",
+            json!({"operations":[
+                {"command":"select_query","args":{}}
+            ]})
+        )
+        .unwrap()["results"][0]["selected"],
+        8
+    );
+}

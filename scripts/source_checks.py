@@ -21,7 +21,7 @@ def check_plan(inventory, rust_targets=(), full=False):
     for name in sorted(set(rust_targets)):
         rust += ['--test', name]
     if full:
-        rust += ['--', '--include-ignored']
+        rust += ['--no-fail-fast', '--', '--include-ignored']
     return {
         'unit': [check(s.removesuffix('.py'), [sys.executable, '-B', 'scripts/'+s])
                  for s in inventory['python_suites']['unit']],

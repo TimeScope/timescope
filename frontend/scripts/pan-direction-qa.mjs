@@ -153,8 +153,11 @@ try {
           const after = await project();
           const dx = after.x - before.x,
             dy = after.y - before.y;
-          const expected =
+          const direction =
             action === "pan-left" || action === "pan-up" ? -1 : 1;
+          // panPixels moves the displayed geography. The arrow keys move the
+          // viewpoint, so a stationary ground anchor moves the other way.
+          const expected = input === "keyboard" ? -direction : direction;
           const horizontal = action === "pan-left" || action === "pan-right";
           const primary = horizontal ? dx : dy,
             cross = horizontal ? dy : dx;
@@ -174,7 +177,7 @@ try {
     }
   }
   check(
-    "Pan API and arrow keys move geography in the indicated screen direction at rotated headings",
+    "Pan API moves geography and arrow keys move the viewpoint along screen axes at rotated headings",
     results,
   );
   report.renderer = await page.evaluate(()=>window.__chronoscope.view.diagnostics());

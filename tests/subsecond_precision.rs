@@ -411,3 +411,15 @@ fn legacy_sqlite_version_two_upgrades_on_a_copy_and_preserves_indices() {
         "Opening must leave the original file intact"
     );
 }
+
+#[test]
+fn signed_iso_years_keep_seconds_and_fractions_in_editor_input() {
+    let bce = "-003000-01-01 12:34:56";
+    let expanded = "+012345-01-01 12:34:56";
+    for prefix in [bce, expanded] {
+        let epoch = parse(prefix);
+        assert_eq!(parse(&format!("{prefix}.125")), epoch + 0.125);
+        assert_eq!(parse(&format!("{prefix}Z")), epoch);
+        assert_eq!(parse(&format!("{}Z", prefix.replace(' ', "T"))), epoch);
+    }
+}

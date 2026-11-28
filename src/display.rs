@@ -1,10 +1,35 @@
 //! Reversible, exact-count display grids. They never replace source events.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DensityShape {
+    #[default]
+    Square,
+    Hexagon,
+}
+
+impl DensityShape {
+    /// Choose the closest grid scale on a logarithmic area axis. Using global
+    /// mean area keeps the resolution stable as the camera pans.
+    pub fn hex_resolution(square_level: u8) -> h3o::Resolution {
+        let square_cells = 4_f64.powi(square_level.into());
+        h3o::Resolution::range(h3o::Resolution::Zero, h3o::Resolution::Fifteen)
+            .min_by(|a, b| {
+                let distance =
+                    |r: h3o::Resolution| (r.cell_count() as f64 / square_cells).ln().abs();
+                distance(*a).total_cmp(&distance(*b))
+            })
+            .expect("H3 has supported resolutions")
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DisplayOptions {
     pub mode: String,
+    pub density_shape: DensityShape,
     pub cluster_pixels: f64,
     pub time_bin_minutes: i64,
     pub partition: String,
@@ -31,6 +56,7 @@ impl Default for DisplayOptions {
     fn default() -> Self {
         Self {
             mode: "auto".into(),
+            density_shape: DensityShape::Square,
             cluster_pixels: 48.,
             time_bin_minutes: 0,
             partition: "all".into(),
@@ -95,6 +121,9 @@ impl DisplayOptions {
 pub struct Cell {
     pub level: u8,
     pub x: u32,
+    /// H3 index as text so the JavaScript bridge preserves all 64 bits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hex_id: Option<String>,
     pub y: u32,
     pub slab: i64,
     pub time_bin_minutes: i64,
@@ -119,10 +148,8 @@ impl Cell {
         if self.time_bin_minutes == 0 && self.slab != 0 {
             return Err("Invalid display time slab".into());
         }
-        if self.level > 24
-            || self.x >= 1u32 << self.level
-            || self.y >= 1u32 << self.level
-            || !(0..=5_259_600_000).contains(&self.time_bin_minutes)
+        self.grid_key()?;
+        if !(0..=5_259_600_000).contains(&self.time_bin_minutes)
             || !["all", "entity", "source"].contains(&self.partition.as_str())
             || self.key.len() > 8192
             || self
@@ -134,6 +161,18 @@ impl Cell {
             return Err("INVALID_ARGUMENT: invalid display cell".into());
         }
         Ok(())
+    }
+    pub(crate) fn grid_key(&self) -> Result<(i64, i64), String> {
+        if let Some(id) = &self.hex_id {
+            if let Ok(cell) = id.parse::<h3o::CellIndex>() {
+                if u8::from(cell.resolution()) == self.level && self.x == 0 && self.y == 0 {
+                    return Ok((u64::from(cell) as i64, 0));
+                }
+            }
+        } else if self.level <= 24 && self.x < 1u32 << self.level && self.y < 1u32 << self.level {
+            return Ok((self.x.into(), self.y.into()));
+        }
+        Err("INVALID_ARGUMENT: invalid display grid cell".into())
     }
     pub fn bounds(&self) -> [f64; 4] {
         let n = (1u32 << self.level) as f64;
@@ -182,6 +221,9 @@ pub struct Bin {
     pub bounds: [f64; 4],
     #[serde(alias = "observation_bounds")]
     pub event_bounds: [f64; 4],
+    /// Unclosed H3 boundary in [longitude, latitude] degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<Vec<[f64; 2]>>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Packet {
@@ -198,6 +240,7 @@ pub struct Packet {
 
 /// Validated grid resolution and presentation choices for one store query.
 pub struct GridRequest<'a> {
+    pub shape: DensityShape,
     pub level: u8,
     pub minutes: i64,
     pub partition: &'a str,

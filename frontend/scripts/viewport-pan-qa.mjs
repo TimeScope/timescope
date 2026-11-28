@@ -161,6 +161,9 @@ try {
   await page.evaluate(async () => {
     await window.__chronoscope.ready;
     await window.__chronoscope.viewModeIdle();
+    // This fixture delays viewport snapshot requests. Exercise the streamed
+    // path explicitly because the prepared renderer already holds the events.
+    await window.__chronoscope.setSmoothGraphicsForTesting(false);
     // Keep software rendering fast enough to deliver continuous pointer input.
     window.__chronoscope.view.viewer.resolutionScale = 0.5;
     window.__chronoscope.view.viewer.resize();
@@ -188,6 +191,7 @@ try {
   // Retain the displayed image but make subsequent tile loads exercise the
   // delayed local server instead of tiles cached by the startup overview.
   await api("wmts_cache_clear");
+  // The external cache-clear command advances the workspace revision.
   await page.evaluate(() => window.__chronoscope.refresh(false, false));
   const tileStart = tileRequests;
   console.log("Initial viewport", JSON.stringify(initial));

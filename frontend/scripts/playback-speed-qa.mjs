@@ -402,12 +402,11 @@ try {
   check("Moving-window playback retains its width at 2×", moved.filter);
 
   assert.deepEqual(
-    await page.locator(".inspector-tabs button").allTextContents(),
+    await page.locator(".inspector-tabs [data-tab]").allTextContents(),
     ["Views", "Charts", "Inspect", "Patterns"],
   );
   await page.locator('[data-tab="views"]').click();
   assert.equal(await page.locator("#views-entities").count(), 0);
-  assert.equal(await page.locator(".view-effect small").count(), 0);
   assert.equal(
     await page
       .locator('.view-effect [data-effect="trails"]')

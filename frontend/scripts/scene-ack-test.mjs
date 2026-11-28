@@ -54,6 +54,8 @@ const apply = node(
   (n) => ts.isCaseClause(n) && n.expression.getText(ast) === '"apply-edit"',
 ).getText(ast);
 const workspace = "store-a:7";
+const originalTime = 1767225600;
+const formattedTime = "2026-01-01 00:00:00";
 const fence = (revision = 23, extra = {}) => ({
   workspace,
   revision,
@@ -73,10 +75,10 @@ const receipt = (before = 23, after = before + 1, extra = {}) => ({
 function editorAt(revision = 23, id = "19") {
   const editor = new EditorController();
   editor.open(
-    { workspace, id, revision, originalWkt: "LINESTRING(12 0,14 2)" },
+    { workspace, id, revision, originalTime, originalWkt: "LINESTRING(12 0,14 2)" },
     {
       entity: "line-zm",
-      time: "2026-01-01",
+      time: formattedTime,
       lat: "",
       lon: "",
       wkt: "LINESTRING(12 0,14 2)",
@@ -105,6 +107,10 @@ function host(editor = editorAt(), call = async () => receipt()) {
     snapshot,
     editor,
     call,
+    time: (epoch) => {
+      assert.equal(epoch, originalTime);
+      return formattedTime;
+    },
     view: {},
     restoringScene: false,
     sceneSyncGeneration: 0,
@@ -145,7 +151,6 @@ test("actual scene ACK then actual Apply accepts revision24 while preserving ori
       assert.equal(args.expected_workspace, workspace);
       return receipt(backend++);
     }
-    if (name === "time_parse") return { epoch: 1767225600 };
     assert.equal(name, "edit");
     assert.equal(
       args.expected_revision,
@@ -165,6 +170,7 @@ test("actual scene ACK then actual Apply accepts revision24 while preserving ori
   assert.equal(backend, 25);
   assert.equal(edited.id, "19");
   assert.equal(edited.changes.entity, "__proto__");
+  assert.equal(edited.changes.time, originalTime);
   assert.equal(edited.changes.lat, null);
   assert.equal(edited.changes.lon, null);
   assert(!Object.hasOwn(edited.changes, "geometry_wkt"));
@@ -178,7 +184,7 @@ test("ACK advances matching cached targets and preserves dirty fields, WKT and o
   const editor = editorAt();
   editor.change("entity", "__proto__");
   editor.open(
-    { workspace, id: "old", revision: 22, originalWkt: "POINT EMPTY" },
+    { workspace, id: "old", revision: 22, originalTime, originalWkt: "POINT EMPTY" },
     { note: "older" },
   );
   assert.equal(editor.acknowledgeScene(fence(), workspace, receipt()), true);
@@ -188,7 +194,7 @@ test("ACK advances matching cached targets and preserves dirty fields, WKT and o
     "unknown intervening revision is not rebased",
   );
   const values = editor.open(
-    { workspace, id: "19", revision: 24, originalWkt: "LINESTRING(12 0,14 2)" },
+    { workspace, id: "19", revision: 24, originalTime, originalWkt: "LINESTRING(12 0,14 2)" },
     { entity: "line-zm" },
   );
   assert.equal(values.entity, "__proto__");
@@ -362,7 +368,7 @@ test("queued scenes retain original document fence and delayed ACK cannot retarg
   const oldQueued = h.context.syncScene({ mode: "globe" });
   h.snapshot.workspace_id = "store-a:8";
   h.editor.open(
-    { workspace: "store-a:8", id: "19", revision: 23, originalWkt: "" },
+    { workspace: "store-a:8", id: "19", revision: 23, originalTime, originalWkt: "" },
     { entity: "new" },
   );
   const rejected = Promise.all([
@@ -496,7 +502,7 @@ test("actual agent cannot apply an old scene ACK to a reopened same-store worksp
     scene: newScene,
   });
   h.editor.open(
-    { workspace: "store-a:8", id: "19", revision: 1, originalWkt: "" },
+    { workspace: "store-a:8", id: "19", revision: 1, originalTime, originalWkt: "" },
     { entity: "new document" },
   );
   release.resolve();
