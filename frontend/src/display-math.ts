@@ -49,20 +49,21 @@ export function triangularBlur(
     radiusY,
   );
 }
+export const heatColorStops = [
+  [35, 53, 150],
+  [27, 150, 170],
+  [92, 205, 100],
+  [255, 220, 55],
+  [244, 65, 48],
+  [255, 245, 220],
+] as const;
+
 export function heatColor(
   value: number,
   max: number,
 ): [number, number, number, number] {
   if (value <= 0 || max <= 0) return [0, 0, 0, 0];
-  const t = Math.min(1, value / max),
-    stops = [
-      [35, 53, 150],
-      [27, 150, 170],
-      [92, 205, 100],
-      [255, 220, 55],
-      [244, 65, 48],
-      [255, 245, 220],
-    ];
+  const t = Math.min(1, value / max), stops = heatColorStops;
   const at = t * (stops.length - 1),
     i = Math.min(stops.length - 2, Math.floor(at)),
     f = at - i;

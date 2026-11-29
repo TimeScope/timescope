@@ -513,6 +513,7 @@ view.onAxisMove = () => { void persistTimeControls().catch(error => toast(String
 const viewsPanel = new ViewsPanel($("#inspector-content"), {
   grabHandles: async (shown) => { view.setTimeControls(shown); await persistTimeControls(); },
   measurement: measurementSettings,
+  densityMaximum: () => view.displayLayer?.visibleDensityMaximum ?? null,
   display: applyDisplay,
   preview: (options) => {
     displayOptions = options;
@@ -521,6 +522,7 @@ const viewsPanel = new ViewsPanel($("#inspector-content"), {
   saved: savedViews,
   error: (error) => toast(String(error), true),
 });
+view.host.addEventListener("density-scale-availability", () => viewsPanel.syncDensityLockAvailability());
 const chartsPanel = new ChartsPanel($("#inspector-content"), {
   rolesChanged: () => refresh(false),
   changed: async () => {

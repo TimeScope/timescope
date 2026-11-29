@@ -114,8 +114,12 @@ pub fn aggregation() -> Value {
     )
 }
 pub fn display_options() -> Value {
+    let density_maximum = nullable(json!({"oneOf": [
+        choice(&["auto"]),
+        object(json!({"fixed":{"type":"number","exclusiveMinimum":0}}), &["fixed"])
+    ]}));
     object(
-        json!({"mode":choice(&["auto","points","clusters","density","heatmap"]),"density_shape":choice(&["square","hexagon"]),"cluster_pixels":{"type":"number","minimum":8,"maximum":128},"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"spatial_culling":boolean(),"show_points":boolean(),"show_centroids":boolean(),"point_scale":{"type":"number","minimum":0.4,"maximum":3},"track_opacity":{"type":"number","minimum":0,"maximum":1},"trail_opacity":{"type":"number","minimum":0,"maximum":1},"show_tracks":boolean(),"show_trails":boolean(),"trail_pixels":{"type":"number","minimum":0,"maximum":20},"trail_gap_minutes":integer(0,5259600000),"heat_radius":{"type":"number","minimum":4,"maximum":128},"heat_weight":choice(&["count","value"]),"heat_max":nullable(json!({"type":"number","exclusiveMinimum":0})),"heat_reference_zoom":nullable(json!({"type":"number","minimum":0,"maximum":24})),"bloom":boolean(),"bloom_strength":{"type":"number","minimum":0,"maximum":3},"bloom_radius":{"type":"number","minimum":0,"maximum":1},"bloom_threshold":{"type":"number","minimum":0,"maximum":1}}),
+        json!({"mode":choice(&["auto","points","clusters","density","heatmap"]),"density_shape":choice(&["square","hexagon"]),"density_maximum":density_maximum,"cluster_pixels":{"type":"number","minimum":8,"maximum":128},"time_bin_minutes":integer(0,5259600000),"partition":choice(&["all","entity","source"]),"spatial_culling":boolean(),"show_points":boolean(),"show_centroids":boolean(),"point_scale":{"type":"number","minimum":0.4,"maximum":3},"track_opacity":{"type":"number","minimum":0,"maximum":1},"trail_opacity":{"type":"number","minimum":0,"maximum":1},"show_tracks":boolean(),"show_trails":boolean(),"trail_pixels":{"type":"number","minimum":0,"maximum":20},"trail_gap_minutes":integer(0,5259600000),"heat_radius":{"type":"number","minimum":4,"maximum":128},"heat_weight":choice(&["count","value"]),"heat_max":nullable(json!({"type":"number","exclusiveMinimum":0})),"heat_reference_zoom":nullable(json!({"type":"number","minimum":0,"maximum":24})),"bloom":boolean(),"bloom_strength":{"type":"number","minimum":0,"maximum":3},"bloom_radius":{"type":"number","minimum":0,"maximum":1},"bloom_threshold":{"type":"number","minimum":0,"maximum":1}}),
         &[],
     )
 }

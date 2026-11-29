@@ -1,6 +1,7 @@
 export interface DisplayOptions {
   mode: "auto" | "points" | "clusters" | "density" | "heatmap";
   density_shape: "square" | "hexagon";
+  density_maximum: "auto" | { fixed: number } | null;
   cluster_pixels: number;
   time_bin_minutes: number;
   partition: "all" | "entity" | "source";
@@ -26,6 +27,7 @@ export interface DisplayOptions {
 export const defaultDisplay: DisplayOptions = {
   mode: "auto",
   density_shape: "square",
+  density_maximum: null,
   cluster_pixels: 48,
   time_bin_minutes: 0,
   partition: "all",
@@ -48,6 +50,11 @@ export const defaultDisplay: DisplayOptions = {
   bloom_radius: 0.1,
   bloom_threshold: 0.1,
 };
+export function fixedDensityMaximum(options: DisplayOptions): number | null {
+  if (options.density_maximum === "auto") return null;
+  return options.density_maximum?.fixed ?? options.heat_max;
+}
+
 export interface DisplayCell {
   level: number;
   x: number;

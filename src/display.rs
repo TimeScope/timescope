@@ -25,11 +25,20 @@ impl DensityShape {
     }
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum DensityMaximum {
+    Auto,
+    Fixed(f64),
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DisplayOptions {
     pub mode: String,
     pub density_shape: DensityShape,
+    /// Missing values preserve the legacy heat maximum for density.
+    pub density_maximum: Option<DensityMaximum>,
     pub cluster_pixels: f64,
     pub time_bin_minutes: i64,
     pub partition: String,
@@ -57,6 +66,7 @@ impl Default for DisplayOptions {
         Self {
             mode: "auto".into(),
             density_shape: DensityShape::Square,
+            density_maximum: None,
             cluster_pixels: 48.,
             time_bin_minutes: 0,
             partition: "all".into(),
@@ -101,6 +111,7 @@ impl DisplayOptions {
             || !(4. ..=128.).contains(&self.heat_radius)
             || !self.heat_radius.is_finite()
             || self.heat_max.is_some_and(|x| !x.is_finite() || x <= 0.)
+            || matches!(self.density_maximum, Some(DensityMaximum::Fixed(maximum)) if !maximum.is_finite() || maximum <= 0.)
             || self
                 .heat_reference_zoom
                 .is_some_and(|x| !x.is_finite() || !(0. ..=24.).contains(&x))

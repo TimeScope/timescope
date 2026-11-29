@@ -6,14 +6,21 @@ import { withLocalApp } from "./local-browser.mjs";
 await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
   const csv = path.join(out, "density.csv");
   const cohort = 900;
-  const count = cohort * 2;
+  const hotspot = 450;
+  const firstCount = cohort + 1;
+  const secondCount = cohort + hotspot;
+  const count = firstCount + secondCount;
   fs.writeFileSync(
     csv,
     "entity,timestamp,latitude,longitude,label\n" +
       Array.from(
-        { length: count },
+        { length: cohort * 2 },
         (_, i) =>
           `Event,2026-10-15T10:00:0${Math.floor(i / cohort)}Z,${43.24 + ((i % cohort) % 30) * 0.003},${-79.98 + Math.floor((i % cohort) / 30) * 0.003},Event ${i}`,
+      ).join("\n") +
+      "\nEvent,2026-10-15T10:00:00Z,43.35,-79.87,Quiet hotspot\n" +
+      Array.from({ length: hotspot }, (_, i) =>
+        `Event,2026-10-15T10:00:01Z,43.35,-79.87,Busy hotspot ${i}`,
       ).join("\n"),
   );
   const preview = await api("import_preview", { path: csv });
@@ -73,7 +80,7 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     view.viewer.render();
     for (const hit of view.displayLayer.hits) {
       if (
-        hit.bin.count < 2 ||
+        hit.bin.count < 2 || hit.bin.count >= 450 ||
         document.elementFromPoint(hit.x + rect.left, hit.y + rect.top) !==
           view.viewer.canvas
       )
@@ -135,15 +142,20 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     "A selection recolors the existing Cesium polygon",
   );
 
-  await page.locator("#time-rail-range").click();
-  await page.locator("#rail-exact-start").fill("2026-10-15T10:00:00Z");
-  await page.locator("#rail-exact-end").fill("2026-10-15T10:00:00Z");
-  await page.locator("#rail-exact-apply").click();
-  await page.waitForFunction(
-    (n) => window.__chronoscope.view.displayLayer.packet.count === n,
-    cohort,
-  );
-  await page.evaluate(() => window.__chronoscope.sceneIdle());
+  async function setTimeWindow(second, expectedCount) {
+    await page.locator("#time-rail-range").press("Enter");
+    const timestamp = `2026-10-15T10:00:0${Number(second)}Z`;
+    await page.locator("#rail-exact-start").fill(timestamp);
+    await page.locator("#rail-exact-end").fill(timestamp);
+    await page.locator("#rail-exact-apply").click();
+    await page.locator("#rail-exact-start").waitFor({ state: "hidden" });
+    await page.waitForFunction((n) => {
+      const layer = window.__chronoscope.view.displayLayer;
+      return layer.packet?.count === n && !layer.updating;
+    }, expectedCount);
+    await page.evaluate(() => window.__chronoscope.sceneIdle());
+  }
+  await setTimeWindow(false, firstCount);
   const filtered = await page.evaluate(
     ({ x, y, id }) => {
       const view = window.__chronoscope.view;
@@ -193,4 +205,110 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
   await display("square");
   assert.equal((await api("snapshot")).scene.display.density_shape, "square");
   pass("The preference survives reload and can switch back to Square");
+
+  await api("select", { ids: [] });
+  await page.reload();
+  await display("square");
+  await page.locator('[data-tab="views"]').click();
+  await page.evaluate(() => {
+    const layer = window.__chronoscope.view.displayLayer;
+    const addAtlas = layer.addAtlas;
+    layer.addAtlas = function (canvas, bounds, ...args) {
+      window.densityAtlas = { canvas, bounds };
+      return addAtlas.call(this, canvas, bounds, ...args);
+    };
+  });
+  const lock = page.getByRole("checkbox", { name: "Lock scale" });
+  const scale = page.getByRole("complementary", { name: "Events per cell" });
+  const ticks = scale.locator(".density-legend-ticks span");
+  async function readCell(shape, identity) {
+    await page.evaluate(() => window.__chronoscope.sceneIdle());
+    if (shape === "hexagon")
+      await page.waitForFunction(() =>
+        window.__chronoscope.view.displayLayer.hexDensity?.primitive.ready,
+      );
+    return page.evaluate(({ shape, identity }) => {
+      const layer = window.__chronoscope.view.displayLayer;
+      const bins = layer.packet.bins;
+      const id = bin => bin.cell.hex_id ?? `${bin.cell.x}/${bin.cell.y}`;
+      const bin = identity
+        ? bins.find(bin => id(bin) === identity)
+        : bins.find(bin => bin.count > 1 && bin.count < layer.visibleDensityMaximum);
+      let color;
+      if (shape === "hexagon") {
+        const { primitive, picks } = layer.hexDensity;
+        color = [...primitive.getGeometryInstanceAttributes(picks.get(id(bin))).color];
+      } else {
+        const { canvas, bounds } = window.densityAtlas;
+        const x = ((bin.bounds[0] + bin.bounds[2]) / 2 - bounds[0]) / (bounds[2] - bounds[0]);
+        const y = (bounds[3] - (bin.bounds[1] + bin.bounds[3]) / 2) / (bounds[3] - bounds[1]);
+        color = [...canvas.getContext("2d").getImageData(
+          Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1,
+        ).data];
+      }
+      return { color, count: bin.count, cell: bin.cell, identity: id(bin) };
+    }, { shape, identity });
+  }
+  for (const shape of ["square", "hexagon"]) {
+    await control.selectOption(shape);
+    await page.evaluate(() => window.__chronoscope.displayIdle());
+    await display(shape);
+    await setTimeWindow(true, secondCount);
+    await setTimeWindow(false, firstCount);
+    assert.equal(await lock.isChecked(), false);
+    const initial = await readCell(shape);
+    assert(initial.color[3] > 0);
+    const maximum = Number(await ticks.last().innerText());
+    assert(maximum > initial.count && maximum < hotspot);
+    await lock.check();
+    await page.waitForFunction((n) =>
+      window.__chronoscope.snapshot.scene.display.density_maximum?.fixed === n,
+    maximum);
+    await setTimeWindow(true, secondCount);
+    assert.equal(await ticks.last().innerText(), `${maximum}+`);
+    const current = await readCell(shape, initial.identity);
+    assert.equal(current.count, initial.count);
+    assert.deepEqual(current.color, initial.color);
+    assert.equal((await api("attribute_table", {
+      display_cell: current.cell, apply_filter: true, limit: 1000,
+    })).count, current.count);
+    await lock.uncheck();
+    await page.waitForFunction(() =>
+      window.__chronoscope.snapshot.scene.display.density_maximum === "auto" &&
+      !window.__chronoscope.view.displayLayer.updating &&
+      window.__chronoscope.view.displayLayer.visibleDensityMaximum === 450,
+    );
+    assert.equal(await ticks.last().innerText(), String(hotspot));
+    assert.notDeepEqual((await readCell(shape, initial.identity)).color, initial.color);
+    pass(`Lock scale preserves ${shape} cell colors and exact membership across the time filter`);
+  }
+
+  // A workspace written before density had its own maximum reads the
+  // original fixed heat_max. Toggling Density must leave that value intact.
+  await api("view_set", {
+    display: { heat_max: 123, density_maximum: null },
+  });
+  await page.reload();
+  await display("hexagon");
+  await page.locator('[data-tab="views"]').click();
+  assert.equal(await lock.isChecked(), true);
+  assert.equal(await ticks.last().innerText(), "123+");
+  await lock.uncheck();
+  await page.waitForFunction(() =>
+    window.__chronoscope.snapshot.scene.display.density_maximum === "auto",
+  );
+  await lock.check();
+  await page.waitForFunction(() =>
+    window.__chronoscope.snapshot.scene.display.density_maximum?.fixed === 450,
+  );
+  await page.reload();
+  await display("hexagon");
+  await page.locator('[data-tab="views"]').click();
+  assert.equal(await lock.isChecked(), true);
+  assert.equal(await ticks.last().innerText(), "450+");
+  assert.equal((await api("snapshot")).scene.display.heat_max, 123);
+  await page.getByRole("button", { name: "Globe", exact: true }).click();
+  await display("square");
+  assert.equal(await scale.count(), 0);
+  pass("The saved 2D density lock is independent of the legacy heat maximum");
 });

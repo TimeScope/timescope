@@ -2,6 +2,8 @@
 
 [TimeScope 0.16.17](https://github.com/TimeScope/timescope/releases/tag/v0.16.17) is available for Apple Silicon macOS, Windows x64, and Ubuntu 24.04 amd64. The release assets retain the `chronoscope-` filename prefix, but the installed app is TimeScope.
 
+The [TimeScope 0.16.18 Windows x64 preview](https://github.com/TimeScope/timescope/releases/tag/v0.16.18) includes Square and Hexagon Density, a lockable count scale, and the Time Spectate camera fix. See its release page for the installer, checksums and local validation.
+
 ## Current downloads
 
 | Platform | Download | Installation and trust status |

@@ -1,0 +1,32 @@
+.density-legend {
+  position: absolute;
+  right: 24px;
+  bottom: 42px;
+  z-index: 7;
+  width: min(184px, calc(100% - 44px));
+  padding: 8px 12px;
+  border: 1px solid #71839366;
+  border-radius: 8px;
+  color: #edf4fb;
+  background: #111d2bed;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.density-legend[hidden] {
+  display: none;
+}
+
+.density-legend-ramp {
+  height: 8px;
+  margin: 6px 0 3px;
+  border-radius: 3px;
+}
+
+.density-legend-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}

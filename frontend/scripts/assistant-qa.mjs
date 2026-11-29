@@ -49,6 +49,10 @@ try {
     preferences: {
       basemap: "none",
       map: { ...(await api("preferences")).map, enabled: false },
+      // This fixture tests the inferred position and its hover hint on the
+      // ellipsoid. Terrain loading can change the triangles' screen positions.
+      terrain_builtin: false,
+      terrain_path: null,
     },
   });
   const file = path.join(dir, "triangle-demo.csv");
@@ -89,7 +93,7 @@ try {
     c.view.fit();
     c.view.setFocus(0);
   });
-  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__chronoscope.sceneIdle());
   const glyphs = await page.evaluate(() => {
     const v = window.__chronoscope.view;
     const triangle = v.triangles.get(0);
@@ -138,30 +142,27 @@ try {
     glyphs.renderedCircleIds.every((id) => !glyphs.inferredIds.includes(id)),
   );
   await page.screenshot({ path: path.join(out, "time-only-triangles.png") });
-  const target = await page.evaluate(() => {
-    const v = window.__chronoscope.view,
-      p = v.trianglePoints[0],
-      pixel = v.projectEvent(p.id);
-    if (!pixel) throw Error("Time-only triangle is not projectable");
+  const targetHandle = await page.waitForFunction((id) => {
+    const v = window.__chronoscope.view;
+    const canvas = v.viewer.canvas;
     v.viewer.render();
-    const picked = v.viewer.scene
-      .drillPick(pixel, 16, 7, 7)
-      .map((hit) => hit.id)
-      .find((id) => id?.kind === "event" && id.id === p.id);
-    const rect = v.host.getBoundingClientRect();
-    return { x: rect.x + pixel.x, y: rect.y + pixel.y, id: p.id, picked };
-  });
-  assert.equal(
-    target.picked?.kind,
-    "event",
-    "Native Cesium GPU picking identifies the triangle: " +
-      JSON.stringify(target),
-  );
-  assert.equal(target.picked?.id, target.id);
+    const pixel = v.projectEvent(id);
+    if (!pixel) return false;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.round(rect.left + pixel.x);
+    const y = Math.round(rect.top + pixel.y);
+    if (document.elementFromPoint(x, y) !== canvas) return false;
+    const picked = v.orbitAt(x - rect.left, y - rect.top) ||
+      v.pickId(x - rect.left, y - rect.top);
+    return picked?.kind === "event" && picked.id === id && { x, y, id };
+  }, glyphs.inferredIds[0]);
+  const target = await targetHandle.jsonValue();
+  await targetHandle.dispose();
   await page.mouse.move(target.x, target.y);
-  await page.waitForFunction(() =>
-    /location unknown/i.test(window.__chronoscope.view.tooltip.textContent),
-  );
+  await page.waitForFunction(() => {
+    const tooltip = window.__chronoscope.view.tooltip;
+    return tooltip.style.display === "block" && /location unknown/i.test(tooltip.textContent);
+  });
   await page.mouse.click(target.x, target.y);
   await page.waitForSelector("#edit-lat");
   assert.equal(await page.inputValue("#edit-lat"), "");

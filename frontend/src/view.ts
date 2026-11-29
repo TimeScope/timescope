@@ -2918,11 +2918,16 @@ export class SpaceTimeView {
   }
   setDisplayOptions(options: DisplayOptions) {
     const previous = this.display;
+    const { density_maximum: nextMaximum, ...otherOptions } = options;
+    const { density_maximum: previousMaximum } = previous;
+    const scaleValue = (maximum: DisplayOptions["density_maximum"]) =>
+      typeof maximum === "object" ? maximum?.fixed : maximum;
     if (
-      Object.keys(options).every(
+      scaleValue(nextMaximum) === scaleValue(previousMaximum) &&
+      Object.keys(otherOptions).every(
         (key) =>
-          options[key as keyof DisplayOptions] ===
-          previous[key as keyof DisplayOptions],
+          otherOptions[key as keyof typeof otherOptions] ===
+          previous[key as keyof typeof otherOptions],
       )
     )
       return;

@@ -28,7 +28,9 @@ import type {
   DisplayOptions,
   DisplayPacket,
 } from "./display-options";
-import { heatColor } from "./display-math";
+import { heatColor, heatColorStops } from "./display-math";
+import { fixedDensityMaximum } from "./display-options";
+import "./density-legend.css";
 import { entityColor } from "./types";
 import type { GroundEffectRequest } from "./cesium-effects-math";
 import { CanvasAtlasProvider } from "./canvas-atlas-provider";
@@ -79,6 +81,10 @@ interface Hit {
 /** Bounded Cesium primitives for exact backend cells, never per-source Entities. */
 export class DisplayLayer {
   packet: DisplayPacket | null = null;
+  visibleDensityMaximum: number | null = null;
+  private densityLegend = document.createElement("aside");
+  private densityLegendTicks = document.createElement("div");
+  private densityLegendFixed = false;
   active = false;
   options!: DisplayOptions;
   /** Ground bloom is an overlay; only a summary representation replaces events. */
@@ -144,7 +150,40 @@ export class DisplayLayer {
     this.exposure = undefined;
     this.renderKey = "";
   }
-  constructor(private view: CesiumDisplayContext) {}
+  constructor(private view: CesiumDisplayContext) {
+    const title = document.createElement("strong");
+    title.textContent = "Events per cell";
+    const ramp = document.createElement("div");
+    ramp.className = "density-legend-ramp";
+    const stops = heatColorStops.map(rgb => `rgb(${rgb.join(" ")})`);
+    ramp.style.backgroundImage = `linear-gradient(90deg, ${stops.join(", ")})`;
+    ramp.setAttribute("aria-hidden", "true");
+    this.densityLegend.className = "density-legend";
+    this.densityLegend.setAttribute("aria-label", title.textContent);
+    this.densityLegend.hidden = true;
+    this.densityLegendTicks.className = "density-legend-ticks";
+    this.densityLegend.append(title, ramp, this.densityLegendTicks);
+    this.view.host.append(this.densityLegend);
+  }
+
+  private updateDensityLegend(maximum: number | null, fixed = false) {
+    const previous = this.visibleDensityMaximum;
+    if (previous === maximum && this.densityLegendFixed === fixed) return;
+    this.visibleDensityMaximum = maximum;
+    this.densityLegendFixed = fixed;
+    this.densityLegend.hidden = maximum === null;
+    if (maximum !== null) {
+      const values = [0, maximum / 2, fixed ? Math.ceil(maximum) : maximum];
+      this.densityLegendTicks.replaceChildren(...values.map((value, index) => {
+        const tick = document.createElement("span");
+        tick.textContent = value.toLocaleString(undefined, { maximumSignificantDigits: 8 }) +
+          (fixed && index === 2 ? "+" : "");
+        return tick;
+      }));
+    }
+    if ((previous === null) !== (maximum === null))
+      this.view.host.dispatchEvent(new Event("density-scale-availability"));
+  }
   private clear(keepAtlas = false, keepHexDensity = false) {
     if (!keepAtlas) {
       cancelAnimationFrame(this.transitionFrame);
@@ -193,6 +232,7 @@ export class DisplayLayer {
   dispose() {
     this.disposed = true;
     this.clear();
+    this.densityLegend.remove();
   }
   get updating() {
     return !!this.pendingRebuild;
@@ -261,8 +301,15 @@ export class DisplayLayer {
   async rebuild() {
     const p = this.packet,
       o = this.options;
-    const reuseHexDensity = !!p && o.mode === "density" && !o.bloom &&
-      this.view.mode === "map" && this.updateHexDensity(p.bins);
+    const density = o.mode === "density" && !o.bloom;
+    const mapDensity = this.view.mode === "map" && density;
+    const fixed = mapDensity ? fixedDensityMaximum(o) : o.heat_max;
+    const maximum = fixed ?? (density && p
+      ? p.bins.reduce((peak, bin) => Math.max(peak, bin.count), 1)
+      : 1);
+    if (!mapDensity || !p?.bins.length)
+      this.updateDensityLegend(mapDensity && p ? fixed : null, mapDensity && fixed !== null);
+    const reuseHexDensity = !!p && mapDensity && this.updateHexDensity(p.bins, maximum);
     this.clear(
       !!p &&
         (o.mode === "heatmap" || o.bloom) &&
@@ -289,7 +336,8 @@ export class DisplayLayer {
     if (o.mode === "heatmap" || o.bloom) await this.groundEffects();
     else if (o.mode === "density") {
       if (reuseHexDensity) this.diagnostics.densityInstances = p.bins.length;
-      else await this.density();
+      else await this.density(p, maximum);
+      if (mapDensity && !this.disposed) this.updateDensityLegend(maximum, fixed !== null);
     } else this.clusters();
     this.cameraChanged();
     this.view.requestRender();
@@ -576,18 +624,13 @@ export class DisplayLayer {
       schedule();
     });
   }
-  private densityMaximum(bins: DisplayBin[]) {
-    if (this.options.heat_max) return this.options.heat_max;
-    return bins.reduce((maximum, bin) => Math.max(maximum, bin.count), 1);
-  }
-  private updateHexDensity(bins: DisplayBin[]): boolean {
+  private updateHexDensity(bins: DisplayBin[], maximum: number): boolean {
     const density = this.hexDensity, v = this.view;
     if (!density?.primitive.ready || density.picks.size !== bins.length ||
         density.terrainGeneration !== v.terrainGeneration ||
         density.exaggeration !== v.exaggeration) return false;
 
     const updates = [];
-    const maximum = this.densityMaximum(bins);
     for (const bin of bins) {
       const pick = bin.cell.hex_id && density.picks.get(bin.cell.hex_id);
       if (!pick) return false;
@@ -605,10 +648,8 @@ export class DisplayLayer {
     }
     return true;
   }
-  private async density() {
-    const p = this.packet!,
-      v = this.view;
-    const maximum = this.densityMaximum(p.bins);
+  private async density(p: DisplayPacket, maximum: number) {
+    const v = this.view;
     if (v.mode === "map" && p.bins[0]?.boundary) {
       const picks = new Map<string, HexPick>();
       const instances = p.bins.map((bin) => {

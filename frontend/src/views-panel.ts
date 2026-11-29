@@ -1,4 +1,4 @@
-import { defaultDisplay, type DisplayOptions } from "./display-options";
+import { defaultDisplay, fixedDensityMaximum, type DisplayOptions } from "./display-options";
 
 export function bloomAmount(options: DisplayOptions) {
   return Math.max(
@@ -49,6 +49,7 @@ interface Model {
 interface Actions {
   grabHandles?: (shown: boolean) => void | Promise<void>;
   measurement: () => void;
+  densityMaximum: () => number | null;
   display: (options: DisplayOptions) => Promise<void>;
   preview: (options: DisplayOptions) => void;
   saved: () => void;
@@ -130,6 +131,20 @@ export class ViewsPanel {
         this.queueDisplay(this.model.options);
         return;
       }
+      if (input.id === "density-lock-scale") {
+        const maximum = this.actions.densityMaximum();
+        if (input.checked && maximum === null) {
+          input.checked = false;
+          this.syncDensityLockAvailability();
+          return;
+        }
+        this.model.options = {
+          ...this.model.options,
+          density_maximum: input.checked && maximum !== null ? { fixed: maximum } : "auto",
+        };
+        this.queueDisplay(this.model.options);
+        return;
+      }
       if (input.dataset.amount) {
         if (this.previewDirty) {
           this.previewDirty = false;
@@ -202,6 +217,10 @@ export class ViewsPanel {
       ? this.model?.options
       : undefined;
   }
+  syncDensityLockAvailability() {
+    const lock = this.host.querySelector<HTMLInputElement>("#density-lock-scale");
+    if (lock) lock.disabled = !lock.checked && this.actions.densityMaximum() === null;
+  }
   async idle() {
     // Calls arriving while a render is in flight replace the queued value.
     for (;;) {
@@ -252,7 +271,8 @@ export class ViewsPanel {
     const o = model.options;
     const densityShape =
       model.mode === "map" && o.mode === "density" && !o.bloom
-        ? `<label class="field">Cell shape<select id="density-cell-shape"><option value="square" ${o.density_shape === "square" ? "selected" : ""}>Square</option><option value="hexagon" ${o.density_shape === "hexagon" ? "selected" : ""}>Hexagon</option></select></label>`
+        ? `<label class="field">Cell shape<select id="density-cell-shape" aria-label="Cell shape"><option value="square" ${o.density_shape === "square" ? "selected" : ""}>Square</option><option value="hexagon" ${o.density_shape === "hexagon" ? "selected" : ""}>Hexagon</option></select></label>
+          <label class="check-row"><input id="density-lock-scale" type="checkbox" aria-label="Lock scale" title="Keep the current events-per-cell color scale as you filter or zoom" ${fixedDensityMaximum(o) !== null ? "checked" : this.actions.densityMaximum() === null ? "disabled" : ""}>Lock scale</label>`
         : "";
     const effect = (
       key: string,
