@@ -625,7 +625,13 @@ impl Assistant {
                     "RESOURCE_LIMIT: SI context exceeded 256 KiB; ask a narrower question".into(),
                 );
             }
-            crate::operation::progress(step, Some(max_steps), "Waiting for SI service");
+            crate::operation::report(
+                crate::operation::Phase::Computing,
+                crate::operation::Unit::Steps,
+                step,
+                Some(max_steps),
+                "Waiting for SI service",
+            );
             let mut body = json!({"model":settings.model,"messages":messages,"tools":available,"tool_choice":"auto","stream":false});
             let openai = reqwest::Url::parse(&settings.url)
                 .ok()
@@ -719,7 +725,13 @@ impl Assistant {
                     if let Some(root) = scope.as_ref() {
                         crate::mcp::scope_arguments(command, &mut arguments, root)?;
                     }
-                    crate::operation::progress(step, Some(max_steps), &format!("SI: {command}"));
+                    crate::operation::report(
+                        crate::operation::Phase::Computing,
+                        crate::operation::Unit::Steps,
+                        step,
+                        Some(max_steps),
+                        &format!("SI: {command}"),
+                    );
                     if let Some(root) = scope.as_ref() {
                         crate::operation::with_scope(root.clone(), || {
                             engine.invoke(command, arguments)

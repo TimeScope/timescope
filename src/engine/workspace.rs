@@ -177,7 +177,13 @@ impl Engine {
         project.dataset.events.clear();
         validate_context_budget(&project)?;
         store.selection_changed(&project.selected)?;
-        crate::operation::progress(0, Some(1), "Committing workspace");
+        crate::operation::report(
+            crate::operation::Phase::Committing,
+            crate::operation::Unit::Items,
+            0,
+            Some(1),
+            "Committing workspace",
+        );
         let mut state = self.state.lock().map_err(|_| "Workspace unavailable")?;
         let mut live_terrain = self.terrain.lock().map_err(|_| "Terrain unavailable")?;
         crate::operation::check()?;
@@ -193,7 +199,13 @@ impl Engine {
             json!({"ok":true,"scene":state.project.scene,"missing_resources":loaded.missing});
         drop(live_terrain);
         drop(state);
-        crate::operation::progress(1, Some(1), "Workspace opened");
+        crate::operation::report(
+            crate::operation::Phase::Committing,
+            crate::operation::Unit::Items,
+            1,
+            Some(1),
+            "Workspace opened",
+        );
         Ok(result)
     }
 

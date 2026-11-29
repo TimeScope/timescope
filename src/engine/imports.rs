@@ -288,7 +288,9 @@ impl Engine {
                 Ok(())
             },
         )?;
-        crate::operation::progress(
+        crate::operation::report(
+            crate::operation::Phase::Validating,
+            crate::operation::Unit::Rows,
             accepted as u64,
             Some(accepted as u64),
             "Checking locations and duplicate candidates",

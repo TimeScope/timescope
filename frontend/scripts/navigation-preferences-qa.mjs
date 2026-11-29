@@ -193,6 +193,7 @@ try {
       document.documentElement.dataset.theme === "dark" &&
       !window.__chronoscope.busy,
   );
+  await page.evaluate(() => window.__chronoscope.sceneIdle());
   const retained = await page.evaluate(() => {
     const v = window.__chronoscope.view,
       p = window.__appearanceProbe;

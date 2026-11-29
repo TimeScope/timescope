@@ -475,7 +475,7 @@ impl Engine {
             .lock()
             .map(|jobs| {
                 jobs.iter()
-                    .map(|(id, j)| json!([id, j.status, j.progress, j.sequence]))
+                    .map(|(id, j)| json!([id, j.status, j.progress.completed, j.progress.sequence]))
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
@@ -518,6 +518,11 @@ impl Engine {
                 return Err("CONFLICT: workspace identity differs from the active request".into());
             }
             crate::operation::with_workspace(expected, || self.invoke_inner(command, args))
+        } else if crate::command::canonical_name(command) == "analytics_run"
+            && crate::operation::workspace().is_none()
+        {
+            let workspace = self.workspace_identity()?;
+            crate::operation::with_workspace(workspace, || self.invoke_inner(command, args))
         } else {
             self.invoke_inner(command, args)
         }
@@ -725,7 +730,13 @@ impl Engine {
         };
         crate::operation::check()?;
         self.check_workspace()?;
-        crate::operation::progress(0, None, "Running");
+        crate::operation::report(
+            crate::operation::Phase::Validating,
+            crate::operation::Unit::Items,
+            0,
+            None,
+            "Running",
+        );
         let started = std::time::Instant::now();
         let mutation = crate::schema::is_mutation(command, &args);
         let key = args["idempotency_key"].as_str().map(str::to_owned);
@@ -992,7 +1003,20 @@ impl Engine {
                 if command != "preferences"
                     && (external || command == "open" || identity.effects().dirty)
                 {
-                    value["commit_receipt"] = json!({"operation_id":format!("{store_id}:{current}"),"kind":if external {"external_file"}else{"workspace"},"store_id":store_id,"revision_before":revision.to_string(),"revision_after":current.to_string(),"committed":true,"cancel_requested":crate::operation::cancelled()});
+                    use crate::operation::{CommitKind, CommitReceipt};
+                    value["commit_receipt"] = json!(CommitReceipt {
+                        operation_id: format!("{store_id}:{current}"),
+                        kind: if external {
+                            CommitKind::ExternalFile
+                        } else {
+                            CommitKind::Workspace
+                        },
+                        store_id,
+                        revision_before: revision.to_string(),
+                        revision_after: current.to_string(),
+                        committed: true,
+                        cancel_requested: crate::operation::cancelled(),
+                    });
                 }
             }
         }

@@ -407,8 +407,11 @@ fn project_replacement_cancellation_and_output_limits_preserve_ownership() {
         )
     });
     ready.wait();
-    e.invoke("open", json!({"path":file})).unwrap();
+    let replacement = e
+        .invoke("open", json!({"path":file}))
+        .and_then(|_| e.invoke("undo", json!({})));
     resume.wait();
+    replacement.unwrap();
     assert!(job.join().unwrap().unwrap_err().starts_with("CONFLICT:"));
     assert_eq!(
         e.invoke("analytics_list", json!({})).unwrap()["results"],

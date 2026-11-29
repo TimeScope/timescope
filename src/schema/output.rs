@@ -33,6 +33,9 @@ fn derived(command: &str) -> Option<Value> {
         }
         "wmts_servers" => schema!(crate::map_servers::Catalog),
         "preferences" => schema!(crate::engine::Preferences),
+        "job_start" | "job_status" | "job_result" | "job_cancel" => {
+            schema!(crate::jobs::JobMetadata<'_>)
+        }
         _ => return None,
     };
     // These DTOs always serialize their Option fields as null; serde(default)
@@ -81,6 +84,9 @@ fn derived(command: &str) -> Option<Value> {
     }
     if command == "terrain_mesh" {
         schema["properties"]["cache_hit"] = json!({"type":"boolean"});
+    }
+    if command == "job_result" {
+        schema["properties"]["result"] = json!({});
     }
     required_outputs(&mut schema);
     if command == "display_data" {
@@ -264,10 +270,6 @@ pub fn domain_output_schema(command: &str) -> Value {
         "terrain_load" => {
             required = vec!["tiles", "bounds"];
             json!({"tiles":{"type":"array","items":{"type":"object"}},"bounds":vector(4)})
-        }
-        "job_start" | "job_status" | "job_result" | "job_cancel" => {
-            required = vec!["job_id", "command", "status", "progress", "has_result"];
-            json!({"job_id":{"type":"string"},"command":{"type":"string"},"status":{"enum":["queued","running","completed","failed","cancelled"]},"progress":{"type":"integer","minimum":0},"total":{"type":["integer","null"]},"message":{"type":"string"},"created":{"type":"string"},"has_result":{"type":"boolean"},"error":{"type":["object","null"]},"result":{}})
         }
         "job_release" => {
             required = vec!["released", "job_id"];

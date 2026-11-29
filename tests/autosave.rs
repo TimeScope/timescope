@@ -169,7 +169,17 @@ fn saving_failure_retains_crash_protection_and_active_sessions_are_excluded() {
         .any(|e| e.file_name().to_string_lossy().starts_with("recovery-")));
     let defaults: chronoscope::display::DisplayOptions = serde_json::from_value(json!({})).unwrap();
     assert!(defaults.show_tracks && defaults.show_trails);
-    let names = chronoscope::mcp::tools()
+    let tools = chronoscope::mcp::tools();
+    for (name, readonly) in [
+        ("chronoscope_workspace_status", true),
+        ("chronoscope_recovery_checkpoint", false),
+        ("chronoscope_preferences", false),
+    ] {
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        assert_eq!(tool["annotations"]["readOnlyHint"], readonly);
+        assert_eq!(tool["annotations"]["idempotentHint"], readonly);
+    }
+    let names = tools
         .into_iter()
         .map(|t| t["name"].as_str().unwrap().to_owned())
         .collect::<Vec<_>>();

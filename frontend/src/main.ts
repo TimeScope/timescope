@@ -1,5 +1,5 @@
 import { assistantName, assistantWording, bindAssistantWording, setAssistantWording } from "./assistant-wording";
-import { SnapshotRequests, type SnapshotModel, type SnapshotData, type SnapshotApplication } from "./view-snapshot";
+import { buildSnapshotData, SnapshotRequests, type SnapshotModel, type SnapshotData, type SnapshotApplication } from "./view-snapshot";
 import { SceneTransitions, type RestoreCommit } from "./scene-transitions";
 import { MeasurementLegend } from "./measurement-style";
 import { preferenceEffects } from "./preference-effects";
@@ -952,38 +952,33 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     const points = decoded!;
     const geometries = model.geometries;
     if (!current()) return;
-    const names = [...packed.entities];
-    for (const feature of geometries.features) {
-      if (!names.includes(feature.entity)) names.push(feature.entity);
-    }
-    const coverage = [...points];
+    const coverage: { lat: number; lon: number }[] = [...points];
     if (model.display?.bounds) {
       const b = model.display.bounds;
       coverage.push(
-        { lat: b[1], lon: b[0] } as any,
-        { lat: b[3], lon: b[2] } as any,
+        { lat: b[1], lon: b[0] },
+        { lat: b[3], lon: b[2] },
       );
     }
     for (const feature of geometries.features) {
       const b = feature.shape.bounds;
       if (b)
         coverage.push(
-          { lat: b[1], lon: b[0] } as any,
-          { lat: b[3], lon: b[2] } as any,
+          { lat: b[1], lon: b[0] },
+          { lat: b[3], lon: b[2] },
         );
     }
     for (const layer of s.gis_layers || [])
       if (layer.enabled && layer.bounds) {
         const [w, south, e, n] = layer.bounds;
-        coverage.push({ lat: south, lon: w } as any, { lat: n, lon: e } as any);
+        coverage.push({ lat: south, lon: w }, { lat: n, lon: e });
       }
     geometryLOD = geometries.limited;
     view.geometryLimited = geometries.limited;
     view.renderLOD = packed.lod;
-    data = Object.freeze({ points: Object.freeze(points), names: Object.freeze(names),
-      studyBounds: Object.freeze([...(overrideBounds || (playbackPreserveFrame || timeScrubbing || displayPreserveFrame ? [...view.bounds] : bounds(coverage)))]) as Readonly<Bounds>,
-      timeBounds: Object.freeze([...sceneTimeBounds(s)]) as readonly [number, number],
-      geometries: Object.freeze([...geometries.features]) });
+    const studyBounds = overrideBounds ||
+      (playbackPreserveFrame || timeScrubbing || displayPreserveFrame ? view.bounds : bounds(coverage));
+    data = buildSnapshotData(points, packed.entities, geometries.features, studyBounds, sceneTimeBounds(s));
   }
   const publication = await view.publishSnapshot(model, snapshotApplication(model, data, colorChanged || dateDisplayChanged), current);
   if (canonical && publication.kind === "accepted") endSmoothPlayback();
@@ -2607,15 +2602,12 @@ async function runViewportData(
     }, intent);
     if (!current() || model.snapshot.revision !== intent.expected_revision || model.snapshot.workspace_id !== intent.expected_workspace) return;
     const packet = model.render,
-      geometries = model.geometries,
-      names = [...packet.entities];
-    for (const f of geometries.features)
-      if (!names.includes(f.entity)) names.push(f.entity);
+      geometries = model.geometries;
     view.geometryLimited = geometries.limited;
-    const data: SnapshotData = Object.freeze({ points: Object.freeze(decode(packet)), names: Object.freeze(names),
-      studyBounds: Object.freeze([...view.bounds]) as Readonly<Bounds>,
-      timeBounds: Object.freeze([...sceneTimeBounds(model.snapshot as Snapshot)]) as readonly [number, number],
-      geometries: Object.freeze([...geometries.features]) });
+    const data = buildSnapshotData(
+      decode(packet), packet.entities, geometries.features, view.bounds,
+      sceneTimeBounds(model.snapshot as Snapshot),
+    );
     const publication = await view.publishSnapshot(model, snapshotApplication(model, data), current);
     if (!current()) return;
     if (publication.kind === "stale") { if (view.nativeSnapshots) queueRepresentation("metadata-reconcile", true); return; }

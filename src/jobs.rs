@@ -1,5 +1,9 @@
 //! Bounded asynchronous operation handles for agent clients with short tool timeouts.
-use crate::engine::Engine;
+use crate::{
+    engine::Engine,
+    error::{EngineError, ErrorCode},
+    operation::{self, CommitReceipt, Phase, ProgressEvent, Unit},
+};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -42,57 +46,77 @@ pub const COMMANDS: &[&str] = &[
 pub type Jobs = Arc<Mutex<BTreeMap<String, Job>>>;
 const RESULT_BUDGET: usize = 16 * 1024 * 1024;
 const DEFAULT_RESULT_LIMIT: usize = 4 * 1024 * 1024;
+#[derive(Clone, Copy, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobStatus {
+    Queued,
+    Running,
+    Completed,
+    Cancelled,
+    Failed,
+}
+impl JobStatus {
+    fn active(self) -> bool {
+        matches!(self, Self::Queued | Self::Running)
+    }
+}
+
 pub struct Job {
     pub command: String,
-    pub status: String,
+    pub status: JobStatus,
     pub cancelled: Arc<AtomicBool>,
-    pub progress: u64,
-    pub sequence: u64,
-    pub total: Option<u64>,
+    pub progress: ProgressEvent,
     pub message: String,
     pub result: Option<Value>,
     result_bytes: usize,
-    pub receipt: Option<Value>,
-    pub error: Option<String>,
+    receipt: Option<CommitReceipt>,
+    pub error: Option<EngineError>,
     pub scope: Option<PathBuf>,
     pub created: String,
 }
+
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct JobMetadata<'a> {
+    job_id: &'a str,
+    command: &'a str,
+    status: JobStatus,
+    progress: u64,
+    total: Option<u64>,
+    message: &'a str,
+    progress_event: ProgressEvent,
+    created: &'a str,
+    has_result: bool,
+    cancel_requested: bool,
+    commit_receipt: Option<&'a CommitReceipt>,
+    error: Option<&'a EngineError>,
+}
+
 fn metadata(id: &str, job: &Job) -> Value {
-    use crate::operation::{Phase, ProgressEvent};
-    let phase = match job.status.as_str() {
-        "queued" => Phase::Queued,
-        "completed" => Phase::Completed,
-        "cancelled" => Phase::Cancelled,
-        "failed" => Phase::Failed,
-        _ => {
-            if job.message.starts_with("Committ") {
-                Phase::Committing
-            } else if job.message.starts_with("Reading") {
-                Phase::Reading
-            } else if job.message.starts_with("Staging") {
-                Phase::Staging
-            } else {
-                Phase::Validating
-            }
-        }
+    let mut event = job.progress;
+    event.phase = match job.status {
+        JobStatus::Queued => Phase::Queued,
+        JobStatus::Running => event.phase,
+        JobStatus::Completed => Phase::Completed,
+        JobStatus::Cancelled => Phase::Cancelled,
+        JobStatus::Failed => Phase::Failed,
     };
-    let terminal = matches!(job.status.as_str(), "completed" | "cancelled" | "failed");
-    let event = ProgressEvent {
-        phase,
-        completed: job.progress,
-        total: job.total,
-        unit: if job.message.contains("bytes") {
-            "bytes"
-        } else if job.message.contains("events") {
-            "rows"
-        } else if job.message.contains("SI") {
-            "steps"
-        } else {
-            "items"
-        },
-        sequence: job.sequence + u64::from(terminal),
-    };
-    json!({"job_id":id,"command":job.command,"status":job.status,"progress":job.progress,"total":job.total,"message":job.message,"progress_event":event,"created":job.created,"has_result":job.result.is_some(),"cancel_requested":job.cancelled.load(Ordering::Relaxed),"commit_receipt":job.receipt,"error":job.error.as_ref().map(|e|json!({"code":crate::mcp::error_code(e),"message":e}))})
+    event.sequence = event
+        .sequence
+        .saturating_add(u64::from(!job.status.active()));
+    json!(JobMetadata {
+        job_id: id,
+        command: &job.command,
+        status: job.status,
+        progress: event.completed,
+        total: event.total,
+        message: &job.message,
+        progress_event: event,
+        created: &job.created,
+        has_result: job.result.is_some(),
+        cancel_requested: job.cancelled.load(Ordering::Relaxed),
+        commit_receipt: job.receipt.as_ref(),
+        error: job.error.as_ref(),
+    })
 }
 pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, String> {
     if command == "job_start" {
@@ -107,18 +131,13 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
             .map(Ok)
             .unwrap_or_else(|| engine.workspace_identity())?;
         let mut jobs = engine.jobs.lock().map_err(|_| "Job registry unavailable")?;
-        if jobs
-            .values()
-            .filter(|j| matches!(j.status.as_str(), "queued" | "running"))
-            .count()
-            >= 16
-        {
+        if jobs.values().filter(|j| j.status.active()).count() >= 16 {
             return Err("RESOURCE_LIMIT: at most 16 queued/running jobs".into());
         }
         while jobs.len() >= 64 {
             let oldest = jobs
                 .iter()
-                .filter(|(_, j)| !matches!(j.status.as_str(), "queued" | "running"))
+                .filter(|(_, j)| !j.status.active())
                 .min_by_key(|(_, j)| &j.created)
                 .map(|(id, _)| id.clone())
                 .ok_or("Job registry is full")?;
@@ -150,11 +169,15 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
             id.clone(),
             Job {
                 command: command.clone(),
-                status: "queued".into(),
+                status: JobStatus::Queued,
                 cancelled: cancelled.clone(),
-                progress: 0,
-                sequence: 0,
-                total: None,
+                progress: ProgressEvent {
+                    phase: Phase::Queued,
+                    completed: 0,
+                    total: None,
+                    unit: Unit::Items,
+                    sequence: 0,
+                },
                 message: "Queued".into(),
                 result: None,
                 result_bytes: reserved,
@@ -171,27 +194,33 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
         std::thread::spawn(move || {
             let registry = engine.jobs.clone();
             let progress_id = job_id.clone();
-            let progress = Arc::new(move |value, total, message: &str| {
+            let progress = move |phase, unit, completed, total, message: &str| {
                 if let Ok(mut jobs) = registry.lock() {
                     if let Some(job) = jobs.get_mut(&progress_id) {
-                        job.status = "running".into();
-                        job.sequence = job.sequence.saturating_add(1);
-                        job.progress = value;
-                        job.total = total;
+                        job.status = JobStatus::Running;
+                        job.progress = ProgressEvent {
+                            phase,
+                            completed,
+                            total,
+                            unit,
+                            sequence: job.progress.sequence.saturating_add(1),
+                        };
                         job.message = message.into();
                     }
                 }
-            });
+            };
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                crate::operation::with_context(
-                    crate::operation::Context {
+                operation::with_context(
+                    operation::Context {
                         cancelled: cancelled.clone(),
-                        progress: Some(progress),
+                        progress: None,
                         scope,
                     },
                     || {
-                        crate::operation::with_workspace(workspace, || {
-                            engine.invoke(&command, arguments)
+                        operation::with_progress_observer(progress, || {
+                            operation::with_workspace(workspace, || {
+                                engine.invoke(&command, arguments)
+                            })
                         })
                     },
                 )
@@ -209,28 +238,31 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
                         .ok()
                         .and_then(|v| v.get("commit_receipt"))
                         .filter(|v| v.to_string().len() <= 4096)
-                        .cloned();
+                        .and_then(|v| serde_json::from_value(v.clone()).ok());
                     match result {
                         Ok(value) => {
                             let bytes = value.to_string().len();
                             if bytes <= result_limit.min(available) {
-                                job.status = "completed".into();
+                                job.status = JobStatus::Completed;
                                 job.message = "Completed".into();
                                 job.result_bytes = bytes;
                                 job.result = Some(value);
                             } else {
-                                job.status = "failed".into();
-                                job.error=Some("RESOURCE_LIMIT: inspect commit_receipt before retrying; job results exceed 4 MiB per job (8 MiB for rasters) / 16 MiB retained; reduce query budgets or release completed jobs".into());
+                                job.status = JobStatus::Failed;
+                                job.error = Some(EngineError::new(
+                                    ErrorCode::ResourceLimit,
+                                    "RESOURCE_LIMIT: inspect commit_receipt before retrying; job results exceed 4 MiB per job (8 MiB for rasters) / 16 MiB retained; reduce query budgets or release completed jobs",
+                                ));
                             }
                         }
                         Err(e) => {
-                            job.status = if crate::mcp::error_code(&e) == "CANCELLED" {
-                                "cancelled"
+                            let error = EngineError::from_legacy(e);
+                            job.status = if error.code == ErrorCode::Cancelled {
+                                JobStatus::Cancelled
                             } else {
-                                "failed"
-                            }
-                            .into();
-                            job.error = Some(e);
+                                JobStatus::Failed
+                            };
+                            job.error = Some(error);
                         }
                     }
                 }
@@ -259,7 +291,7 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
             Ok(value)
         }
         "job_release" => {
-            if matches!(job.status.as_str(), "queued" | "running") {
+            if job.status.active() {
                 return Err("CONFLICT: cancel and wait for the job before releasing it".into());
             }
             jobs.remove(id);

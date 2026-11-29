@@ -37,11 +37,17 @@ await withLocalApp("integration-smoke", async ({ page, api, out, pass }) => {
   const saved = path.join(out, "smoke.chronoscope");
   page.once("dialog", (dialog) => dialog.accept(saved));
   await page.locator("#save").click();
-  await page.waitForFunction(() => !window.__chronoscope.busy);
+  await page.getByText("Workspace saved", { exact: true }).waitFor();
   assert(fs.existsSync(saved));
+  const previousWorkspace = (await api("snapshot")).workspace_id;
   page.once("dialog", (dialog) => dialog.accept(saved));
   await page.locator("#open").click();
-  await page.waitForFunction(() => !window.__chronoscope.busy);
+  await page.waitForFunction(
+    (previous) =>
+      window.__chronoscope.snapshot.workspace_id !== previous &&
+      !window.__chronoscope.busy,
+    previousWorkspace,
+  );
   const restored = await api("snapshot");
   assert.equal(restored.count, 3);
   assert.deepEqual(restored.selected.sort(), ["1", "2"]);

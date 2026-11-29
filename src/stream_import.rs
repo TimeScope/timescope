@@ -177,7 +177,13 @@ impl PendingImport {
         let bulk = accumulator.is_none() && store.count()? == 0;
         let mut flush = |batch: &RawTable| -> Result<(), String> {
             crate::operation::check()?;
-            crate::operation::progress(raw_seen, None, "Converting events");
+            crate::operation::report(
+                crate::operation::Phase::Converting,
+                crate::operation::Unit::Rows,
+                raw_seen,
+                None,
+                "Converting events",
+            );
             let mut report = import::convert_reporting(
                 batch,
                 mapping,
@@ -311,6 +317,7 @@ fn visit_csv(
 ) -> Result<(), String> {
     scan_csv(path, delimiter, None, visit).map(|_| ())
 }
+
 fn scan_csv(
     path: &Path,
     delimiter: u8,
@@ -354,7 +361,13 @@ fn scan_csv(
         };
         crate::operation::check()?;
         if index % 10000 == 0 {
-            crate::operation::progress(index as u64, None, "Reading events");
+            crate::operation::report(
+                crate::operation::Phase::Reading,
+                crate::operation::Unit::Rows,
+                index as u64,
+                None,
+                "Reading events",
+            );
         }
         if index >= 50_000_000 {
             return Err("Import exceeds the 50 million event budget".into());
@@ -448,5 +461,42 @@ impl<R: std::io::Read> std::io::Read for RecordGuard<R> {
             }
         }
         Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{engine::Engine, operation, project::Project};
+    use serde_json::json;
+    use std::{cell::RefCell, rc::Rc};
+
+    #[test]
+    fn csv_import_reports_conversion_in_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("events.csv");
+        std::fs::write(
+            &source,
+            "entity,timestamp,latitude,longitude\nA,2026-01-01T00:00:00Z,40,-70\n",
+        )
+        .unwrap();
+        let engine = Engine::new(Project::empty(), dir.path().join("profile")).unwrap();
+        let ticket = engine
+            .invoke("import_preview", json!({"path":source}))
+            .unwrap();
+        let conversion = Rc::new(RefCell::new(Vec::new()));
+        let observed = conversion.clone();
+        operation::with_progress_observer(
+            move |phase, unit, completed, total, _| {
+                if matches!(phase, operation::Phase::Converting) {
+                    observed.borrow_mut().push((unit, completed, total));
+                }
+            },
+            || engine.invoke("import_commit", json!({"import_id":ticket["import_id"]})),
+        )
+        .unwrap();
+        assert!(matches!(
+            conversion.borrow().as_slice(),
+            [(operation::Unit::Rows, 0, None)]
+        ));
     }
 }

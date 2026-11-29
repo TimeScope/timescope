@@ -11,7 +11,13 @@ pub(crate) fn persist_workspace(file: tempfile::NamedTempFile, path: &Path) -> R
 
 pub(crate) fn persist(file: tempfile::NamedTempFile, path: &Path) -> Result<(), String> {
     file.as_file().sync_all().map_err(|e| e.to_string())?;
-    crate::operation::progress(0, Some(1), "Committing external file");
+    crate::operation::report(
+        crate::operation::Phase::Committing,
+        crate::operation::Unit::Items,
+        0,
+        Some(1),
+        "Committing external file",
+    );
     crate::operation::check()?;
     #[cfg(unix)]
     let parent = std::fs::File::open(
@@ -40,7 +46,9 @@ pub(crate) fn backup(
         crate::operation::check()?;
         let state = backup.step(1024).map_err(|e| e.to_string())?;
         let progress = backup.progress();
-        crate::operation::progress(
+        crate::operation::report(
+            crate::operation::Phase::Staging,
+            crate::operation::Unit::Pages,
             (progress.pagecount - progress.remaining).max(0) as u64,
             Some(progress.pagecount.max(0) as u64),
             "Staging database pages",

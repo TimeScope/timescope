@@ -139,7 +139,17 @@ pub fn tools() -> Vec<Value> {
  _=>"Typed TimeScope domain operation; use its enforced schema. Mutations support dry_run, expected_revision and idempotency_key."
  }
     };
-    crate::schema::COMMANDS.iter().filter(|name|crate::command::Command::parse(name).is_some_and(|c|c.effects().public_mcp)).map(|name|{let readonly=!crate::schema::is_mutation(name,&json!({}))&&!matches!(*name,"view_reset"|"view_recording"|"view_profile"|"view_playback"|"view_scenario"|"assist_ui"|"client_call"|"si_run"|"si_configure"|"si_disconnect"|"si_cancel"|"si_clear"|"si_permissions"|"wmts_access"|"wmts_servers"|"preferences"|"job_start"|"job_cancel"|"job_release"|"analytics_run"|"analytics_remove"|"present_result");json!({"name":format!("chronoscope_{name}"),"description":description(name),"inputSchema":tool_input_schema(name),"outputSchema":tool_output_schema(name),"annotations":{"readOnlyHint":readonly,"destructiveHint":matches!(*name,"client_call"|"aggregate_apply"|"si_run"|"delete"|"edit"|"edit_many"|"reassign"|"open"|"demo_open"|"import_commit"|"batch"|"job_start"|"save"|"export"|"import_rejections_export"|"wmts_auth_set"|"wmts_auth_remove"),"idempotentHint":readonly,"openWorldHint":name.starts_with("wmts_")||*name=="basemap_resource"||matches!(*name,"view_reset"|"si_run"|"client_call"|"assist_explain"|"assist_tags")}})}).collect()
+    crate::schema::COMMANDS
+        .iter()
+        .filter_map(|name| {
+            let effects = crate::command::Command::parse(name)?.effects();
+            if !effects.public_mcp {
+                return None;
+            }
+            let readonly = effects.mcp_read_only;
+            Some(json!({"name":format!("chronoscope_{name}"),"description":description(name),"inputSchema":tool_input_schema(name),"outputSchema":tool_output_schema(name),"annotations":{"readOnlyHint":readonly,"destructiveHint":matches!(*name,"client_call"|"aggregate_apply"|"si_run"|"delete"|"edit"|"edit_many"|"reassign"|"open"|"demo_open"|"import_commit"|"batch"|"job_start"|"save"|"export"|"import_rejections_export"|"wmts_auth_set"|"wmts_auth_remove"),"idempotentHint":readonly,"openWorldHint":name.starts_with("wmts_")||*name=="basemap_resource"||matches!(*name,"view_reset"|"si_run"|"client_call"|"assist_explain"|"assist_tags")}}))
+        })
+        .collect()
 }
 pub fn error_code(message: &str) -> &'static str {
     crate::error::ErrorCode::classify(message).as_str()

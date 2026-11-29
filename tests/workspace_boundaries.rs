@@ -245,6 +245,66 @@ fn open_cancellation_respects_the_workspace_commit_point() {
 }
 
 #[test]
+fn sqlite_open_can_cancel_mid_copy_and_retry() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = Engine::new(
+        Project::new(chronoscope::demo::dataset()),
+        dir.path().join("source"),
+    )
+    .unwrap();
+    source
+        .invoke(
+            "edit",
+            json!({"id":"1","changes":{"note":"SQLite copy fixture"}}),
+        )
+        .unwrap();
+    let autosave = source.invoke("autosave_unsaved", json!({})).unwrap();
+    let file = dir.path().join("replacement.chronoscope");
+    std::fs::copy(autosave["autosave_path"].as_str().unwrap(), &file).unwrap();
+    {
+        let database = rusqlite::Connection::open(&file).unwrap();
+        database
+            .execute(
+                "INSERT INTO meta(key, value) VALUES ('test_padding', hex(zeroblob(9 * 1024 * 1024)))",
+                [],
+            )
+            .unwrap();
+    }
+    let original = std::fs::read(&file).unwrap();
+    let target = Engine::new(Project::empty(), dir.path().join("target")).unwrap();
+    let status = || target.invoke("workspace_status", json!({})).unwrap();
+    let identity = || target.invoke("snapshot", json!({})).unwrap()["workspace_id"].clone();
+    let before = status();
+    let before_identity = identity();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = cancelled.clone();
+    let result = chronoscope::operation::with_context(
+        chronoscope::operation::Context {
+            cancelled,
+            scope: None,
+            progress: Some(Arc::new(move |completed, total, message| {
+                if message == "Staging database pages"
+                    && completed > 0
+                    && total.is_some_and(|total| completed < total)
+                {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            })),
+        },
+        || target.invoke("open", json!({"path":file})),
+    );
+    assert!(result.unwrap_err().starts_with("CANCELLED:"));
+    assert_eq!(identity(), before_identity);
+    assert_eq!(status()["revision"], before["revision"]);
+    assert_eq!(status()["source"], before["source"]);
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    target.invoke("open", json!({"path":file})).unwrap();
+    assert_eq!(status()["source"], json!(file));
+}
+
+#[test]
 fn terrain_commit_is_successful_when_cancellation_arrives_after_preferences_are_durable() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let dir = tempfile::tempdir().unwrap();

@@ -114,7 +114,13 @@ impl Engine {
                 id,
             )
         };
-        crate::operation::progress(0, None, "Discovering numeric columns");
+        crate::operation::report(
+            crate::operation::Phase::Validating,
+            crate::operation::Unit::Items,
+            0,
+            None,
+            "Discovering numeric columns",
+        );
         let mut fields = c.fields.clone();
         let mut warnings = vec![];
         if fields.is_empty() {

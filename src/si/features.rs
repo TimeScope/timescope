@@ -202,7 +202,13 @@ impl Assistant {
         let provider = args["provider"].as_str().unwrap();
         let workspace = engine.workspace_identity()?;
         if command == "assist_explain" {
-            crate::operation::progress(0, None, "AI is explaining this result…");
+            crate::operation::report(
+                crate::operation::Phase::Computing,
+                crate::operation::Unit::Items,
+                0,
+                None,
+                "AI is explaining this result…",
+            );
             let captured_revision = engine.invoke("revision", json!({}))?["revision"].clone();
             let source = &args["source"];
             let evidence = if source["kind"] == "analysis" {
@@ -242,7 +248,9 @@ impl Assistant {
             let mut processed = 0;
             for (i, row) in rows.iter_mut().enumerate() {
                 crate::operation::check()?;
-                crate::operation::progress(
+                crate::operation::report(
+                    crate::operation::Phase::Computing,
+                    crate::operation::Unit::Rows,
                     i as u64,
                     Some(total as u64),
                     &format!("AI is suggesting tags · {} of {total}", i + 1),
@@ -255,7 +263,9 @@ impl Assistant {
                 row["tags"] = json!(clean_tags(&result["tags"])?);
                 processed += 1;
             }
-            crate::operation::progress(
+            crate::operation::report(
+                crate::operation::Phase::Computing,
+                crate::operation::Unit::Rows,
                 total as u64,
                 Some(total as u64),
                 "Tag suggestions ready for review",

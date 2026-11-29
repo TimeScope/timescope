@@ -90,13 +90,17 @@ try {
       pass(
         "Three layers selected across two servers; only the upper opaque source requests imagery",
       );
+      const refreshImagery = () => page.evaluate(async () => {
+        const app = window.__chronoscope;
+        await app.refresh(false);
+        await app.sceneIdle();
+        await app.loadRasters();
+        await app.sceneIdle();
+      });
       // Partial opacity must reveal an underlying map rather than dropping it.
       stack[2].opacity = 0.5;
       await api("preferences", { preferences: { map_layers: stack } });
-      await page.evaluate(async () => {
-        await window.__chronoscope.refresh();
-        await window.__chronoscope.loadRasters();
-      });
+      await refreshImagery();
       assert(
         hits.some((url) => url.startsWith("/a/top/")),
         "Translucent upper imagery needs a lower map",
@@ -112,10 +116,7 @@ try {
       stack[2].config.layer = "holes";
       jobs.length = 0;
       await api("preferences", { preferences: { map_layers: stack } });
-      await page.evaluate(async () => {
-        await window.__chronoscope.refresh();
-        await window.__chronoscope.loadRasters();
-      });
+      await refreshImagery();
       assert(
         jobs.some((config) => config.layer === "holes"),
         "Transparent PNG must load",
@@ -136,10 +137,7 @@ try {
       stack[2].config.enabled = false;
       stack[1].config.enabled = false;
       await api("preferences", { preferences: { map_layers: stack } });
-      await page.evaluate(async () => {
-        await window.__chronoscope.refresh();
-        await window.__chronoscope.loadRasters();
-      });
+      await refreshImagery();
       assert(
         hits.some((url) => url.startsWith("/a/base/")),
         "Disabling upper maps must expose and request the lower source",

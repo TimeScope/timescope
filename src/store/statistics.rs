@@ -192,7 +192,13 @@ impl DataStore {
             total += 1;
             if total.is_multiple_of(1024) {
                 crate::operation::check()?;
-                crate::operation::progress(total, None, "Computing exact statistics");
+                crate::operation::report(
+                    crate::operation::Phase::Computing,
+                    crate::operation::Unit::Rows,
+                    total,
+                    None,
+                    "Computing exact statistics",
+                );
             }
             let x: Option<f64> = row.get(0).map_err(err)?;
             let y: Option<f64> = row.get(1).map_err(err)?;

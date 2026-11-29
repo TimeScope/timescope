@@ -7,6 +7,7 @@ use std::{
     },
 };
 type Progress = Arc<dyn Fn(u64, Option<u64>, &str) + Send + Sync>;
+type ProgressObserver = dyn Fn(Phase, Unit, u64, Option<u64>, &str);
 #[derive(Clone)]
 pub struct Context {
     pub cancelled: Arc<AtomicBool>,
@@ -16,6 +17,21 @@ pub struct Context {
 thread_local! {static CURRENT:RefCell<Option<Context>>=const {RefCell::new(None)};}
 thread_local! {static DEADLINE:RefCell<Option<std::time::Instant>>=const {RefCell::new(None)};}
 thread_local! {static WORKSPACE:RefCell<Option<String>>=const {RefCell::new(None)};}
+thread_local! {static PROGRESS_OBSERVER:RefCell<Option<Box<ProgressObserver>>>=const {RefCell::new(None)};}
+
+pub(crate) fn with_progress_observer<T>(
+    observer: impl Fn(Phase, Unit, u64, Option<u64>, &str) + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    struct Reset(Option<Box<ProgressObserver>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PROGRESS_OBSERVER.with(|slot| *slot.borrow_mut() = self.0.take());
+        }
+    }
+    let _reset = Reset(PROGRESS_OBSERVER.with(|slot| slot.replace(Some(Box::new(observer)))));
+    run()
+}
 pub(crate) fn workspace() -> Option<String> {
     WORKSPACE.with(|w| w.borrow().clone())
 }
@@ -78,6 +94,15 @@ pub fn check() -> Result<(), String> {
     }
 }
 pub fn progress(value: u64, total: Option<u64>, message: &str) {
+    report(Phase::Validating, Unit::Items, value, total, message);
+}
+
+pub(crate) fn report(phase: Phase, unit: Unit, value: u64, total: Option<u64>, message: &str) {
+    PROGRESS_OBSERVER.with(|slot| {
+        if let Some(observer) = slot.borrow().as_ref() {
+            observer(phase, unit, value, total, message);
+        }
+    });
     CURRENT.with(|c| {
         if let Some(p) = c.borrow().as_ref().and_then(|c| c.progress.as_ref()) {
             p(value, total, message)
@@ -149,16 +174,23 @@ pub fn file_committed() {
             flag.set(true);
         }
     });
-    progress(1, Some(1), "Committed external file");
+    report(
+        Phase::Committing,
+        Unit::Items,
+        1,
+        Some(1),
+        "Committed external file",
+    );
 }
 
-#[derive(Clone, Copy, serde::Serialize)]
+#[derive(Clone, Copy, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Queued,
     Validating,
     Reading,
     Converting,
+    Computing,
     Indexing,
     Staging,
     Committing,
@@ -166,11 +198,39 @@ pub enum Phase {
     Cancelled,
     Failed,
 }
-#[derive(serde::Serialize)]
+#[derive(Clone, Copy, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    Bytes,
+    Items,
+    Pages,
+    Rows,
+    Steps,
+}
+
+#[derive(Clone, Copy, serde::Serialize, schemars::JsonSchema)]
 pub struct ProgressEvent {
     pub phase: Phase,
     pub completed: u64,
     pub total: Option<u64>,
-    pub unit: &'static str,
+    pub unit: Unit,
     pub sequence: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CommitKind {
+    ExternalFile,
+    Workspace,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct CommitReceipt {
+    pub operation_id: String,
+    pub kind: CommitKind,
+    pub store_id: String,
+    pub revision_before: String,
+    pub revision_after: String,
+    pub committed: bool,
+    pub cancel_requested: bool,
 }

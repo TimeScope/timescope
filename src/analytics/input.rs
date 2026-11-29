@@ -145,7 +145,13 @@ impl Input {
         }
         let (clause, where_args) = DataStore::where_sql(filter, source);
         args.extend(where_args);
-        crate::operation::progress(0, None, "Reading scoped analytic columns");
+        crate::operation::report(
+            crate::operation::Phase::Reading,
+            crate::operation::Unit::Rows,
+            0,
+            None,
+            "Reading scoped analytic columns",
+        );
         c.execute(&format!("CREATE TEMP TABLE analytic_input AS SELECT {} FROM events e WHERE {clause} ORDER BY e.r",columns.join(",")),params_from_iter(args)).map_err(|e|format!("RESOURCE_LIMIT: analytics input staging failed: {e}"))?;
         let input_count = c
             .query_row("SELECT count(*) FROM analytic_input", [], |r| r.get(0))

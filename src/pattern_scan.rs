@@ -368,7 +368,9 @@ pub fn scan(
     }
     report.checks.push(format!("Profiled {} columns over all {} scoped records; at least {} numeric records and variation are required for numeric screening.",fields.len(),i.count,c.minimum_records));
     for field in report.numeric_fields.clone() {
-        crate::operation::progress(
+        crate::operation::report(
+            crate::operation::Phase::Computing,
+            crate::operation::Unit::Items,
             report.findings.len() as u64,
             None,
             &format!("Screening {}", name(&field)),

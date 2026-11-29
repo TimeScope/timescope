@@ -72,7 +72,9 @@ impl Accumulator {
         }
         self.input_count += 1;
         if self.input_count.is_multiple_of(10000) {
-            crate::operation::progress(
+            crate::operation::report(
+                crate::operation::Phase::Computing,
+                crate::operation::Unit::Rows,
                 self.input_count as u64,
                 None,
                 "Grouping by time and proximity",

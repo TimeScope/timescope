@@ -16,17 +16,20 @@ pub struct Effects {
     pub undoable: bool,
     pub dirty: bool,
     pub public_mcp: bool,
+    pub mcp_read_only: bool,
     pub detached: bool,
 }
 macro_rules! commands {
-    ($($(#[$meta:meta])* $variant:ident => $name:literal, $mutation:ident, $transactional:literal, $undoable:literal, $dirty:literal, $public:literal, $detached:literal;)*) => {
+    (@mcp_read_only $mutation:ident, agent_write) => { false };
+    (@mcp_read_only $mutation:ident) => { matches!(Mutation::$mutation, Mutation::Never) };
+    ($($(#[$meta:meta])* $variant:ident => $name:literal, $mutation:ident, $transactional:literal, $undoable:literal, $dirty:literal, $public:literal, $detached:literal $(, $mcp_effect:ident)?;)*) => {
         #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
         pub enum Command {$($(#[$meta])* #[serde(rename=$name)] $variant,)*}
         pub const NAMES:&[&str]=&[$($(#[$meta])* $name,)*];
         impl Command {
             pub fn parse(value:&str)->Option<Self> {match canonical_name(value) {$($(#[$meta])* $name=>Some(Self::$variant),)* _=>None}}
             pub const fn as_str(self)->&'static str {match self {$($(#[$meta])* Self::$variant=>$name,)*}}
-            pub const fn effects(self)->Effects {match self {$($(#[$meta])* Self::$variant=>Effects{mutation:Mutation::$mutation,transactional:$transactional,undoable:$undoable,dirty:$dirty,public_mcp:$public,detached:$detached},)*}}
+            pub const fn effects(self)->Effects {match self {$($(#[$meta])* Self::$variant=>Effects{mutation:Mutation::$mutation,transactional:$transactional,undoable:$undoable,dirty:$dirty,public_mcp:$public,mcp_read_only:commands!(@mcp_read_only $mutation $(, $mcp_effect)?),detached:$detached},)*}}
             pub fn mutates(self,args:&Value)->bool {match self.effects().mutation {Mutation::Never=>false,Mutation::Always=>true,Mutation::Preferences=>args.get("preferences").is_some(),Mutation::MapAccess=>args.get("settings").is_some()}}
         }
     }
@@ -34,7 +37,7 @@ macro_rules! commands {
 commands! {
     WorkspaceStatus => "workspace_status", Never, false, false, false, true, true;
     RecoveryList => "recovery_list", Never, false, false, false, false, false;
-    RecoveryCheckpoint => "recovery_checkpoint", Never, false, false, false, true, false;
+    RecoveryCheckpoint => "recovery_checkpoint", Never, false, false, false, true, false, agent_write;
     RecoveryClear => "recovery_clear", Never, false, false, false, false, false;
     RecoveryRestore => "recovery_restore", Always, false, false, true, false, false;
     RecoveryDiscard => "recovery_discard", Never, false, false, false, false, false;
@@ -55,35 +58,35 @@ commands! {
     ClientConnect => "client_connect", Never, false, false, false, false, false;
     ClientDisconnect => "client_disconnect", Never, false, false, false, false, false;
     ClientGrants => "client_grants", Never, false, false, false, false, false;
-    ClientCall => "client_call", Never, false, false, false, true, false;
+    ClientCall => "client_call", Never, false, false, false, true, false, agent_write;
     AnalysisContext => "analysis_context", Never, false, false, false, true, false;
     AnalysisPrepare => "analysis_prepare", Never, false, false, false, true, false;
     AnalysisExecute => "analysis_execute", Never, false, false, false, true, false;
-    AssistUi => "assist_ui", Never, false, false, false, true, false;
+    AssistUi => "assist_ui", Never, false, false, false, true, false, agent_write;
     AssistStatus => "assist_status", Never, false, false, false, true, false;
     AssistExplain => "assist_explain", Never, false, false, false, true, false;
     AssistTags => "assist_tags", Never, false, false, false, true, false;
     AssistTagsApply => "assist_tags_apply", Always, true, true, true, true, false;
     SiAppleStatus => "si_apple_status", Never, false, false, false, true, false;
     SiHistory => "si_history", Never, false, false, false, true, false;
-    SiClear => "si_clear", Never, false, false, false, true, false;
-    SiPermissions => "si_permissions", Never, false, false, false, true, false;
+    SiClear => "si_clear", Never, false, false, false, true, false, agent_write;
+    SiPermissions => "si_permissions", Never, false, false, false, true, false, agent_write;
     SiStatus => "si_status", Never, false, false, false, true, false;
-    SiConfigure => "si_configure", Never, false, false, false, true, false;
-    SiDisconnect => "si_disconnect", Never, false, false, false, true, false;
-    SiRun => "si_run", Never, false, false, false, true, false;
-    PresentResult => "present_result", Never, false, false, false, true, false;
+    SiConfigure => "si_configure", Never, false, false, false, true, false, agent_write;
+    SiDisconnect => "si_disconnect", Never, false, false, false, true, false, agent_write;
+    SiRun => "si_run", Never, false, false, false, true, false, agent_write;
+    PresentResult => "present_result", Never, false, false, false, true, false, agent_write;
     SiChatDraft => "si_chat_draft", Never, false, false, false, false, false;
     SiChatState => "si_chat_state", Never, false, false, false, false, false;
     SiChatSend => "si_chat_send", Never, false, false, false, false, false;
     SiChatAttach => "si_chat_attach", Never, false, false, false, false, false;
     SiChatImage => "si_chat_image", Never, false, false, false, false, false;
-    SiCancel => "si_cancel", Never, false, false, false, true, false;
-    JobStart => "job_start", Never, false, false, false, true, false;
+    SiCancel => "si_cancel", Never, false, false, false, true, false, agent_write;
+    JobStart => "job_start", Never, false, false, false, true, false, agent_write;
     JobStatus => "job_status", Never, false, false, false, true, false;
     JobResult => "job_result", Never, false, false, false, true, false;
-    JobCancel => "job_cancel", Never, false, false, false, true, false;
-    JobRelease => "job_release", Never, false, false, false, true, false;
+    JobCancel => "job_cancel", Never, false, false, false, true, false, agent_write;
+    JobRelease => "job_release", Never, false, false, false, true, false, agent_write;
     DisplayData => "display_data", Never, false, false, false, true, false;
     SelectionContains => "selection_contains", Never, false, false, false, true, false;
     Revision => "revision", Never, false, false, false, true, true;
@@ -96,10 +99,10 @@ commands! {
     Statistics => "statistics", Never, false, false, false, true, false;
     AnalyticsDiscover => "analytics_discover", Never, false, false, false, true, true;
     AnalyticsDescribe => "analytics_describe", Never, false, false, false, true, true;
-    AnalyticsRun => "analytics_run", Never, false, false, true, true, true;
+    AnalyticsRun => "analytics_run", Never, false, false, true, true, true, agent_write;
     AnalyticsResult => "analytics_result", Never, false, false, false, true, true;
     AnalyticsList => "analytics_list", Never, false, false, false, true, true;
-    AnalyticsRemove => "analytics_remove", Never, false, false, true, true, true;
+    AnalyticsRemove => "analytics_remove", Never, false, false, true, true, true, agent_write;
     TimeParse => "time_parse", Never, false, false, false, true, false;
     SpaceTimeAggregate => "space_time_aggregate", Never, false, false, false, true, false;
     AggregateApply => "aggregate_apply", Always, false, false, true, true, false;
@@ -172,13 +175,13 @@ commands! {
     SceneSync => "scene_sync", Always, false, false, true, false, false;
     ViewSet => "view_set", Always, true, false, true, true, false;
     ViewStatus => "view_status", Never, false, false, false, true, false;
-    ViewReset => "view_reset", Never, false, false, false, true, false;
+    ViewReset => "view_reset", Never, false, false, false, true, false, agent_write;
     ViewNavigate => "view_navigate", Always, false, false, false, true, false;
-    ViewRecording => "view_recording", Never, false, false, false, true, false;
-    ViewProfile => "view_profile", Never, false, false, false, true, false;
+    ViewRecording => "view_recording", Never, false, false, false, true, false, agent_write;
+    ViewProfile => "view_profile", Never, false, false, false, true, false, agent_write;
     ViewWait => "view_wait", Never, false, false, false, true, false;
-    ViewPlayback => "view_playback", Never, false, false, false, true, false;
-    ViewScenario => "view_scenario", Never, false, false, false, true, false;
+    ViewPlayback => "view_playback", Never, false, false, false, true, false, agent_write;
+    ViewScenario => "view_scenario", Never, false, false, false, true, false, agent_write;
     ViewCapture => "view_capture", Never, false, false, false, true, false;
     ViewResponse => "view_response", Never, false, false, false, false, false;
     Batch => "batch", Always, true, true, true, true, false;

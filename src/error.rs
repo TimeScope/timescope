@@ -59,7 +59,7 @@ impl ErrorCode {
         }
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct EngineError {
     pub code: ErrorCode,
     pub message: String,

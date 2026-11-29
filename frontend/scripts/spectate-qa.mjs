@@ -158,9 +158,35 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
   await page.locator('[data-view="space-time"]').click();
   await page.evaluate(() => window.__chronoscope.viewModeIdle());
   await setRate(0.25);
+  // Let the real Columbus View controller queue an edge correction immediately
+  // before Spectate takes over the camera. Its tween outlives disabled inputs.
+  await page.evaluate((destination) => {
+    const view = window.__chronoscope.view;
+    const controller = view.scene.screenSpaceCameraController;
+    const start = view.startSpectating;
+    view.startSpectating = function (...args) {
+      this.startSpectating = start;
+      const duration = controller.bounceAnimationTime;
+      this.camera.setView({
+        destination,
+        orientation: { heading: 3 * Math.PI / 2, pitch: -25 * Math.PI / 180 },
+      });
+      controller.update();
+      const pending = controller._tweens.contains(controller._tween);
+      start.apply(this, args);
+      window.__spectateCorrection = {
+        duration,
+        pending,
+        active: controller._tweens.contains(controller._tween),
+      };
+    };
+  }, Cartesian3.fromDegrees(-175, 0, 15_000_000));
   await row("Survey").click({ button: "right" });
   await menuItem("Spectate").click();
   await page.getByRole("button", { name: "Stop spectating Survey" }).waitFor();
+  const correction = await page.evaluate(() => window.__spectateCorrection);
+  assert.equal(correction.pending, true, "Cesium queued a real map-edge correction before Spectate");
+  assert.equal(correction.active, false, "Spectate cancelled the queued camera correction");
   assert.equal(await page.evaluate(() => window.__chronoscope.view.mode), "space-time");
   await page.waitForFunction(() => window.__chronoscope.view.spectate.offset >= 900);
   const projectedCrossing = await position();
@@ -174,23 +200,46 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
   await page.keyboard.press("KeyS");
   await page.waitForFunction(() => window.__chronoscope.view.spectate.offset === 0);
   const timeStart = await position();
-  const early = Cartesian3.fromDegrees(170, 0, 2 + timeHeight);
-  const middle = Cartesian3.fromDegrees(-170, 0, 2 + timeHeight * (1800 / (endTime - start)));
-  const earlySplit = early.y / (early.y - middle.y);
-  const startLongitude = 170 + 10 * (0.25 / earlySplit);
-  assert(Math.abs(timeStart.lat) < 1e-6 && Math.abs(timeStart.lon - startLongitude) < 1e-6, JSON.stringify(timeStart));
+  const startLongitude = (height) => {
+    const early = Cartesian3.fromDegrees(170, 0, 2 + height);
+    const middle = Cartesian3.fromDegrees(-170, 0, 2 + height * (1800 / (endTime - start)));
+    const split = early.y / (early.y - middle.y);
+    return 170 + 10 * (0.25 / split);
+  };
+  assert(Math.abs(timeStart.lat) < 1e-6 && Math.abs(timeStart.lon - startLongitude(timeHeight)) < 1e-6, JSON.stringify(timeStart));
   assert(Math.abs(timeStart.height - (122 + timeHeight)) < 0.01, JSON.stringify(timeStart));
-  await page.evaluate(() => {
+  const scaled = await page.evaluate(() => {
+    const view = window.__chronoscope.view;
     const height = document.querySelector("#time-height");
     height.value = "1";
     height.dispatchEvent(new Event("input", { bubbles: true }));
+    // Camera corrections run during frame initialization after the slider
+    // handler returns. Check the rendered camera rather than just the setter.
+    view.viewer.render();
+    view.viewer.render();
+    const pose = view.camera.positionCartographic;
+    const scaled = {
+      height: view.timeHeightMeters,
+      offset: view.spectate.offset,
+      cameraHeight: pose.height,
+      longitude: pose.longitude * 180 / Math.PI,
+    };
+    // Look east at the date line so Cesium would normally start a new tween.
+    view.stepGlobeFlight(0, 0, 0, 180);
+    const needsCorrection = !!view.camera.createCorrectPositionTween(3);
+    view.viewer.render();
+    view.viewer.render();
+    const east = view.camera.positionCartographic;
+    const eastPose = { height: east.height, longitude: east.longitude * 180 / Math.PI };
+    view.stepGlobeFlight(0, 0, 0, -180);
+    return { ...scaled, needsCorrection, eastPose };
   });
-  const scaled = await page.evaluate(() => ({
-    height: window.__chronoscope.view.timeHeightMeters,
-    offset: window.__chronoscope.view.spectate.offset,
-  }));
   assert(scaled.height < timeHeight && scaled.offset === 0);
-  assert(Math.abs((await position()).height - (122 + scaled.height)) < 0.01);
+  assert(Math.abs(scaled.cameraHeight - (122 + scaled.height)) < 0.01, JSON.stringify(scaled));
+  assert(Math.abs(scaled.longitude - startLongitude(scaled.height)) < 1e-6, JSON.stringify(scaled));
+  assert.equal(scaled.needsCorrection, true, "The east-facing pose is eligible for map-edge correction");
+  assert(Math.abs(scaled.eastPose.height - scaled.cameraHeight) < 0.01, JSON.stringify(scaled));
+  assert(Math.abs(scaled.eastPose.longitude - scaled.longitude) < 1e-6, JSON.stringify(scaled));
   await page.keyboard.press("KeyW");
   await page.waitForFunction(atEnd, undefined, { timeout: 2000 });
   await hold("Space");
@@ -212,6 +261,10 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
   await page.keyboard.press("Escape");
   assert(await page.locator("#spectate-status").isHidden());
   assert.equal(await page.evaluate(() => window.__chronoscope.view.mode), "space-time");
+  assert.equal(
+    await page.evaluate(() => window.__chronoscope.view.scene.screenSpaceCameraController.bounceAnimationTime),
+    correction.duration,
+  );
   pass("Time Spectate follows projected tracks and Time Height, with both directions, elevation, and mouse look");
 
   await page.evaluate(() => window.__chronoscope.view.setTimeAltitude(true));

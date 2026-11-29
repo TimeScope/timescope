@@ -182,7 +182,9 @@ fn exchange(
             if arguments.to_string().len() > 65536 {
                 return Err("RESOURCE_LIMIT: native SI tool arguments exceed 64 KiB".into());
             }
-            crate::operation::progress(
+            crate::operation::report(
+                crate::operation::Phase::Computing,
+                crate::operation::Unit::Steps,
                 calls as u64,
                 Some(MAX_TOOL_CALLS as u64),
                 &format!("Apple Intelligence: {command}"),

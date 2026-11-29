@@ -530,15 +530,10 @@ impl DataStore {
         // full-sized checkpoint copy during open. Enable WAL only after backup.
         drop(store.connection);
         std::fs::remove_file(&store.path).map_err(err)?;
-        source
-            .backup(
-                rusqlite::MAIN_DB,
-                &store.path,
-                rusqlite::backup::NO_PROGRESS,
-            )
-            .map_err(err)?;
-        profile.lap("prepare_and_backup");
         let mut connection = Connection::open(&store.path).map_err(err)?;
+        crate::persistence::backup(&source, &mut connection)?;
+        crate::operation::check()?;
+        profile.lap("prepare_and_backup");
         if version == 1 {
             connection
                 .execute_batch(

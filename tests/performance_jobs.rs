@@ -58,6 +58,10 @@ fn c13_async_jobs_expose_monotonic_typed_progress_and_an_independent_commit_rece
             json!({"command":"save","arguments":{"path":dir.path().join("job.chronoscope")}}),
         )
         .unwrap();
+    chronoscope::schema::validate_output("job_start", &started).unwrap();
+    assert_eq!(started["progress_event"]["phase"], "queued");
+    assert_eq!(started["commit_receipt"], serde_json::Value::Null);
+    assert!(started.get("result").is_none());
     let id = started["job_id"].clone();
     let mut sequence = 0;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -67,7 +71,12 @@ fn c13_async_jobs_expose_monotonic_typed_progress_and_an_independent_commit_rece
         assert!(next >= sequence);
         sequence = next;
         if job["status"] == "completed" {
+            chronoscope::schema::validate_output("job_result", &job).unwrap();
+            let status = engine.invoke("job_status", json!({"job_id":id})).unwrap();
+            chronoscope::schema::validate_output("job_status", &status).unwrap();
+            assert!(status.get("result").is_none());
             assert_eq!(job["progress_event"]["phase"], "completed");
+            assert_eq!(job["progress_event"]["unit"], "items");
             assert_eq!(job["commit_receipt"]["committed"], true);
             assert_eq!(
                 job["commit_receipt"]["store_id"].as_str().unwrap().len(),

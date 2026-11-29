@@ -347,7 +347,9 @@ pub fn read_file(path: &Path, delimiter: u8) -> Result<RawImport, String> {
             let mut expanded = 0u64;
             for i in 0..zip.len() {
                 crate::operation::check()?;
-                crate::operation::progress(
+                crate::operation::report(
+                    crate::operation::Phase::Reading,
+                    crate::operation::Unit::Items,
                     i as u64,
                     Some(zip.len() as u64),
                     "Reading workbook archive",
@@ -390,7 +392,13 @@ pub fn read_file(path: &Path, delimiter: u8) -> Result<RawImport, String> {
         let mut cells = 0usize;
         for (sheet_index, sheet) in names.into_iter().enumerate() {
             crate::operation::check()?;
-            crate::operation::progress(sheet_index as u64, None, "Reading workbook sheets");
+            crate::operation::report(
+                crate::operation::Phase::Reading,
+                crate::operation::Unit::Items,
+                sheet_index as u64,
+                None,
+                "Reading workbook sheets",
+            );
             let range = workbook
                 .worksheet_range(&sheet)
                 .map_err(|e| e.to_string())?;

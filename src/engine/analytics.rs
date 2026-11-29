@@ -217,7 +217,13 @@ impl Engine {
         let scope = json!({"filter":filter,"source":args["source"],"selected_count":selection.len(),"selection_sha256":analytics::hash(&selection)?});
         let input =
             analytics::Input::build(read, &filter, args["source"].as_str(), &selection, &plan)?;
-        crate::operation::progress(0, Some(input.count), "Computing analysis in Rust");
+        crate::operation::report(
+            crate::operation::Phase::Computing,
+            crate::operation::Unit::Rows,
+            0,
+            Some(input.count),
+            "Computing analysis in Rust",
+        );
         let output = analytics::execute(&input, &plan)?;
         crate::operation::check()?;
         let artifact = Artifact {
@@ -282,7 +288,13 @@ impl Engine {
         let result = artifact.preview(&generation(&s.store.connection)?);
         drop(s);
         self.complete_workspace_change("analytics_run", current, None, false);
-        crate::operation::progress(1, Some(1), "Analysis result stored");
+        crate::operation::report(
+            crate::operation::Phase::Committing,
+            crate::operation::Unit::Items,
+            1,
+            Some(1),
+            "Analysis result stored",
+        );
         Ok(result)
     }
 }

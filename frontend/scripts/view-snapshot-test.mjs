@@ -55,7 +55,7 @@ async function load(name) {
 }
 const { ViewportRefresh } = await load("viewport-refresh"),
   { SceneTransitions } = await load("scene-transitions"),
-  { SnapshotRequests } = await load("view-snapshot"),
+  { SnapshotRequests, buildSnapshotData } = await load("view-snapshot"),
   { boundsOverlap } = await load("geographic");
 const deferred = () => {
   let resolve, reject;
@@ -142,6 +142,7 @@ function harness() {
     return nodes.get(id);
   };
   const context = vm.createContext({
+    buildSnapshotData,
     ViewportRefresh,
     boundsOverlap,
     SceneTransitions,
@@ -370,6 +371,25 @@ test("held old inspector cannot publish after a newer full refresh has accepted"
   await old;
   assert.equal(h.publications.length, 1);
   assert.equal(h.publications[0].model.snapshot.revision, 2);
+});
+
+test("snapshot data preserves packed entity indices and adds each geometry-only name once", () => {
+  const features = [
+    { entity: "packed" },
+    { entity: "geometry" },
+    { entity: "geometry" },
+  ];
+  const study = [-12, -5, 19, 7];
+  const time = [10, 20];
+  const data = buildSnapshotData([{ id: "1", entity: 1 }], ["other", "packed"], features, study, time);
+  assert.deepEqual(data.names, ["other", "packed", "geometry"]);
+  assert.equal(data.names[data.points[0].entity], "packed");
+  assert.deepEqual(data.geometries, features);
+  study[0] = 0;
+  time[0] = 0;
+  assert.deepEqual(data.studyBounds, [-12, -5, 19, 7]);
+  assert.deepEqual(data.timeBounds, [10, 20]);
+  assert(Object.isFrozen(data.geometries));
 });
 
 test("changed metadata requests full evidence at latest actual scope while preserving study bounds", async () => {

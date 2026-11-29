@@ -97,6 +97,32 @@ export interface SnapshotData {
   readonly timeBounds: readonly [number, number];
   readonly geometries: readonly GeometryFeature[];
 }
+
+/** Preserve packet entity indices and append names used only by geometries. */
+export function buildSnapshotData(
+  points: Point[],
+  entities: readonly string[],
+  geometries: readonly GeometryFeature[],
+  studyBounds: Readonly<Bounds>,
+  timeBounds: readonly [number, number],
+): SnapshotData {
+  const names = [...entities];
+  const known = new Set(names);
+  for (const { entity } of geometries) {
+    if (!known.has(entity)) {
+      known.add(entity);
+      names.push(entity);
+    }
+  }
+  return Object.freeze({
+    points: Object.freeze(points),
+    names: Object.freeze(names),
+    studyBounds: Object.freeze([...studyBounds] as Bounds),
+    timeBounds: Object.freeze([...timeBounds] as [number, number]),
+    geometries: Object.freeze([...geometries]),
+  });
+}
+
 /** Complete candidate-owned renderer input. Native implementations stage these
  * plain values together, without ordinary source/style setters publishing early. */
 export interface SnapshotApplication {

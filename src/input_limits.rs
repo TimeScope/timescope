@@ -90,7 +90,13 @@ pub fn read_bounded(path: &Path, limit: u64, message: &str) -> Result<Vec<u8>, S
     let mut bytes = Vec::new();
     let mut buffer = [0u8; 64 * 1024];
     let mut reported = 0u64;
-    crate::operation::progress(0, Some(meta.len()), message);
+    crate::operation::report(
+        crate::operation::Phase::Reading,
+        crate::operation::Unit::Bytes,
+        0,
+        Some(meta.len()),
+        message,
+    );
     loop {
         let count = reader.read(&mut buffer).map_err(|e| e.to_string())?;
         if count == 0 {
@@ -102,9 +108,21 @@ pub fn read_bounded(path: &Path, limit: u64, message: &str) -> Result<Vec<u8>, S
         bytes.extend_from_slice(&buffer[..count]);
         if bytes.len() as u64 >= reported + MIB {
             reported = bytes.len() as u64;
-            crate::operation::progress(reported, Some(meta.len()), message);
+            crate::operation::report(
+                crate::operation::Phase::Reading,
+                crate::operation::Unit::Bytes,
+                reported,
+                Some(meta.len()),
+                message,
+            );
         }
     }
-    crate::operation::progress(bytes.len() as u64, Some(meta.len()), message);
+    crate::operation::report(
+        crate::operation::Phase::Reading,
+        crate::operation::Unit::Bytes,
+        bytes.len() as u64,
+        Some(meta.len()),
+        message,
+    );
     Ok(bytes)
 }

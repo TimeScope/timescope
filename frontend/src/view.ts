@@ -531,6 +531,7 @@ export class SpaceTimeView {
   onRadiusQuery: (latitude: number, longitude: number, anchor: { x: number; y: number }) => void = () => {};
   private inputSuspended = false;
   flightActive = false;
+  private spectateBounceAnimationTime?: number;
   private spectate?: {
     entity: string;
     track: SpectateTrack;
@@ -3243,6 +3244,7 @@ export class SpaceTimeView {
   private setFlightInput(enabled: boolean, interactive = false) {
     this.clearFlightTap();
     if (enabled === this.flightActive) return;
+    const controller = this.scene.screenSpaceCameraController;
     if (enabled) {
       this.cancelNavigation();
       this.hideTooltip();
@@ -3250,10 +3252,14 @@ export class SpaceTimeView {
     } else {
       this.stopFlightInput();
       this.spectate = undefined;
+      if (this.spectateBounceAnimationTime !== undefined) {
+        controller.bounceAnimationTime = this.spectateBounceAnimationTime;
+        this.spectateBounceAnimationTime = undefined;
+      }
     }
     this.flightActive = enabled;
     this.inputSuspended = false;
-    this.scene.screenSpaceCameraController.enableInputs = !enabled;
+    controller.enableInputs = !enabled;
     this.onFlightChange();
     if (enabled && interactive) this.focusFlight(true);
   }
@@ -3276,6 +3282,17 @@ export class SpaceTimeView {
       throw Error("Spectate requires Globe or Time view");
     this.setGlobeFlight(false);
     this.setFlightInput(true);
+    if (this.mode === "space-time") {
+      const controller = this.scene.screenSpaceCameraController as
+        typeof this.scene.screenSpaceCameraController & {
+          _tween?: { cancelTween(): void };
+        };
+      this.spectateBounceAnimationTime = controller.bounceAnimationTime;
+      // Cesium 1.146 advances its Columbus View map-edge tween even with
+      // inputs disabled. A zero duration skips it in Cesium's TweenCollection.
+      controller.bounceAnimationTime = 0;
+      controller._tween?.cancelTween();
+    }
     this.spectate = {
       entity,
       track: new SpectateTrack(points),
