@@ -1,35 +1,17 @@
-import { chromium, spawn, localServerUrl } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, localServerUrl, root } from "./qa-runtime.mjs";
 // Standard-build regression: no extension bridge in the engine or app interface.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 
-const root = path.resolve(import.meta.dirname, "../..");
 fs.mkdirSync(path.join(root, ".qa"), { recursive: true });
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   fs.mkdtempSync(path.join(root, ".qa/webmcp-disabled-"));
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex");
-fs.writeFileSync(path.join(dir, "token"), token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    path.join(dir, "token"),
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, token } = startLocalServer(dir, { demo: true });
 let browser;
 try {
   const url = await localServerUrl(server);
@@ -66,15 +48,7 @@ try {
   }
   assert(!fs.existsSync(exportPath));
   assert.deepEqual((await api("client_status")).connections, []);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-    },
-  });
+  await useOfflineMaps(api);
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1000 },

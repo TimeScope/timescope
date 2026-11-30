@@ -1,6 +1,8 @@
+#[path = "support/recovery.rs"]
+mod recovery;
+mod support;
 use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
-use std::io::{BufRead, Write};
 
 #[test]
 fn default_entity_is_events_but_legacy_source_headers_and_values_are_preserved() {
@@ -37,11 +39,7 @@ fn default_entity_is_events_but_legacy_source_headers_and_values_are_preserved()
 #[test]
 fn display_uses_event_bounds_and_reads_legacy_bounds_without_changing_coordinates() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     let packet = engine.invoke("display_data", json!({"level":8})).unwrap();
     chronoscope::schema::validate_output("display_data", &packet).unwrap();
     let bin = &packet["bins"][0];
@@ -70,38 +68,18 @@ fn display_uses_event_bounds_and_reads_legacy_bounds_without_changing_coordinate
 #[test]
 fn pre_rename_recovery_database_keeps_its_events_and_context() {
     let dir = tempfile::tempdir().unwrap();
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_chronoscope"))
-        .args([
-            "--demo-data",
-            "--data-dir",
-            dir.path().to_str().unwrap(),
-            "session",
-        ])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
-    for (command, args) in [
-        (
-            "edit",
-            json!({"id":"1","changes":{"note":"Legacy events remain intact"}}),
-        ),
-        ("select", json!({"ids":["1"]})),
-        ("save_group", json!({"name":"Original group"})),
-        ("recovery_checkpoint", json!({})),
-    ] {
-        writeln!(input, "{}", json!({"command":command,"args":args})).unwrap();
-        input.flush().unwrap();
-        let mut line = String::new();
-        output.read_line(&mut line).unwrap();
-        let response: Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(response["ok"], true, "{response}");
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
+    recovery::crash_demo_session(
+        dir.path(),
+        &[
+            (
+                "edit",
+                json!({"id":"1","changes":{"note":"Legacy events remain intact"}}),
+            ),
+            ("select", json!({"ids":["1"]})),
+            ("save_group", json!({"name":"Original group"})),
+            ("recovery_checkpoint", json!({})),
+        ],
+    );
     let descriptor = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|e| e.unwrap().path())

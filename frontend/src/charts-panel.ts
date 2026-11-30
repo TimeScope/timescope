@@ -22,45 +22,7 @@ import {
   type ChartTask,
 } from "./chart-guidance";
 export { fieldLabel } from "./chart-guidance";
-export interface ChartConfig {
-  kind:
-    | "bar"
-    | "line"
-    | "area"
-    | "scatter"
-    | "histogram"
-    | "boxplot"
-    | "heatmap"
-    | "period";
-  scope: "all" | "visible" | "selected";
-  source: string | null;
-  x: string;
-  y: string;
-  group: string;
-  aggregate: "count" | "sum" | "mean" | "min" | "max";
-  x_axis: "category" | "number" | "time";
-  time_bucket:
-    | "none"
-    | "millisecond"
-    | "second"
-    | "minute"
-    | "hour"
-    | "day"
-    | "week"
-    | "month"
-    | "year";
-  stacked: boolean;
-  y2: string;
-  trendline: boolean;
-  bins: number;
-  limit: number;
-  title: string;
-  x_label: string;
-  y_label: string;
-  y2_label: string;
-  period_a: [number, number] | null;
-  period_b: [number, number] | null;
-}
+export type ChartConfig = Required<EngineContracts["chart_data"]["args"]["config"]>;
 export const defaultChart: ChartConfig = {
   kind: "line",
   scope: "visible",

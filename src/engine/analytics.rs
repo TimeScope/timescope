@@ -47,7 +47,31 @@ fn generation(c: &rusqlite::Connection) -> Result<String, String> {
     .map(|v| v.unwrap_or_default())
     .map_err(|e| e.to_string())
 }
+type AnalysisGuards<'a> = (
+    std::sync::MutexGuard<'a, ()>,
+    std::sync::MutexGuard<'a, State>,
+);
+
 impl Engine {
+    /// Pin the workspace and revision together before opening a detached analysis read.
+    pub(super) fn lock_analysis_source(
+        &self,
+        args: &Value,
+        conflict: &str,
+    ) -> Result<AnalysisGuards<'_>, String> {
+        let gate = super::view_identity::cooperative_lock(&self.operation, "Workspace operation")
+            .map_err(|e| e.to_string())?;
+        let state = self.state.lock().map_err(|_| "Workspace unavailable")?;
+        self.check_workspace_locked(&state)?;
+        if args["expected_revision"]
+            .as_u64()
+            .is_some_and(|revision| revision != state.revision)
+        {
+            return Err(conflict.to_owned());
+        }
+        Ok((gate, state))
+    }
+
     pub(super) fn analytics_invoke(&self, command: &str, args: Value) -> Result<Value, String> {
         if command == "analytics_discover" {
             let mut result = analytics::registry::discover(
@@ -151,32 +175,18 @@ impl Engine {
             }
             return Ok(json!({"removed":removed,"result_id":id,"revision":revision}));
         }
-        let _worker = loop {
-            crate::operation::check()?;
-            match self.analytics_worker.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("OPERATION_FAILED: analytics worker unavailable".into()),
-            }
-        };
+        let _worker = crate::operation::cancellable_lock(&self.analytics_worker, || {
+            "OPERATION_FAILED: analytics worker unavailable".to_owned()
+        })?;
         let plan: Plan = serde_json::from_value(args["plan"].clone())
             .map_err(|e| format!("INVALID_ARGUMENT: {e}"))?;
         plan.validate()?;
         // Pin a WAL read view under the brief state lock. All projection, grouping
         // and numerical work below happens after releasing both workspace locks.
         let (read, filter, selection, revision, identity, gen, cached_id) = {
-            let _gate = loop {
-                crate::operation::check()?;
-                match self.operation.try_lock() {
-                    Ok(g) => break g,
-                    Err(std::sync::TryLockError::WouldBlock) => {
-                        std::thread::sleep(std::time::Duration::from_millis(25))
-                    }
-                    Err(_) => return Err("Workspace unavailable".into()),
-                }
-            };
+            let _gate = crate::operation::cancellable_lock(&self.operation, || {
+                "Workspace unavailable".to_owned()
+            })?;
             let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
             self.check_workspace_locked(&s)?;
             if args["expected_revision"]
@@ -254,16 +264,9 @@ impl Engine {
             return Err("RESOURCE_LIMIT: result exceeds 32 MiB; reduce output_limit (the calculation still uses the full input)".into());
         }
         drop(input);
-        let _gate = loop {
-            crate::operation::check()?;
-            match self.operation.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("Workspace unavailable".into()),
-            }
-        };
+        let _gate = crate::operation::cancellable_lock(&self.operation, || {
+            "Workspace unavailable".to_owned()
+        })?;
         let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;
         self.check_workspace_locked(&s)?;
         if identity != s.store.identity() {

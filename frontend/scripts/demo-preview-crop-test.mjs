@@ -2,22 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import ts from "typescript";
-const source = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/demo-preview-crop.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { previewSideCrop, cropDemoPreview, bundledPreviewCrops } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { previewSideCrop, cropDemoPreview, bundledPreviewCrops } = await loadModule("demo-preview-crop");
 const image = (pixel) => {
   const width = 100,
     height = 32,

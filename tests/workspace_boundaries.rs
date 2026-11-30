@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::{
@@ -107,7 +108,7 @@ fn failed_terrain_load_and_unload_preserve_catalog_preferences_and_revision() {
 #[test]
 fn analytics_commits_publish_once_and_cache_hits_publish_nothing() {
     let d = tempfile::tempdir().unwrap();
-    let e = Engine::new(Project::new(chronoscope::demo::dataset()), d.path().into()).unwrap();
+    let e = support::demo_engine(d.path());
     let seen = Arc::new(Mutex::new(Vec::<Value>::new()));
     let sink = seen.clone();
     e.set_observer(Arc::new(move |v| sink.lock().unwrap().push(v)))

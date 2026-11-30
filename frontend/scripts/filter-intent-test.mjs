@@ -1,27 +1,7 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import ts from "typescript";
-const source = fs.readFileSync(
-  new URL("../src/filter-intent.ts", import.meta.url),
-  "utf8",
-);
-const js = ts.transpileModule(source, {
-  compilerOptions: {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-  },
-}).outputText;
-const { FilterIntent } = await import(
-  "data:text/javascript;base64," + Buffer.from(js).toString("base64")
-);
-const deferred = () => {
-  let resolve;
-  return {
-    promise: new Promise((r) => (resolve = r)),
-    resolve: () => resolve(),
-  };
-};
+import { deferred, loadModule } from "./test-modules.mjs";
+const { FilterIntent } = await loadModule("filter-intent");
 for (let burst = 0; burst < 30; burst++) {
   let state = { filter: { start: 0, end: 100, search: "" }, revision: 1 },
     writes = [],

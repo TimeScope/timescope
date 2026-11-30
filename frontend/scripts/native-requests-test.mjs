@@ -1,44 +1,13 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { deferred, loadModule, parseSource, requireNode, transpile } from "./test-modules.mjs";
 
-const transpile = (source) =>
-  ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText;
-const load = (name) =>
-  import("data:text/javascript;base64," + Buffer.from(transpile(
-    fs.readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-  )).toString("base64"));
-const { SceneTransitions } = await load("scene-transitions");
-const { SnapshotRequests } = await load("view-snapshot");
-const source = fs.readFileSync(
-  new URL("../src/main.ts", import.meta.url),
-  "utf8",
-);
-const ast = ts.createSourceFile(
-  "main.ts",
-  source,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TS,
-);
-function find(predicate) {
-  let result;
-  function visit(node) {
-    if (result) return;
-    if (predicate(node)) result = node;
-    else ts.forEachChild(node, visit);
-  }
-  visit(ast);
-  return result;
-}
-const handler = find(
+const { SceneTransitions } = await loadModule("scene-transitions");
+const { SnapshotRequests } = await loadModule("view-snapshot");
+const ast = parseSource("main");
+const handler = requireNode(ast,
   (node) =>
     ts.isCallExpression(node) &&
     node.expression.getText(ast) === "listen" &&
@@ -46,18 +15,11 @@ const handler = find(
 ).arguments[1].getText(ast);
 const functions = ["transitionIdle", "sceneIdle", "nativeRequestIdle"]
   .map((name) =>
-    find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name),
+    ast.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name),
   )
   .filter(Boolean)
   .map((node) => node.getText(ast))
   .join("\n");
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 async function bounded(work) {
   let timer;
   try {

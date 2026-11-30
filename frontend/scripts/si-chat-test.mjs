@@ -1,26 +1,16 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import { deferred, readSource } from "./test-modules.mjs";
 import vm from "node:vm";
 import crypto from "node:crypto";
 import { test } from "node:test";
 import ts from "typescript";
-const source = fs.readFileSync(
-  new URL("../src/si-chat.ts", import.meta.url),
-  "utf8",
-);
+const source = readSource("si-chat");
 const code = ts.transpileModule(source, {
   compilerOptions: {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.CommonJS,
   },
 }).outputText;
-const deferred = () => {
-  let resolve;
-  const promise = new Promise((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
 function fixture(call, after = async () => {}, before = async () => {}) {
   const nodes = new Map();
   const element = () => ({

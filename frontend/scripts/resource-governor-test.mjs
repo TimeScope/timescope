@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import fs from "node:fs";
-import ts from "typescript";
-const code = ts.transpileModule(fs.readFileSync(new URL("../src/resource-governor.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const { ResourceGovernor, RESOURCE_LIMITS, resolutionFor, activeCadenceCost } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+import { loadModule } from "./test-modules.mjs";
+const { ResourceGovernor, RESOURCE_LIMITS, resolutionFor, activeCadenceCost } = await loadModule("resource-governor");
 const GiB = 1024 ** 3;
 const ram = (total, available, swap = 0) => ({ supported: true, total_bytes: total * GiB,
   available_bytes: available * GiB, swap_used_bytes: swap * GiB, sample_age_ms: 0 });

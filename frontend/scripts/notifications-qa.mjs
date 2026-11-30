@@ -1,4 +1,14 @@
-import { chromium, spawn, createApi, localServerUrl } from "./qa-runtime.mjs";
+import { blockExternalRequests, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import {
+  chromium,
+  spawn,
+  createApi,
+  localServerUrl,
+  recordCheck,
+  writeJsonReport,
+  root,
+  qaPaths,
+} from "./qa-runtime.mjs";
 
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
@@ -6,18 +16,12 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import ts from "typescript";
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/notifications"),
-);
+const out = qaPaths.data;
 const cli =
   process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/chronoscope");
 fs.mkdirSync(out, { recursive: true });
 const report = { passed: false, checks: [], errors: [], publicRequests: 0 };
-const check = (name, evidence = {}) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence = {}) => recordCheck(report, { name, evidence });
 let browser;
 const servers = [];
 async function checkpoint(dir, autoSave) {
@@ -84,13 +88,7 @@ async function bridge(dir) {
     report.errors.push("Unexpected startup dialog: " + d.message());
     void d.dismiss();
   });
-  await page.route("**/*", async (route) => {
-    const u = route.request().url();
-    if (/^https?:/.test(u) && !u.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
+  await blockExternalRequests(page, url, () => report.publicRequests++);
   return { page, api, url, token };
 }
 try {
@@ -234,10 +232,7 @@ try {
   const { page, api, url, token } = await bridge(manual);
   const pending = await api("recovery_list");
   assert.equal(pending.checkpoints.length, 1);
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () => window.__chronoscope?.snapshot && !window.__chronoscope.busy,
-  );
+  await openWorkspacePage(page, url, token);
   await page.waitForFunction(
     () =>
       document.querySelector("#notifications")?.getAttribute("aria-label") ===
@@ -379,10 +374,7 @@ try {
   assert.equal(report.publicRequests, 0);
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
   await browser?.close();
   for (const p of servers) p.kill();
 }

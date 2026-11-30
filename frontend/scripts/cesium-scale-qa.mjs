@@ -1,4 +1,5 @@
-import { chromium, spawn, localServerUrl } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, spawn, localServerUrl, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Opt-in scale proof: a real million-row Rust import and bounded Cesium display.
 // Inputs/private databases stay outside Git; no public services or paid APIs.
 import assert from "node:assert/strict";
@@ -8,11 +9,8 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { PNG } from "pngjs";
-const root = path.resolve(import.meta.dirname, "../..");
-const dir = path.resolve(
-  process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/cesium-scale"),
-);
-const out = path.resolve(process.env.CHRONOSCOPE_QA_SCREENSHOTS || dir);
+const dir = qaPaths.data;
+const out = qaPaths.screenshots;
 const count = Number(process.env.CHRONOSCOPE_SCALE_ROWS || 1000000);
 assert(Number.isInteger(count) && count >= 10000 && count <= 1000000);
 fs.mkdirSync(dir, { recursive: true });
@@ -49,10 +47,7 @@ const report = {
 };
 let server, browser, page, monitor, forcedStop;
 const save = () =>
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 const check = (name, evidence) => {
   report.checks.push({ name, evidence });
   save();
@@ -155,19 +150,7 @@ try {
     assert(r.ok, JSON.stringify(body));
     return body.result;
   };
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      auto_save_unsaved: false,
-      theme: "dark",
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true, auto_save_unsaved: false, theme: "dark" });
   const preview = await timed("importPreview", () =>
     api("import_preview", { path: csv, storage: "disk" }),
   );
@@ -275,13 +258,7 @@ try {
   page.on("console", (m) => {
     if (m.type() === "error") report.errors.push(m.text());
   });
-  await page.route("**/*", async (route) => {
-    const target = route.request().url();
-    if (/^https?:/.test(target) && !target.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
+  await blockExternalRequests(page, url, () => report.publicRequests++);
   await timed("browserInitialDisplay", async () => {
     await page.goto(url + "/#token=" + token);
     await page.waitForFunction(

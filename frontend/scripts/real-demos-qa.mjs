@@ -1,51 +1,27 @@
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { revealDemo } from "./demo-picker.mjs";
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real offline demos, UI picker, attribute tables, saved views and playback.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const out =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/real-demos");
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    path.join(out, "profile"),
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token, tokenFile } = startLocalServer(
+  path.join(out, "profile"),
+  { tokenFile: path.join(out, "token") },
 );
 const report = { passed: false, checks: [], errors: [], requests: [] };
 let browser, page;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const first = await api("snapshot", { compact: true });
   assert.equal(first.count, 0);
   assert.equal(first.visible, 0);
   assert.equal(first.selected_count, 0);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-    },
-  });
+  await useOfflineMaps(api);
   const launchBrowser = () => chromium.launch();
   // Data/DOM readiness must not depend on animation frames. A busy software
   // GPU can stop RAF polling after the engine and UI have already become ready.
@@ -79,15 +55,7 @@ try {
     page.on("requestfailed", (request) =>
       record(request, request.failure()?.errorText || "failed"),
     );
-    await page.route("**/*", (r) =>
-      /^https?:/.test(r.request().url()) &&
-      !r
-        .request()
-        .url()
-        .startsWith(url + "/")
-        ? r.abort()
-        : r.continue(),
-    );
+    await blockExternalRequests(page, url);
     page.setDefaultTimeout(30000);
     return page;
   };
@@ -99,10 +67,7 @@ try {
   );
   page.setDefaultTimeout(30000);
   const idle = () => stateReady(() => !window.__chronoscope.busy);
-  const check = (name, evidence = {}) => {
-    report.checks.push({ name, evidence });
-    console.log("PASS", name);
-  };
+  const check = (name, evidence = {}) => recordCheck(report, { name, evidence });
   const datasets = [
     ["noaa-ais", 8473, 10],
     ["animal-gps", 15697, 3],
@@ -287,10 +252,7 @@ try {
   }
   throw e;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
   await browser?.close();
   server.kill();
   fs.rmSync(tokenFile, { force: true });

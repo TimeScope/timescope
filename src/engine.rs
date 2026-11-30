@@ -77,24 +77,15 @@ impl Default for Preferences {
 }
 impl Preferences {
     pub fn validate(&self) -> Result<(), String> {
-        if !matches!(self.theme.as_str(), "dark" | "light" | "system")
-            || !matches!(self.coordinates.as_str(), "dd" | "dms" | "utm" | "mgrs")
-            || !matches!(
-                self.date_format.as_str(),
-                "system"
-                    | "iso"
-                    | "mdy"
-                    | "mdy-short"
-                    | "dmy"
-                    | "dmy-short"
-                    | "dmy-dots"
-                    | "dmy-long"
-                    | "mdy-long"
-            )
-            || !matches!(
-                self.time_format.as_str(),
-                "system" | "12h" | "12h-seconds" | "24h" | "24h-seconds"
-            )
+        use crate::api::{CoordinateDisplay, DateFormat, Theme, TimeFormat};
+        fn valid_choice<T: serde::de::DeserializeOwned>(value: &str) -> bool {
+            T::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(value))
+                .is_ok()
+        }
+        if !valid_choice::<Theme>(&self.theme)
+            || !valid_choice::<CoordinateDisplay>(&self.coordinates)
+            || !valid_choice::<DateFormat>(&self.date_format)
+            || !valid_choice::<TimeFormat>(&self.time_format)
             || !self.terrain_exaggeration.is_finite()
             || !(0.1..=20.).contains(&self.terrain_exaggeration)
         {
@@ -202,6 +193,23 @@ pub struct Engine {
     pub data_dir: PathBuf,
     terrain_scope: Option<PathBuf>,
     gis_cache: Arc<Mutex<BTreeMap<String, Arc<Vec<crate::gis::Feature>>>>>,
+}
+/// Scene-option patches change only supplied fields; null restores the default presentation.
+fn patch_scene_option<T>(current: &mut Option<T>, patch: &Value) -> Result<(), String>
+where
+    T: Default + Clone + Serialize + serde::de::DeserializeOwned,
+{
+    if patch.is_null() {
+        *current = None;
+    } else {
+        let mut merged =
+            serde_json::to_value(current.clone().unwrap_or_default()).map_err(|e| e.to_string())?;
+        for (key, value) in patch.as_object().expect("validated scene option object") {
+            merged[key] = value.clone();
+        }
+        *current = Some(serde_json::from_value(merged).map_err(|e| e.to_string())?);
+    }
+    Ok(())
 }
 fn arg<T: serde::de::DeserializeOwned>(v: &Value, name: &str) -> Result<T, String> {
     serde_json::from_value(
@@ -342,34 +350,25 @@ fn timeline_gis_range(s: &State, has_events: bool) -> Result<Option<(f64, f64)>,
 }
 fn viewport_bounds(args: &Value) -> Result<Option<GeoBounds>, String> {
     if let Some(bounds) = args.get("bounds") {
-        let [west, south, east, north]: [f64; 4] =
-            serde_json::from_value(bounds.clone()).map_err(|e| e.to_string())?;
-        let bounds = GeoBounds {
-            west,
-            south,
-            east,
-            north,
-        };
-        let mut p = Project::new(Dataset::default());
-        p.filter.bounds = Some(bounds.clone());
-        p.validate()?;
+        let bbox: [f64; 4] = serde_json::from_value(bounds.clone()).map_err(|e| e.to_string())?;
+        let bounds = GeoBounds::from(bbox);
+        if !bounds.valid() {
+            return Err("Invalid geographic filter".into());
+        }
         Ok(Some(bounds))
     } else {
         Ok(None)
     }
 }
 fn query_filter(p: &Project, args: &Value, default: bool) -> Result<Filter, String> {
-    let f: Filter = if let Some(f) = args.get("filter") {
+    let mut f: Filter = if let Some(f) = args.get("filter") {
         serde_json::from_value(f.clone()).map_err(|e| e.to_string())?
     } else if args["apply_filter"].as_bool().unwrap_or(default) {
         p.filter.clone()
     } else {
         Filter::default()
     };
-    let mut structural = Project::new(Dataset::default());
-    structural.filter = f;
-    structural.validate()?;
-    let mut f = structural.filter;
+    crate::project::validate_filter(&f)?;
     if args["selected_only"].as_bool().unwrap_or(false) {
         f.selected_only = true
     }
@@ -505,6 +504,19 @@ impl Engine {
             }
         }
     }
+
+    fn cached_retry(&self, key: Option<&str>, fingerprint: &str) -> Result<Option<Value>, String> {
+        let Some(key) = key else { return Ok(None) };
+        let retries = self.retries.lock().map_err(|_| "Retry cache unavailable")?;
+        match retries.get(key) {
+            None => Ok(None),
+            Some((original, result)) if original == fingerprint => Ok(Some(result.clone())),
+            Some(_) => {
+                Err("CONFLICT: idempotency key was already used with different arguments".into())
+            }
+        }
+    }
+
     pub fn invoke_typed(
         &self,
         command: crate::command::Command,
@@ -659,23 +671,10 @@ impl Engine {
         if command == "view_response" {
             return self.desktop_response(args);
         }
-        let public_fingerprint = format!("{command}:{}", args);
-        if let Some(key) = args["idempotency_key"].as_str() {
-            if let Some((original, result)) = self
-                .retries
-                .lock()
-                .map_err(|_| "Retry cache unavailable")?
-                .get(key)
-            {
-                return if original == &public_fingerprint {
-                    Ok(result.clone())
-                } else {
-                    Err(
-                        "CONFLICT: idempotency key was already used with different arguments"
-                            .into(),
-                    )
-                };
-            }
+        let fingerprint = format!("{command}:{}", args);
+        let key = args["idempotency_key"].as_str().map(str::to_owned);
+        if let Some(result) = self.cached_retry(key.as_deref(), &fingerprint)? {
+            return Ok(result);
         }
         if command == "select_query"
             && (args.get("pattern_scan_id").is_some() != args.get("pattern_finding_id").is_some())
@@ -718,16 +717,9 @@ impl Engine {
             args["_chart_ids"] = json!(ids.iter().map(u64::to_string).collect::<Vec<_>>());
             args["expected_revision"] = json!(revision);
         }
-        let _gate = loop {
-            crate::operation::check()?;
-            match self.operation.try_lock() {
-                Ok(guard) => break guard,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("Workspace unavailable".into()),
-            }
-        };
+        let _gate = crate::operation::cancellable_lock(&self.operation, || {
+            "Workspace unavailable".to_owned()
+        })?;
         crate::operation::check()?;
         self.check_workspace()?;
         crate::operation::report(
@@ -739,30 +731,13 @@ impl Engine {
         );
         let started = std::time::Instant::now();
         let mutation = crate::schema::is_mutation(command, &args);
-        let key = args["idempotency_key"].as_str().map(str::to_owned);
-        let fingerprint = public_fingerprint;
-        if let Some(key) = &key {
-            if let Some((original, result)) = self
-                .retries
-                .lock()
-                .map_err(|_| "Retry cache unavailable")?
-                .get(key)
-            {
-                return if original == &fingerprint {
-                    Ok(result.clone())
-                } else {
-                    Err(
-                        "CONFLICT: idempotency key was already used with different arguments"
-                            .into(),
-                    )
-                };
-            }
+        // Another invocation may have completed while this one waited for the gate.
+        if let Some(result) = self.cached_retry(key.as_deref(), &fingerprint)? {
+            return Ok(result);
         }
         let (revision, before, prefs) = {
             let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;
-            if let Some(expected) = crate::operation::workspace() {
-                self.check_workspace_state(&s, &expected)?;
-            }
+            self.check_workspace_locked(&s)?;
             if s.pick_restore.as_ref().is_some_and(|pick| {
                 pick.expires <= std::time::Instant::now()
                     || pick.workspace != self.workspace_identity_locked(&s)
@@ -2044,22 +2019,13 @@ impl Engine {
             }
             "filter" => {
                 let f: Filter = arg(&args, "filter")?;
-                let mut p = Project::new(Dataset::default());
-                p.filter = f.clone();
-                p.validate()?;
+                crate::project::validate_filter(&f)?;
                 let mut state = self.state.lock().map_err(|_| "Workspace unavailable")?;
                 for field in f.facet_fields.values() {
                     if let Some(key) = field.strip_prefix("attribute:") {
-                        let exists: bool = state
-                            .store
-                            .connection
-                            .query_row(
-                                "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
-                                [key],
-                                |r| r.get(0),
-                            )
-                            .map_err(|e| e.to_string())?;
-                        if !exists {
+                        if !crate::store::attribute_exists(&state.store.connection, key)
+                            .map_err(|e| e.to_string())?
+                        {
                             return Err(format!("INVALID_ARGUMENT: unknown sidebar field {field:?}; inspect dataset_schema"));
                         }
                     }
@@ -2404,44 +2370,12 @@ impl Engine {
                                 scene.entity_colors =
                                     serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
                             }
-                            "chart" => {
-                                if v.is_null() {
-                                    scene.chart = None;
-                                } else {
-                                    let mut merged = serde_json::to_value(
-                                        scene.chart.clone().unwrap_or_default(),
-                                    )
-                                    .map_err(|e| e.to_string())?;
-                                    for (key, value) in v.as_object().unwrap() {
-                                        merged[key] = value.clone();
-                                    }
-                                    scene.chart = Some(
-                                        serde_json::from_value(merged)
-                                            .map_err(|e| e.to_string())?,
-                                    );
-                                }
-                            }
+                            "chart" => patch_scene_option(&mut scene.chart, v)?,
                             "chart_presets" => {
                                 scene.chart_presets =
                                     serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
                             }
-                            "display" => {
-                                if v.is_null() {
-                                    scene.display = None;
-                                } else {
-                                    let mut merged = serde_json::to_value(
-                                        scene.display.clone().unwrap_or_default(),
-                                    )
-                                    .map_err(|e| e.to_string())?;
-                                    for (key, value) in v.as_object().unwrap() {
-                                        merged[key] = value.clone();
-                                    }
-                                    scene.display = Some(
-                                        serde_json::from_value(merged)
-                                            .map_err(|e| e.to_string())?,
-                                    );
-                                }
-                            }
+                            "display" => patch_scene_option(&mut scene.display, v)?,
                             "focus" => scene.focus = v.as_f64(),
                             "bounds" => {
                                 scene.bounds = Some(

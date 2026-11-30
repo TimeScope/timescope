@@ -6,17 +6,8 @@ impl Engine {
             .map_err(|e| format!("INVALID_ARGUMENT: {e}"))?;
         config.validate()?;
         let (read, filter, selection, revision) = {
-            let _gate =
-                super::view_identity::cooperative_lock(&self.operation, "Workspace operation")
-                    .map_err(|e| e.to_string())?;
-            let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
-            self.check_workspace_locked(&s)?;
-            if args["expected_revision"]
-                .as_u64()
-                .is_some_and(|r| r != s.revision)
-            {
-                return Err("CONFLICT: chart source changed; refresh the chart".into());
-            }
+            let (_gate, s) = self
+                .lock_analysis_source(args, "CONFLICT: chart source changed; refresh the chart")?;
             let scope = json!({"apply_filter":config.scope!="all","selected_only":config.scope=="selected"});
             (
                 s.store.analytics_read()?,
@@ -32,15 +23,9 @@ impl Engine {
             || (numeric_y && (config.y == "value" || config.y2 == "value"))
         {
             for name in ["value_unit", "value_description"] {
-                let exists: bool = read
-                    .connection
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
-                        [name],
-                        |r| r.get(0),
-                    )
-                    .map_err(|e| e.to_string())?;
-                if exists {
+                if crate::store::attribute_exists(&read.connection, name)
+                    .map_err(|e| e.to_string())?
+                {
                     plan.parameters["fields"]
                         .as_array_mut()
                         .unwrap()
@@ -52,30 +37,16 @@ impl Engine {
         Ok((input, config, revision))
     }
     pub(super) fn chart_invoke(&self, args: Value) -> Result<Value, String> {
-        let _worker = loop {
-            crate::operation::check()?;
-            match self.analytics_worker.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("Analytics worker unavailable".into()),
-            }
-        };
+        let _worker = crate::operation::cancellable_lock(&self.analytics_worker, || {
+            "Analytics worker unavailable".to_owned()
+        })?;
         let (input, config, revision) = self.chart_read(&args)?;
         serde_json::to_value(charts::report(&input, config, revision)?).map_err(|e| e.to_string())
     }
     pub(super) fn chart_members(&self, args: &Value) -> Result<(BTreeSet<u64>, u64), String> {
-        let _worker = loop {
-            crate::operation::check()?;
-            match self.analytics_worker.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("Analytics worker unavailable".into()),
-            }
-        };
+        let _worker = crate::operation::cancellable_lock(&self.analytics_worker, || {
+            "Analytics worker unavailable".to_owned()
+        })?;
         let (input, config, revision) = self.chart_read(args)?;
         let ids = charts::members(
             &input,

@@ -495,6 +495,9 @@ fn validate_context(filter: &Filter, c: &Camera) -> Result<(), String> {
     {
         return Err("Invalid camera in project".into());
     }
+    validate_filter(filter)
+}
+pub(crate) fn validate_filter(filter: &Filter) -> Result<(), String> {
     if filter.start.zip(filter.end).is_some_and(|(a, b)| a > b)
         || [filter.start, filter.end]
             .into_iter()
@@ -548,20 +551,8 @@ fn validate_context(filter: &Filter, c: &Camera) -> Result<(), String> {
     if filter.predicates.len() > 128 {
         return Err("Project exceeds 128 attribute rules".into());
     }
-    if let Some(b) = &filter.bounds {
-        if ![b.south, b.north, b.west, b.east]
-            .iter()
-            .all(|v| v.is_finite())
-            || b.south > b.north
-            || b.south < -90.
-            || b.north > 90.
-            || b.west < -180.
-            || b.west > 180.
-            || b.east < -180.
-            || b.east > 180.
-        {
-            return Err("Invalid geographic filter".into());
-        }
+    if filter.bounds.as_ref().is_some_and(|b| !b.valid()) {
+        return Err("Invalid geographic filter".into());
     }
     Ok(())
 }

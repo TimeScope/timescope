@@ -1,99 +1,33 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import {
+  blockExternalRequests,
+  openHurricanePoints,
+  openWorkspacePage,
+  recordRendererErrors,
+} from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/sidebar-time");
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, { demo: true });
 const report = { passed: false, checks: [], errors: [] };
 let browser;
-const check = (name, evidence) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence) => recordCheck(report, { name, evidence });
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  await api("open", {
-    path: path.join(root, "samples/atlantic-hurricanes-2016-2025.chronoscope"),
-  });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
-  await api("view_set", {
-    mode: "space-time",
-    inspector_tab: "views",
-    display: {
-      mode: "points",
-      bloom: false,
-      spatial_culling: false,
-      show_points: true,
-      show_tracks: true,
-      show_trails: true,
-      trail_gap_minutes: 0,
-      trail_pixels: 0,
-      track_opacity: 0.25,
-      trail_opacity: 0.25,
-    },
-  });
+  const { url, api } = await connect();
+  await openHurricanePoints(api, root);
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1000 },
   });
   page.setDefaultTimeout(30000);
   page.on("pageerror", (error) => report.errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") console.log("BROWSER", message.text());
-    if (
-      message.type() === "error" &&
-      /Cesium render failure/.test(message.text()) &&
-      !message.text().includes("QA injected")
-    )
-      report.errors.push(message.text());
-  });
-  await page.route("**/*", (route) => {
-    const u = route.request().url();
-    return /^https?:/.test(u) && !u.startsWith(url + "/")
-      ? route.abort()
-      : route.continue();
-  });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 3568 &&
-      !window.__chronoscope.busy &&
-      window.__chronoscope.view.renderPoints.length === 3568,
-  );
+  recordRendererErrors(page, report.errors, { log: true });
+  await blockExternalRequests(page, url);
+  await openWorkspacePage(page, url, token, { count: 3568, renderedPoints: 3568 });
   await page.evaluate(() => {
     window.__chronoscope.view.onViewportChange = () => {};
     window.__chronoscope.view.onSceneChange = () => {};
@@ -674,10 +608,7 @@ try {
   console.error(error);
   process.exitCode = 1;
 } finally {
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(dir, "report.json"), report, { newline: false });
   await browser?.close();
   server.kill();
 }

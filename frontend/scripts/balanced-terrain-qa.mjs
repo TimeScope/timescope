@@ -1,11 +1,10 @@
-import { chromium, spawn, localServerUrl } from "./qa-runtime.mjs";
+import { chromium, spawn, localServerUrl, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real bundled terrain, offline browser rendering and persistent lifecycle.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
 import { randomBytes } from "node:crypto";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   path.join(root, ".qa/balanced-terrain");
@@ -379,10 +378,7 @@ try {
     customDtedReplacementAndReopen: true,
     note: "Real GMTED2010 pack; Metal on macOS, software WebGL elsewhere; maps disabled for offline terrain QA. DTED lifecycle uses the documented synthetic fixture.",
   };
-  fs.writeFileSync(
-    path.join(out, "browser-report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "browser-report.json"), report);
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
   console.error(error);

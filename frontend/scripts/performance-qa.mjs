@@ -1,34 +1,25 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Local, opt-in performance comparison. Fixed pixels, evidence and display budgets.
 // Measures Chromium's actual WebGL renderer; this is not a native WebKit FPS claim.
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const out = path.resolve(
   process.env.CHRONOSCOPE_PERF_OUT || path.join(root, ".qa/performance"),
 );
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/chronoscope"),
-  [
-    "--data-dir",
-    path.join(out, "profile"),
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token, tokenFile } = startLocalServer(
+  path.join(out, "profile"),
+  {
+    demo: true,
+    tokenFile: path.join(out, "token"),
+    cli:
+      process.env.CHRONOSCOPE_CLI ||
+      path.join(root, "target/release/chronoscope"),
+    frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+  },
 );
 const report = {
   platform: process.platform,
@@ -40,24 +31,11 @@ const report = {
 };
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("open", {
     path: path.join(root, "samples/atlantic-hurricanes-2016-2025.chronoscope"),
   });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      auto_save_unsaved: false,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-      theme: "dark",
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true, auto_save_unsaved: false, theme: "dark" });
   await api("view_set", {
     mode: "space-time",
     display: {
@@ -74,19 +52,8 @@ try {
   });
   page.setDefaultTimeout(120000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", async (route) => {
-    const u = route.request().url();
-    if (/^https?:/.test(u) && !u.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 3568 &&
-      !window.__chronoscope.busy,
-  );
+  await blockExternalRequests(page, url, () => report.publicRequests++);
+  await openWorkspacePage(page, url, token, { count: 3568 });
   await page.waitForFunction(
     () => String(window.__chronoscope.view.onViewportChange).length > 30,
   );
@@ -267,10 +234,7 @@ try {
         display: result.methods.display.n,
       }),
     );
-    fs.writeFileSync(
-      path.join(out, "report.json"),
-      JSON.stringify(report, null, 2),
-    );
+    writeJsonReport(path.join(out, "report.json"), report, { newline: false });
   };
   // Repeated samples expose warm-up and ordinary scheduling variance.
   for (let round = 0; round < 3; round++)
@@ -342,10 +306,7 @@ try {
   assert(report.samples.every((s) => s.diagnostics.renderErrorCount === 0));
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(out, "report.json"), report, { newline: false });
   await browser?.close();
   server.kill();
   fs.rmSync(tokenFile, { force: true });

@@ -1,6 +1,6 @@
 //! Stable presentation DTOs, separate from stored events and credentials.
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[derive(Serialize, JsonSchema)]
 pub struct TerrainInfo {
     pub tiles: Vec<crate::terrain::TerrainTile>,
@@ -68,14 +68,14 @@ pub struct LifecycleStatus {
     pub autosave_revision: Option<u64>,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     Dark,
     Light,
     System,
 }
-#[derive(Serialize, JsonSchema)]
+#[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CoordinateDisplay {
     Dd,
@@ -83,7 +83,7 @@ pub enum CoordinateDisplay {
     Utm,
     Mgrs,
 }
-#[derive(Serialize, JsonSchema)]
+#[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum DateFormat {
     System,
@@ -96,7 +96,7 @@ pub enum DateFormat {
     DmyLong,
     MdyLong,
 }
-#[derive(Serialize, JsonSchema)]
+#[derive(Deserialize, Serialize, JsonSchema)]
 pub enum TimeFormat {
     #[serde(rename = "system")]
     System,

@@ -1,50 +1,24 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 
-const root = path.resolve(import.meta.dirname, "../..");
 const out =
   process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/table-playback");
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    fs.mkdtempSync(path.join(out, "profile-")),
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token } = startLocalServer(
+  fs.mkdtempSync(path.join(out, "profile-")),
+  { tokenFile: path.join(out, "token") },
 );
 const report = { passed: false, checks: [], errors: [] };
 let browser;
 try {
-  const url = await localServerUrl(server),
-    api = createApi(url, token);
+  const { url, api } = await connect();
   await api("open", {
     path: path.join(root, "samples/atlantic-hurricanes-2016-2025.chronoscope"),
   });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      terrain_builtin: false,
-      terrain_path: null,
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true });
   const snapshot = await api("snapshot");
   const [lo, hi] = snapshot.time_bounds;
   await api("filter", { filter: { start: lo, end: lo + (hi - lo) / 3 } });
@@ -54,15 +28,7 @@ try {
   });
   page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (route) =>
-    /^https?:/.test(route.request().url()) &&
-    !route
-      .request()
-      .url()
-      .startsWith(url + "/")
-      ? route.abort()
-      : route.continue(),
-  );
+  await blockExternalRequests(page, url);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     () =>
@@ -285,9 +251,6 @@ try {
 } finally {
   await browser?.close();
   server.kill();
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
   console.log(JSON.stringify(report));
 }

@@ -215,12 +215,6 @@ export class ResidentLines {
       yield;
     }
   }
-  addTracks(...args: Parameters<ResidentLines["prepareTracks"]>) {
-    for (const _ of this.prepareTracks(...args)) { /* synchronous small overlays */ }
-  }
-  addStems(...args: Parameters<ResidentLines["prepareStems"]>) {
-    for (const _ of this.prepareStems(...args)) { /* synchronous small overlays */ }
-  }
   takeUpload() { return this.uploads.shift(); }
   get pendingUploads() { return this.uploads.length; }
   get uploadedReady() { return this.primitives.every(p => p.ready); }

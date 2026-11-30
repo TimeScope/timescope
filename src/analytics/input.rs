@@ -52,34 +52,43 @@ pub fn needed(plan: &Plan) -> Vec<String> {
 }
 fn expression(c: &rusqlite::Connection, f: &str, args: &mut Vec<Sql>) -> Result<String, String> {
     if let Some(key) = f.strip_prefix("attribute:") {
-        let exists: bool = c
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
-                [key],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        if !exists {
+        if !crate::store::attribute_exists(c, key).map_err(|e| e.to_string())? {
             return Err(format!("INVALID_ARGUMENT: unknown attribute {key:?}; inspect_dataset or dataset_schema first"));
         }
         args.push(Sql::Text(key.into()));
         return Ok("(SELECT text FROM attributes a WHERE a.r=e.r AND a.key=?)".into());
     }
-    Ok(match f {
-        "altitude_m" => "json_extract(e.payload,'$.altitude.meters')".into(),
-        "altitude_reference" => "json_extract(e.payload,'$.altitude.reference')".into(),
-        "time_utc" => "utc_time(e.time)".into(),
-        "year_utc" => "utc_year(e.time)".into(),
-        "tags" | "attrs" | "location_kind" => format!("json_extract(e.payload,'$.{f}')"),
-        "id" | "entity" | "category" | "source" | "label" | "related_to" | "note" | "time"
-        | "end" | "lat" | "lon" | "value" | "source_row" | "mgrs_precision" | "geometry_wkt" => {
-            format!("e.{f}")
-        }
-        _ => {
-            return Err(format!(
-                "INVALID_ARGUMENT: unsupported field {f:?}; original columns use attribute:<name>"
-            ))
-        }
+    canonical_column(f).map(str::to_owned).ok_or_else(|| {
+        format!("INVALID_ARGUMENT: unsupported field {f:?}; original columns use attribute:<name>")
+    })
+}
+
+/// Lookup doubles as the allowlist for profiling and field-role assignment.
+pub(crate) fn canonical_column(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "altitude_m" => "json_extract(e.payload,'$.altitude.meters')",
+        "altitude_reference" => "json_extract(e.payload,'$.altitude.reference')",
+        "time_utc" => "utc_time(e.time)",
+        "year_utc" => "utc_year(e.time)",
+        "tags" => "json_extract(e.payload,'$.tags')",
+        "attrs" => "json_extract(e.payload,'$.attrs')",
+        "location_kind" => "json_extract(e.payload,'$.location_kind')",
+        "id" => "e.id",
+        "entity" => "e.entity",
+        "category" => "e.category",
+        "source" => "e.source",
+        "label" => "e.label",
+        "related_to" => "e.related_to",
+        "note" => "e.note",
+        "time" => "e.time",
+        "end" => "e.end",
+        "lat" => "e.lat",
+        "lon" => "e.lon",
+        "value" => "e.value",
+        "source_row" => "e.source_row",
+        "mgrs_precision" => "e.mgrs_precision",
+        "geometry_wkt" => "e.geometry_wkt",
+        _ => return None,
     })
 }
 pub fn value(v: ValueRef<'_>) -> Value {

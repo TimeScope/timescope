@@ -44,10 +44,8 @@ const amountLabels: Record<string, string> = {
 interface Model {
   mode: string;
   options: DisplayOptions;
-  showGrabHandles?: boolean;
 }
 interface Actions {
-  grabHandles?: (shown: boolean) => void | Promise<void>;
   measurement: () => void;
   densityMaximum: () => number | null;
   display: (options: DisplayOptions) => Promise<void>;
@@ -115,14 +113,6 @@ export class ViewsPanel {
     });
     host.addEventListener("change", (event) => {
       const input = event.target as HTMLInputElement;
-      if (input.id === "display-grab-handles") {
-        this.model.showGrabHandles = input.checked;
-        const shown = input.checked;
-        this.queue(async () => {
-          await this.actions.grabHandles?.(shown);
-        });
-        return;
-      }
       if (input.id === "density-cell-shape") {
         this.model.options = {
           ...this.model.options,

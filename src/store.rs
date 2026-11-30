@@ -73,6 +73,15 @@ CREATE TABLE history(seq INTEGER PRIMARY KEY,description TEXT NOT NULL,before_me
 CREATE TABLE history_rows(seq INTEGER NOT NULL,id TEXT NOT NULL,before TEXT,after TEXT,
  PRIMARY KEY(seq,id));
 ";
+/// Look up an original column by its exact stored name; callers choose their domain error.
+pub(crate) fn attribute_exists(connection: &Connection, key: &str) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
+        [key],
+        |row| row.get(0),
+    )
+}
+
 fn err(e: impl std::fmt::Display) -> String {
     let message = e.to_string();
     if message.contains("disk is full") {

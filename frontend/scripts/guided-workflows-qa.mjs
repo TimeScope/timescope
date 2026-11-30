@@ -1,7 +1,7 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, qaPaths } from "./qa-runtime.mjs";
 // Real local Rust + Chromium workflows. No model, hosted runner or public map requests.
 
-import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { PNG } from "pngjs";
 import fs from "node:fs";
@@ -9,48 +9,23 @@ import path from "node:path";
 import os from "node:os";
 import assert from "node:assert/strict";
 
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/guided-workflows"),
-);
+const out = qaPaths.out;
 fs.mkdirSync(out, { recursive: true });
 const data =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   fs.mkdtempSync(path.join(os.tmpdir(), "chronoscope-guided-"));
 fs.mkdirSync(data, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(data, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    path.join(data, "profile"),
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token } = startLocalServer(
+  path.join(data, "profile"),
+  {
+    tokenFile: path.join(data, "token"),
+  },
 );
 const report = { passed: false, checks: [], publicRequests: [], errors: [] };
 let browser, page, mapFixture;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      auto_save_unsaved: true,
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { auto_save_unsaved: true });
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.setDefaultTimeout(20000);
@@ -60,10 +35,7 @@ try {
     if (/^https?:/.test(r.url()) && !r.url().startsWith(url))
       report.publicRequests.push(r.url());
   });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () => window.__chronoscope?.snapshot && !window.__chronoscope.busy,
-  );
+  await openWorkspacePage(page, url, token);
   await page.locator("#welcome-empty").click();
   await page.click("#new-analysis");
   await page.waitForSelector("#analysis-form");
@@ -366,9 +338,6 @@ try {
   mapFixture?.closeAllConnections();
   mapFixture?.close();
   server.kill("SIGTERM");
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 }
 console.log(JSON.stringify(report, null, 2));

@@ -95,12 +95,7 @@ impl Library {
         }
         let mut ids = BTreeSet::new();
         for server in &self.servers {
-            if server.id.is_empty()
-                || server.id.len() > 64
-                || !server
-                    .id
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+            if !crate::wmts::valid_catalog_id(&server.id)
                 || !ids.insert(&server.id)
                 || server.name.trim().is_empty()
                 || server.name.chars().count() > 128
@@ -111,17 +106,7 @@ impl Library {
                 );
             }
             crate::wmts::capability_url(&server.config.url)?;
-            if [
-                &server.config.url,
-                &server.config.layer,
-                &server.config.matrix_set,
-                &server.config.style,
-                &server.config.format,
-                &server.config.time,
-            ]
-            .iter()
-            .any(|s| s.len() > 16384)
-            {
+            if !server.config.fields_within_budget() {
                 return Err("RESOURCE_LIMIT: WMTS connection field exceeds 16 KiB".into());
             }
         }

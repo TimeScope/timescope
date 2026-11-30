@@ -1,39 +1,13 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
+import { bundleModule, deferred, loadModule, parseSource, requireNode, transpile } from "./test-modules.mjs";
 
-const source = fs.readFileSync(
-  new URL("../src/scene-transitions.ts", import.meta.url),
-  "utf8",
-);
-const transpile = (source) =>
-  ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText;
-const { SceneTransitions } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(transpile(source)).toString("base64")
-);
-const { SnapshotRequests } = await import(
-  "data:text/javascript;base64," + Buffer.from(transpile(
-    fs.readFileSync(new URL("../src/view-snapshot.ts", import.meta.url), "utf8"),
-  )).toString("base64")
-);
-const deferred = () => {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-};
+const mainAst = parseSource("main");
+const main = mainAst.text;
+const { SceneTransitions } = await loadModule("scene-transitions");
+const { SnapshotRequests } = await loadModule("view-snapshot");
 
 test("direct command claims an event-first echo and late echo cannot undo a later Map commit", async () => {
   const transitions = new SceneTransitions(),
@@ -197,10 +171,6 @@ test("idle includes a registered file-open command and work appended while drain
 
 // Execute the actual main.ts mode handler, not a test copy of its policy.
 function toolbar() {
-  const main = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
   const start = main.indexOf(
     "const sceneTransitions = new SceneTransitions();",
   );
@@ -340,10 +310,6 @@ test("started toolbar command completes before newest mode and skips stale refre
 });
 
 function engineBatch(transitions, engineScene) {
-  const main = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
   const start = main.indexOf("let eventTimer:");
   const end = main.indexOf("let desktopRequests:", start);
   assert(start > 0 && end > start);
@@ -418,10 +384,6 @@ test("actual WorkspaceFiles host keeps open command and opened callback ahead of
   const ui = toolbar(),
     gate = deferred(),
     entered = deferred();
-  const main = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
   const start = main.indexOf("let fileSceneCommit:");
   const end = main.indexOf("const droppedFiles =", start);
   assert(start > 0 && end > start);
@@ -472,10 +434,6 @@ test("actual WorkspaceFiles host keeps open command and opened callback ahead of
 test("actual event handler drops applied echoes before canceling new navigation but accepts unread external restores", async () => {
   const transitions = new SceneTransitions();
   await transitions.command(async (commit) => commit(150, async () => {}));
-  const main = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
   const start = main.indexOf("const restoresScene = [");
   const end = main.indexOf(
     "eventTimer = setTimeout(flushChanges, 180);",
@@ -536,21 +494,7 @@ test("actual workspace Save settles a prior restore and queued Map before captur
   const ui = toolbar(),
     gate = deferred(),
     entered = deferred();
-  const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../src/workspace-controller.ts", import.meta.url))],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "node",
-  });
-  const { WorkspaceController } = await import(
-    "data:text/javascript;base64," +
-      Buffer.from(outputFiles[0].text).toString("base64")
-  );
-  const main = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
+  const { WorkspaceController } = await bundleModule("workspace-controller");
   const start = main.indexOf("const workspace = new WorkspaceController({");
   const end = main.indexOf("const input =", start);
   assert(start > 0 && end > start);
@@ -611,10 +555,6 @@ for (const kind of ["view_navigate", "capture-map", "capture-app", "capture-si"]
     const ui = toolbar(),
       gate = deferred(),
       entered = deferred();
-    const main = fs.readFileSync(
-      new URL("../src/main.ts", import.meta.url),
-      "utf8",
-    );
     const start = main.indexOf(
       "if (eventTimer) flushChanges();",
       main.indexOf("let desktopRequests:"),
@@ -711,30 +651,12 @@ for (const kind of ["view_navigate", "capture-map", "capture-app", "capture-si"]
 }
 
 function originalMainNode(predicate, within) {
-  const source = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
-  const ast = ts.createSourceFile(
-    "main.ts",
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  let found;
-  const visit = (node) => {
-    if (found) return;
-    if (predicate(node)) found = node;
-    else ts.forEachChild(node, visit);
-  };
-  visit(within ? originalMainNode(within).node : ast);
-  assert(found, "actual main consumer must exist");
-  return { node: found, text: found.getText(ast) };
+  const root = within ? requireNode(mainAst, within) : mainAst;
+  return requireNode(root, predicate);
 }
 
 function originalAction(variable, property) {
-  const { node } = originalMainNode(
+  const node = originalMainNode(
     (node) =>
       ts.isVariableDeclaration(node) && node.name.getText() === variable,
   );
@@ -749,7 +671,7 @@ function originalAction(variable, property) {
 }
 
 function originalHandler(selector, event = "click") {
-  const { node } = originalMainNode(
+  const node = originalMainNode(
     (node) =>
       ts.isCallExpression(node) &&
       ((node.expression.getText() === "on" &&
@@ -877,7 +799,7 @@ for (const consumer of ["display", "measurement"]) {
               (node) =>
                 ts.isFunctionDeclaration(node) &&
                 node.name?.text === "applyDisplay",
-            ).text,
+            ).getText(),
           ),
           ui.context,
         );
@@ -889,7 +811,7 @@ for (const consumer of ["display", "measurement"]) {
           (node) =>
             ts.isFunctionDeclaration(node) &&
             node.name?.text === "measurementSettings",
-        ).node;
+        );
         work = vm.runInContext(
           transpile(`(${save.initializer.getText()})`),
           ui.context,
@@ -917,7 +839,7 @@ test("actual Saved views creation waits before taking its named camera snapshot"
         ),
       (node) =>
         ts.isFunctionDeclaration(node) && node.name?.text === "savedViews",
-    ).text;
+    ).getText();
     const action = vm.runInContext(transpile(`(${work})`), ui.context);
     return () => action();
   });
@@ -957,10 +879,6 @@ test("actual entity color write preserves the post-restore camera when saving it
 });
 
 function sceneTimer(ui) {
-  const main = fs.readFileSync(
-    new URL("../src/main.ts", import.meta.url),
-    "utf8",
-  );
   const start = main.indexOf("let syncTimer:");
   const end = main.indexOf("let eventTimer:", start);
   assert(start > 0 && end > start);
@@ -1047,7 +965,7 @@ for (const action of ["save-view", "undo", "redo"]) {
             (node) =>
               ts.isFunctionDeclaration(node) &&
               node.name?.text === "restoreCommand",
-          ).text,
+          ).getText(),
         ),
         ui.context,
       );
@@ -1084,7 +1002,7 @@ test("actual agent scenario view change drains only after its own command leaves
           (node) =>
             ts.isFunctionDeclaration(node) &&
             node.name?.text === "restoreCommand",
-        ).text,
+        ).getText(),
       ),
       ui.context,
     );
@@ -1113,17 +1031,7 @@ test("actual restore callback graph keeps chart/display/camera notifications out
     throw Error("restore awaited itself");
   };
   const callbacks = sceneTimer(ui);
-  const chartSource = fs.readFileSync(
-    new URL("../src/charts-panel.ts", import.meta.url),
-    "utf8",
-  );
-  const chartAst = ts.createSourceFile(
-    "charts-panel.ts",
-    chartSource,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const chartAst = parseSource("charts-panel");
   const chartClass = chartAst.statements.find(
     (node) => ts.isClassDeclaration(node) && node.name?.text === "ChartsPanel",
   );
@@ -1191,7 +1099,7 @@ test("actual restore callback graph keeps chart/display/camera notifications out
   vm.runInContext(
     transpile(
       ["updatePlaybackFadeControl", "applyRestoredScene"].map((name) =>
-        originalMainNode((node) => ts.isFunctionDeclaration(node) && node.name?.text === name).text,
+        originalMainNode((node) => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(),
       ).join("\n"),
     ),
     ui.context,
@@ -1236,15 +1144,12 @@ test("actual Globe height persistence waits for navigation and rejects its now-s
 });
 
 function classicCaptureMethod() {
-  const text = fs.readFileSync(new URL("../src/view.ts", import.meta.url), "utf8");
-  const ast = ts.createSourceFile("view.ts", text, ts.ScriptTarget.Latest, true);
-  let method;
-  const visit = node => {
-    if (ts.isMethodDeclaration(node) && node.name.getText(ast) === "captureConsistent") method = node;
-    else ts.forEachChild(node, visit);
-  };
-  visit(ast);
-  assert(method, "the maintained classic view must expose the shared capture method");
+  const ast = parseSource("view");
+  const method = requireNode(ast, (node) =>
+    ts.isMethodDeclaration(node) &&
+    node.parent.name?.text === "SpaceTimeView" &&
+    node.name.getText() === "captureConsistent"
+  );
   const context = vm.createContext({});
   vm.runInContext(transpile(`class ClassicCapture { ${method.getText(ast)} }; globalThis.capture = ClassicCapture.prototype.captureConsistent;`), context);
   return context.capture;

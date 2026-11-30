@@ -2,14 +2,9 @@ import { call } from "./bridge";
 import { escape as esc, type Snapshot } from "./types";
 import type { EngineContracts } from "./contracts";
 
-export type FieldRole =
-  | "measurement"
-  | "category"
-  | "identifier"
-  | "timestamp"
-  | "coordinate"
-  | "unit"
-  | "ignore";
+export type FieldRole = NonNullable<
+  EngineContracts["field_roles_set"]["args"]["assignments"][string]
+>;
 export type FieldRoles = Record<string, FieldRole>;
 export type FieldSchema = EngineContracts["dataset_schema"]["result"];
 export const roleNames: Record<FieldRole, string> = {

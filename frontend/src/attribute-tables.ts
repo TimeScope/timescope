@@ -1,11 +1,10 @@
 import { call } from "./bridge";
 import { TableSelection } from "./table-selection";
-import { tableMarkup, tableRows } from "./table-dom";
+import { escapeTableHtml as esc, tableMarkup, tableRows } from "./table-dom";
 import {
   fitColumnWidths, captureColumnWidths, restoreColumnWidths, columnPixelOffset, columnResizeHandle,
   columnWindow,
   columnWindowOffset,
-  TABLE_COLUMN_WIDTH,
   TABLE_COLUMN_WINDOW,
 } from "./table-columns";
 import { GisTable } from "./gis-table";
@@ -13,12 +12,6 @@ import type { GisLayer } from "./gis";
 import type { DisplayCell } from "./display-options";
 import type { Snapshot } from "./types";
 import { displayTime } from "./types";
-const esc = (s: unknown) =>
-  String(s ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 export const attributeTableMarkup = `<div class="table-tabs" role="tablist" aria-label="Open attribute tables" id="table-tabs"></div><div class="table-header"><input id="table-search" type="search" maxlength="1024" placeholder="Search this table…" aria-label="Search this table" title="Search record text and original attribute values in this table"><small class="muted" id="table-count" role="status"></small><span class="spacer"></span><label class="check-row" id="table-filter-option" hidden><input id="table-respect-filters" type="checkbox"> Respect workspace filters</label><label class="check-row" id="table-selected-option" hidden title="Show only selected events within this table’s source, search and filter scope; the map is unchanged"><input id="table-selected-only" type="checkbox"> Show selected</label><button id="table-all" title="Open a combined table of all imported Event layers. Each table has its own search and filter options; GIS layers have separate tables." hidden>All sources</button><button id="table-popout" title="Move all attribute tabs to a separate window" aria-label="Detach attribute tables">Detach</button></div><div class="table-scroll"><table><colgroup></colgroup><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>`;
 
 export type AttributeTab = {
@@ -69,48 +62,56 @@ export function createAttributeTables(
     $(selector).addEventListener("click", () => {
       void Promise.resolve().then(action).catch(hooks.error);
     });
-  let page = 0,
-    tableOpen = false;
-  let storedTop = 0,
-    storedLeft = 0;
-  let tableDisplayCell: DisplayCell | null = null;
-  let tableColumnOffset = 0;
-  let tableColumnCount = 0;
+  let storedTop = 0, storedLeft = 0;
+  let tableColumnOffset = 0, tableColumnCount = 0;
   let tableSearch = "";
+  let tableSelectedOnly = false;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  let tableSource: string | null = null,
-    tableRespectFilters = true,
-    tableSelectedOnly = false,
-    tableSort = "time",
-    tableDescending = false,
-    tableTotal = 0,
-    tableSerial = 0;
+  // Shared directly with the workspace; only the column setter updates scroll geometry.
+  const current = {
+    page: 0,
+    tableOpen: false,
+    tableDisplayCell: null as DisplayCell | null,
+    tableSource: null as string | null,
+    tableRespectFilters: true,
+    tableSort: "time",
+    tableDescending: false,
+    tableTotal: 0,
+    tableSerial: 0,
+    tableReveal: null as string | null,
+    tableScopeKey: "",
+    get tableSearch() { return tableSearch; },
+    get tableColumnOffset() { return tableColumnOffset; },
+    set tableColumnOffset(value: number) {
+      tableColumnOffset = value;
+      storedLeft = columnPixelOffset(host, value);
+    },
+  };
+  function tableScope() {
+    return {
+      source: current.tableSource,
+      apply_filter: current.tableRespectFilters,
+      table_search: tableSearch,
+      ...(current.tableDisplayCell ? { display_cell: current.tableDisplayCell } : {}),
+      sort_by: current.tableSort,
+      descending: current.tableDescending,
+    };
+  }
   const tableSelection = new TableSelection({
     scope: () => ({
-      source: tableSource,
-      apply_filter: tableRespectFilters,
+      ...tableScope(),
       ...(tableSelectedOnly
-        ? {
-            filter: {
-              ...(tableRespectFilters ? hooks.snapshot().filter : {}),
-              selected_only: true,
-            },
-          }
+        ? { filter: { ...(current.tableRespectFilters ? hooks.snapshot().filter : {}), selected_only: true } }
         : {}),
-      table_search: tableSearch,
-      ...(tableDisplayCell ? { display_cell: tableDisplayCell } : {}),
-      sort_by: tableSort,
-      descending: tableDescending,
     }),
     workspace: () => hooks.snapshot().workspace_id,
     rowHeight: () => TABLE_ROW_HEIGHT,
     reveal: (id) => {
-      tableReveal = id;
+      current.tableReveal = id;
     },
     refresh: () => hooks.refresh(),
     error: (error) => toast(String(error), true),
   });
-  let tableReveal: string | null = null;
   const TABLE_ROW_HEIGHT = 32;
   const TABLE_WINDOW = 100;
   let tableScrollFrame = 0;
@@ -119,26 +120,20 @@ export function createAttributeTables(
   let visibleScope = "";
   // Stay below native browser scroll-height limits even for multi-million-row data.
   const tableRowUnit = () =>
-    Math.min(TABLE_ROW_HEIGHT, 32_000_000 / Math.max(1, tableTotal));
-  let tableScopeKey = "";
+    Math.min(TABLE_ROW_HEIGHT, 32_000_000 / Math.max(1, current.tableTotal));
   function resetTableScroll() {
-    page = 0;
+    current.page = 0;
     storedTop = 0;
     $(".table-scroll").scrollTop = 0;
   }
   function tablePageArguments() {
     return {
-      ...(tableReveal ? { reveal_id: tableReveal } : {}),
-      ...(tableDisplayCell ? { display_cell: tableDisplayCell } : {}),
-      source: tableSource,
-      apply_filter: tableRespectFilters,
+      ...(current.tableReveal ? { reveal_id: current.tableReveal } : {}),
+      ...tableScope(),
       selected_only: tableSelectedOnly,
-      sort_by: tableSort,
-      descending: tableDescending,
       column_offset: tableColumnOffset,
       column_limit: TABLE_COLUMN_WINDOW,
-      table_search: tableSearch,
-      offset: page * 50,
+      offset: current.page * 50,
       limit: TABLE_WINDOW,
     };
   }
@@ -155,7 +150,7 @@ export function createAttributeTables(
     tableSearch = input("#table-search");
     gisTable.search = tableSearch;
     tableSelection.anchor = tableSelection.activeId = null;
-    tableSerial++;
+    current.tableSerial++;
     $(".table-scroll").setAttribute("aria-busy", "true");
     changingScope = true;
     resetTableScroll();
@@ -173,51 +168,51 @@ export function createAttributeTables(
   function currentKey() {
     return gisTable.layerId
       ? `gis:${gisTable.layerId}`
-      : `events:${JSON.stringify([tableSource, tableDisplayCell])}`;
+      : `events:${JSON.stringify([current.tableSource, current.tableDisplayCell])}`;
   }
   host.addEventListener("table-column-resize", () => { saveTab(); hooks.changed?.(); });
   function captureTab(): AttributeTab {
     return {
       key: activeTab || currentKey(),
-      source: tableSource,
+      source: current.tableSource,
       gis: gisTable.layerId,
-      sort: tableSort,
-      descending: tableDescending,
-      filters: tableRespectFilters,
+      sort: current.tableSort,
+      descending: current.tableDescending,
+      filters: current.tableRespectFilters,
       selectedOnly: tableSelectedOnly,
       column: tableColumnOffset,
       columnCount: tableColumnCount,
       widths: captureColumnWidths(host),
       search: tableSearch,
-      page,
+      page: current.page,
       top: storedTop,
       left: storedLeft,
-      cell: tableDisplayCell,
-      reveal: tableReveal,
+      cell: current.tableDisplayCell,
+      reveal: current.tableReveal,
       anchor: tableSelection.anchor,
       active: tableSelection.activeId,
       gisState: gisTable.capture(),
     };
   }
   function saveTab() {
-    if (activeTab && tableOpen) tabs.set(activeTab, captureTab());
+    if (activeTab && current.tableOpen) tabs.set(activeTab, captureTab());
   }
   function applyTab(value: AttributeTab) {
-    tableSerial++;
+    current.tableSerial++;
     activeTab = value.key;
-    tableSource = value.source;
-    tableDisplayCell = value.cell;
-    tableSort = value.sort;
-    tableDescending = value.descending;
-    tableRespectFilters = value.filters;
+    current.tableSource = value.source;
+    current.tableDisplayCell = value.cell;
+    current.tableSort = value.sort;
+    current.tableDescending = value.descending;
+    current.tableRespectFilters = value.filters;
     tableSelectedOnly = value.selectedOnly === true;
     clearTimeout(searchTimer);
     tableColumnOffset = value.column;
     tableColumnCount = value.columnCount || 0;
     restoreColumnWidths(host, value.widths);
     tableSearch = value.search ?? value.gisState.search ?? "";
-    page = value.page;
-    tableReveal = value.reveal;
+    current.page = value.page;
+    current.tableReveal = value.reveal;
     storedTop = value.top;
     storedLeft = value.left;
     tableSelection.anchor = value.anchor;
@@ -238,19 +233,19 @@ export function createAttributeTables(
   function currentScopeKey() {
     const snapshot = hooks.snapshot();
     return JSON.stringify([
-      tableRespectFilters && !gisTable.layerId ? snapshot?.filter : null,
-      tableSource,
-      tableRespectFilters,
+      current.tableRespectFilters && !gisTable.layerId ? snapshot?.filter : null,
+      current.tableSource,
+      current.tableRespectFilters,
       tableSelectedOnly,
       tableSelectedOnly ? snapshot?.revision : null,
-      tableSort,
-      tableDescending,
-      tableDisplayCell,
+      current.tableSort,
+      current.tableDescending,
+      current.tableDisplayCell,
       tableSearch,
     ]);
   }
   function syncTabs() {
-    if (tableOpen && !activeTab) {
+    if (current.tableOpen && !activeTab) {
       activeTab = currentKey();
       tableSearch =
         tabs.get(activeTab)?.search ??
@@ -258,7 +253,7 @@ export function createAttributeTables(
       gisTable.search = tableSearch;
       ($("#table-search") as HTMLInputElement).value = tableSearch;
     }
-    tableScopeKey = currentScopeKey();
+    current.tableScopeKey = currentScopeKey();
     saveTab();
     const focusKey =
       $("#table-tabs").querySelector<HTMLElement>(":focus")?.dataset.tableTab;
@@ -298,7 +293,7 @@ export function createAttributeTables(
         const next = tabs.values().next().value;
         if (next) applyTab(next);
         else {
-          tableOpen = false;
+          current.tableOpen = false;
           gisTable.close();
         }
       }
@@ -310,7 +305,7 @@ export function createAttributeTables(
     const next = tabs.get(key);
     if (!next) return;
     applyTab(next);
-    tableOpen = true;
+    current.tableOpen = true;
     // Restore scroll after rows establish the new table's scroll extent.
     const position = { top: next.top, left: next.left };
     await table();
@@ -329,18 +324,33 @@ export function createAttributeTables(
       index = keys.indexOf(key);
     tabs.delete(key);
     if (activeTab === key) {
-      tableSerial++;
+      current.tableSerial++;
       gisTable.close();
       activeTab = null;
       const next = [...tabs.keys()][Math.min(index, tabs.size - 1)];
       if (next) return activate(next);
-      tableOpen = false;
-      tableReveal = null;
-      tableDisplayCell = null;
+      current.tableOpen = false;
+      current.tableReveal = null;
+      current.tableDisplayCell = null;
       tableSelection.anchor = tableSelection.activeId = null;
     }
     syncTabs();
     hooks.changed?.();
+    hooks.layout?.();
+  }
+  async function showNewTab(key: string) {
+    clearTimeout(searchTimer);
+    tableSelection.anchor = tableSelection.activeId = null;
+    tableColumnOffset = tableColumnCount = 0;
+    tableSearch = "";
+    ($("#table-search") as HTMLInputElement).value = "";
+    current.tableReveal = null;
+    activeTab = key;
+    current.tableOpen = true;
+    resetTableScroll();
+    storedLeft = 0;
+    $(".table-scroll").scrollLeft = 0;
+    await table();
     hooks.layout?.();
   }
   async function openAttributes(
@@ -352,54 +362,28 @@ export function createAttributeTables(
     if (tabs.has(key)) return activate(key);
     restoreColumnWidths(host);
     gisTable.close();
-    tableSelection.anchor = tableSelection.activeId = null;
-    tableSource = source;
-    tableDisplayCell = cell;
-    tableColumnOffset = 0;
-    tableColumnCount = 0;
-    tableSearch = "";
-    clearTimeout(searchTimer);
-    ($("#table-search") as HTMLInputElement).value = "";
-    tableRespectFilters = true;
+    current.tableSource = source;
+    current.tableDisplayCell = cell;
+    current.tableRespectFilters = true;
     tableSelectedOnly = false;
-    tableSort = "time";
-    tableDescending = false;
-    tableReveal = null;
-    activeTab = key;
-    tableOpen = true;
-    resetTableScroll();
-    storedLeft = 0;
-    $(".table-scroll").scrollLeft = 0;
-    await table();
-    hooks.layout?.();
+    current.tableSort = "time";
+    current.tableDescending = false;
+    await showNewTab(key);
   }
   async function openGisAttributes(id: string) {
     saveTab();
     const key = `gis:${id}`;
     if (tabs.has(key)) return activate(key);
     restoreColumnWidths(host);
-    clearTimeout(searchTimer);
     gisTable.open(id);
-    tableColumnOffset = 0;
-    tableColumnCount = 0;
-    tableSearch = "";
-    tableSelection.anchor = tableSelection.activeId = null;
-    tableDisplayCell = null;
-    tableReveal = null;
-    activeTab = key;
-    tableOpen = true;
-    resetTableScroll();
-    storedLeft = 0;
-    $(".table-scroll").scrollLeft = 0;
-    ($("#table-search") as HTMLInputElement).value = "";
-    await table();
-    hooks.layout?.();
+    current.tableDisplayCell = null;
+    await showNewTab(key);
   }
   function capture(): AttributeTableState {
     saveTab();
     return {
       workspace: hooks.snapshot()?.workspace_id || workspaceId,
-      open: tableOpen,
+      open: current.tableOpen,
       active: activeTab,
       tabs: [...tabs.values()],
     };
@@ -408,11 +392,11 @@ export function createAttributeTables(
     if (state.workspace !== hooks.snapshot().workspace_id) return;
     receiving = true;
     try {
-      tableSerial++;
+      current.tableSerial++;
       workspaceId = state.workspace;
       tabs = new Map(state.tabs.map((value) => [value.key, value]));
       activeTab = state.active;
-      tableOpen = state.open;
+      current.tableOpen = state.open;
       const value = tabs.get(activeTab || "");
       if (value) applyTab(value);
       await table();
@@ -468,21 +452,21 @@ export function createAttributeTables(
       workspaceId = workspace;
     }
     pruneTabs();
-    const generation = ++tableSerial;
+    const generation = ++current.tableSerial;
     syncTabs();
     if (!receiving && notify) hooks.changed?.();
-    if (hooks.suspended?.() || !tableOpen) return;
+    if (hooks.suspended?.() || !current.tableOpen) return;
     const scroll = $(".table-scroll");
     const scope = JSON.stringify([
       workspace,
       activeTab,
       tableSearch,
-      tableSort,
-      tableDescending,
-      tableRespectFilters,
+      current.tableSort,
+      current.tableDescending,
+      current.tableRespectFilters,
       tableSelectedOnly,
       tableSelectedOnly ? hooks.snapshot().revision : null,
-      tableRespectFilters && !gisTable.layerId ? hooks.snapshot().filter : null,
+      current.tableRespectFilters && !gisTable.layerId ? hooks.snapshot().filter : null,
       gisTable.sort,
       gisTable.descending,
     ]);
@@ -501,9 +485,9 @@ export function createAttributeTables(
         $("#table-selected-option").hidden = true;
         $("#table-all").hidden = false;
         host.setAttribute("aria-label", `GIS · ${layer.name}`);
-        const r = await gisTable.render(layer, page * 50, tableColumnOffset);
-        if (!r || generation !== tableSerial) return;
-        tableTotal = r.count;
+        const r = await gisTable.render(layer, current.page * 50, tableColumnOffset);
+        if (!r || generation !== current.tableSerial) return;
+        current.tableTotal = r.count;
         tableColumnCount = r.total_columns;
         if (
           tableColumnOffset >
@@ -527,11 +511,11 @@ export function createAttributeTables(
         if (!receiving && notify) hooks.changed?.();
         return;
       }
-      const requestedWindow = page;
+      const requestedWindow = current.page;
       const r =
         preloaded || (await call("attribute_table", tablePageArguments()));
-      if (generation !== tableSerial) return;
-      if (!tableReveal && requestedWindow !== page) return;
+      if (generation !== current.tableSerial) return;
+      if (!current.tableReveal && requestedWindow !== current.page) return;
       const exactSelected = new Set(
         selectedIds ||
           (
@@ -540,19 +524,19 @@ export function createAttributeTables(
             })
           ).selected,
       );
-      if (generation !== tableSerial) return;
-      const reveal = tableReveal;
+      if (generation !== current.tableSerial) return;
+      const reveal = current.tableReveal;
       if (reveal && r.reveal_found !== undefined) {
-        tableReveal = null;
+        current.tableReveal = null;
         if (r.reveal_found === false)
           toast(
             "Selected event is outside this table’s source or filter scope. Adjust the table source or workspace filters to reveal it.",
           );
       }
-      page = Math.floor(r.offset / 50);
-      tableTotal = r.count;
-      if (page > 0 && page * 50 >= tableTotal) {
-        page = Math.max(0, Math.ceil(tableTotal / 50) - 1);
+      current.page = Math.floor(r.offset / 50);
+      current.tableTotal = r.count;
+      if (current.page > 0 && current.page * 50 >= current.tableTotal) {
+        current.page = Math.max(0, Math.ceil(current.tableTotal / 50) - 1);
         return table();
       }
       tableColumnCount = r.total_columns;
@@ -564,9 +548,9 @@ export function createAttributeTables(
       }
       host.setAttribute(
         "aria-label",
-        tableDisplayCell
+        current.tableDisplayCell
           ? "Display cell members"
-          : tableSource || "All sources",
+          : current.tableSource || "All sources",
       );
       // Read the live viewport after asynchronous reads, before patching rows.
       // A playback response must not restore a position from before a wheel event.
@@ -577,11 +561,11 @@ export function createAttributeTables(
       $("#table-selected-option").hidden = false;
       ($("#table-selected-only") as HTMLInputElement).checked =
         tableSelectedOnly;
-      $("#table-all").hidden = tableSource === null;
+      $("#table-all").hidden = current.tableSource === null;
       ($("#table-respect-filters") as HTMLInputElement).checked =
-        tableRespectFilters;
+        current.tableRespectFilters;
       $("#table-count").textContent =
-        `${tableTotal.toLocaleString()} ${tableSelectedOnly ? "selected events" : "events"}${r.columns_limited ? " · first 512 source fields" : ""}`;
+        `${current.tableTotal.toLocaleString()} ${tableSelectedOnly ? "selected events" : "events"}${r.columns_limited ? " · first 512 source fields" : ""}`;
       const columns = r.columns as string[];
       const titles: Record<string, string> = {
         time: "Time / UTC",
@@ -613,7 +597,7 @@ export function createAttributeTables(
       );
       tableMarkup(
         $("#table-head"),
-        `<tr>${window.before("th")}${headers.map(([c, title], i) => `<th aria-colindex="${tableColumnOffset + i + 1}" aria-sort="${tableSort === c ? (tableDescending ? "descending" : "ascending") : "none"}"><button data-table-sort="${esc(c)}" aria-label="Sort by ${esc(c)}" title="${esc(title)}">${esc(title)}${tableSort === c ? (tableDescending ? " ↓" : " ↑") : ""}</button>${columnResizeHandle(tableColumnOffset + i)}</th>`).join("")}${window.after("th")}</tr>`,
+        `<tr>${window.before("th")}${headers.map(([c, title], i) => `<th aria-colindex="${tableColumnOffset + i + 1}" aria-sort="${current.tableSort === c ? (current.tableDescending ? "descending" : "ascending") : "none"}"><button data-table-sort="${esc(c)}" aria-label="Sort by ${esc(c)}" title="${esc(title)}">${esc(title)}${current.tableSort === c ? (current.tableDescending ? " ↓" : " ↑") : ""}</button>${columnResizeHandle(tableColumnOffset + i)}</th>`).join("")}${window.after("th")}</tr>`,
       );
       const hadTableFocus = !!document.activeElement?.closest(
         "#table-body [data-event]",
@@ -628,16 +612,16 @@ export function createAttributeTables(
           (r.events
             .map(
               (e: any, index: number) =>
-                `<tr tabindex="${e.id === tableSelection.activeId || (!tableSelection.activeId && index === 0) ? 0 : -1}" aria-rowindex="${page * 50 + index + 2}" data-event="${esc(e.id)}" aria-selected="${exactSelected.has(e.id)}" class="${exactSelected.has(e.id) ? "selected" : ""}">${window.before("td")}${columns.map((c, i) => `<td aria-colindex="${tableColumnOffset + i + 1}" title="${esc(value(e, c))}">${esc(value(e, c))}</td>`).join("")}${window.after("td")}</tr>`,
+                `<tr tabindex="${e.id === tableSelection.activeId || (!tableSelection.activeId && index === 0) ? 0 : -1}" aria-rowindex="${current.page * 50 + index + 2}" data-event="${esc(e.id)}" aria-selected="${exactSelected.has(e.id)}" class="${exactSelected.has(e.id) ? "selected" : ""}">${window.before("td")}${columns.map((c, i) => `<td aria-colindex="${tableColumnOffset + i + 1}" title="${esc(value(e, c))}">${esc(value(e, c))}</td>`).join("")}${window.after("td")}</tr>`,
             )
             .join("") ||
             `<tr><td colspan="${window.span}">No events in this scope.</td></tr>`) +
-          spacer(Math.max(0, tableTotal - r.offset - r.events.length)),
+          spacer(Math.max(0, current.tableTotal - r.offset - r.events.length)),
         "data-event",
       );
       $(".table-scroll table").setAttribute(
         "aria-rowcount",
-        String(tableTotal + 1),
+        String(current.tableTotal + 1),
       );
       if (hadTableFocus && tableSelection.activeId) {
         const active = Array.from(
@@ -658,7 +642,7 @@ export function createAttributeTables(
       saveTab();
       if (!receiving && notify) hooks.changed?.();
     } finally {
-      if (generation === tableSerial) {
+      if (generation === current.tableSerial) {
         scroll.setAttribute("aria-busy", "false");
         changingScope = false;
       }
@@ -668,15 +652,15 @@ export function createAttributeTables(
     const b = (e.target as Element).closest<HTMLElement>("[data-table-sort]");
     if (!b) return;
     const c = b.dataset.tableSort!;
-    tableDescending = tableSort === c ? !tableDescending : false;
-    tableSort = c;
+    current.tableDescending = current.tableSort === c ? !current.tableDescending : false;
+    current.tableSort = c;
     tableSelection.anchor = null;
     tableSelection.activeId = null;
     resetTableScroll();
     table().catch((e) => toast(String(e), true));
   });
   $("#table-respect-filters").addEventListener("change", () => {
-    tableRespectFilters = check("#table-respect-filters");
+    current.tableRespectFilters = check("#table-respect-filters");
     tableSelection.anchor = null;
     tableSelection.activeId = null;
     resetTableScroll();
@@ -686,12 +670,12 @@ export function createAttributeTables(
   $("#table-selected-only").addEventListener("change", () => {
     tableSelectedOnly = check("#table-selected-only");
     tableSelection.anchor = tableSelection.activeId = null;
-    tableReveal = null;
+    current.tableReveal = null;
     resetTableScroll();
     table().catch(hooks.error);
   });
   function scheduleScroll(event?: Event) {
-    if (!tableOpen || hooks.suspended?.() || receiving) return;
+    if (!current.tableOpen || hooks.suspended?.() || receiving) return;
     if (event?.type === "scroll") {
       storedTop = $(".table-scroll").scrollTop;
       storedLeft = $(".table-scroll").scrollLeft;
@@ -701,7 +685,7 @@ export function createAttributeTables(
       tableScrollFrame = 0;
       // Detaching or receiving tab state can happen after this frame was queued.
       // A hidden/unfinished table reports zero scroll and must not replace it.
-      if (!tableOpen || hooks.suspended?.() || receiving) return;
+      if (!current.tableOpen || hooks.suspended?.() || receiving) return;
       storedTop = $(".table-scroll").scrollTop;
       storedLeft = $(".table-scroll").scrollLeft;
       const nextPage = Math.floor(
@@ -715,25 +699,25 @@ export function createAttributeTables(
         host,
       );
       if (
-        (nextPage === page || tableReveal) &&
+        (nextPage === current.page || current.tableReveal) &&
         nextColumn === tableColumnOffset
       ) {
         saveTab();
         if (!receiving) hooks.changed?.();
         return;
       }
-      if (!tableReveal) page = nextPage;
+      if (!current.tableReveal) current.page = nextPage;
       tableColumnOffset = nextColumn;
       if (tableScrollLoading) return;
       tableScrollLoading = true;
       void (async () => {
         try {
           for (;;) {
-            const requested = `${page}:${tableColumnOffset}:${activeTab}:${tableSearch}`;
+            const requested = `${current.page}:${tableColumnOffset}:${activeTab}:${tableSearch}`;
             await table();
             if (
               requested ===
-              `${page}:${tableColumnOffset}:${activeTab}:${tableSearch}`
+              `${current.page}:${tableColumnOffset}:${activeTab}:${tableSearch}`
             )
               break;
           }
@@ -756,7 +740,7 @@ export function createAttributeTables(
     { capture: true },
   );
   tableSelection.bind($("#table-body"), $(".table-scroll"), $("#table-head"));
-  return {
+  return Object.assign(current, {
     gisTable,
     tableSelection,
     render: table,
@@ -770,89 +754,13 @@ export function createAttributeTables(
     beginRestore() {
       saveTab();
       activeTab = null;
-      tableSerial++;
+      current.tableSerial++;
     },
     resetTabs() {
       tabs.clear();
       activeTab = null;
-      tableSerial++;
+      current.tableSerial++;
     },
-    get page() {
-      return page;
-    },
-    set page(value: typeof page) {
-      page = value;
-    },
-    get tableOpen() {
-      return tableOpen;
-    },
-    set tableOpen(value: typeof tableOpen) {
-      tableOpen = value;
-    },
-    get tableDisplayCell() {
-      return tableDisplayCell;
-    },
-    set tableDisplayCell(value: typeof tableDisplayCell) {
-      tableDisplayCell = value;
-    },
-    get tableColumnOffset() {
-      return tableColumnOffset;
-    },
-    set tableColumnOffset(value: typeof tableColumnOffset) {
-      tableColumnOffset = value;
-      storedLeft = columnPixelOffset(host, value);
-    },
-    get tableSource() {
-      return tableSource;
-    },
-    set tableSource(value: typeof tableSource) {
-      tableSource = value;
-    },
-    get tableRespectFilters() {
-      return tableRespectFilters;
-    },
-    set tableRespectFilters(value: typeof tableRespectFilters) {
-      tableRespectFilters = value;
-    },
-    get tableSort() {
-      return tableSort;
-    },
-    set tableSort(value: typeof tableSort) {
-      tableSort = value;
-    },
-    get tableDescending() {
-      return tableDescending;
-    },
-    set tableDescending(value: typeof tableDescending) {
-      tableDescending = value;
-    },
-    get tableTotal() {
-      return tableTotal;
-    },
-    set tableTotal(value: typeof tableTotal) {
-      tableTotal = value;
-    },
-    get tableSerial() {
-      return tableSerial;
-    },
-    set tableSerial(value: typeof tableSerial) {
-      tableSerial = value;
-    },
-    get tableReveal() {
-      return tableReveal;
-    },
-    set tableReveal(value: typeof tableReveal) {
-      tableReveal = value;
-    },
-    get tableSearch() {
-      return tableSearch;
-    },
-    get tableScopeKey() {
-      return tableScopeKey;
-    },
-    set tableScopeKey(value: typeof tableScopeKey) {
-      tableScopeKey = value;
-    },
-  };
+  });
 }
 export type AttributeTables = ReturnType<typeof createAttributeTables>;

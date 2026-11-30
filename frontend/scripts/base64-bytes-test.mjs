@@ -1,19 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import fs from "node:fs";
-import ts from "typescript";
-const source = ts.transpileModule(
-  fs.readFileSync(new URL("../src/base64-bytes.ts", import.meta.url), "utf8"),
-  {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  },
-).outputText;
-const { base64Bytes } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { base64Bytes } = await loadModule("base64-bytes");
 const descriptor = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
 const native = Uint8Array.fromBase64;
 function withDecoder(value, run) {

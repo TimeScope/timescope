@@ -1,31 +1,16 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 import path from "node:path";
 import assert from "node:assert/strict";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-const root = path.resolve(import.meta.dirname, "../.."),
-  out =
+const out =
     process.env.CHRONOSCOPE_QA_DATA_DIR ||
     path.join(root, ".qa/charts-timezone");
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex");
-fs.writeFileSync(out + "/token", token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || root + "/target/debug/chronoscope",
-  [
-    "--data-dir",
-    out + "/profile",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    out + "/token",
-    "--frontend",
-    root + "/frontend/dist",
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(out + "/profile", {
+  tokenFile: out + "/token",
+});
 let browser;
 let report = {
   passed: false,
@@ -35,20 +20,10 @@ let report = {
   checks: [],
 };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const setup = async (id, config) => {
     await api("demo_open", { id });
-    const p = await api("preferences");
-    await api("preferences", {
-      preferences: {
-        ...p,
-        basemap: "none",
-        map: { ...p.map, enabled: false },
-        map_layers: [],
-        theme: "dark",
-      },
-    });
+    await useOfflineMaps(api, { theme: "dark" });
     await api("view_set", {
       mode: "map",
       inspector_tab: "charts",
@@ -138,10 +113,7 @@ try {
   report.failure = String(error.stack || error);
   throw error;
 } finally {
-  fs.writeFileSync(
-    out + "/report.json",
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(out + "/report.json", report);
   await browser?.close();
   server.kill();
 }

@@ -114,6 +114,12 @@ SwiftShader deliberately will therefore fail a hardware-only benchmark. Runtime
 receipts record the selected backend, and benchmark reports retain the actual
 WebGL renderer. A backend name alone is not evidence of hardware acceleration.
 
+The `vfx-full-app` suite runs both playback modes in one hardware-backed Chrome session
+with browser frame limiting disabled. Its 1.30× gate measures render-loop
+throughput with the same workload and graphics quality for both modes.
+`CHRONOSCOPE_VFX_FUNCTIONAL_ONLY=1` runs the workspace and playback assertions
+with ordinary display pacing.
+
 For a full Linux release check on a verified hardware GPU and installed Chrome:
 
 ```sh

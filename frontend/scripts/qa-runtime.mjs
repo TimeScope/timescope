@@ -5,10 +5,20 @@ import fs from "node:fs";
 import { rm } from "node:fs/promises";
 import { once } from "node:events";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { browserOptions, runPaths } from "./qa-config.mjs";
 
 export const root = path.resolve(import.meta.dirname, "../..");
+
+export function recordCheck(report, entry) {
+  report.checks.push(entry);
+  console.log("PASS", typeof entry === "string" ? entry : entry.name);
+}
+
+export function writeJsonReport(file, report, { newline = true } = {}) {
+  fs.writeFileSync(file, JSON.stringify(report, null, 2) + (newline ? "\n" : ""));
+}
+
 const name = path.basename(process.argv[1] || "browser", ".mjs");
 const runId = process.env.CHRONOSCOPE_QA_RUN_ID || randomUUID();
 export const qaPaths = runPaths(root, name, {
@@ -55,6 +65,46 @@ export function spawn(command, args, options) {
   child.once("exit", () => children.delete(child));
   publish();
   return child;
+}
+
+// Start the same authenticated loopback bridge used by each browser suite.
+// Suites own their profile and teardown; some keep the token outside the profile.
+export function startLocalServer(
+  dataDir,
+  {
+    demo = false,
+    tokenFile = path.join(dataDir, "token"),
+    cli = process.env.CHRONOSCOPE_CLI ||
+      path.join(root, "target/debug/chronoscope"),
+    frontend = path.join(root, "frontend/dist"),
+    project,
+    cwd,
+  } = {},
+) {
+  const token = randomBytes(32).toString("hex");
+  fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+  const server = spawn(
+    cli,
+    [
+      "--data-dir",
+      dataDir,
+      ...(demo ? ["--demo-data"] : []),
+      ...(project ? ["--project", project] : []),
+      "serve",
+      "--listen",
+      "127.0.0.1:0",
+      "--token-file",
+      tokenFile,
+      "--frontend",
+      frontend,
+    ],
+    { ...(cwd ? { cwd } : {}), stdio: ["ignore", "ignore", "pipe"] },
+  );
+  async function connect() {
+    const url = await localServerUrl(server);
+    return { url, api: createApi(url, token) };
+  }
+  return { server, token, tokenFile, connect };
 }
 
 export async function removeServerProfile(server, profile) {

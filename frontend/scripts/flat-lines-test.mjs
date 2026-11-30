@@ -1,28 +1,13 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
 import {
   Cartesian3,
   Geometry,
   GeometryInstance,
   GeometryPipeline,
 } from "cesium";
-const code = ts
-  .transpileModule(
-    fs.readFileSync(new URL("../src/flat-lines.ts", import.meta.url), "utf8"),
-    {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
-      },
-    },
-  )
-  .outputText.replace(
-    'from "cesium"',
-    `from ${JSON.stringify(import.meta.resolve("cesium"))}`,
-  );
-const { flatLineGeometry } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+import { loadModule } from "./test-modules.mjs";
+const { flatLineGeometry } = await loadModule("flat-lines", (code) =>
+  code.replace('from "cesium"', `from ${JSON.stringify(import.meta.resolve("cesium"))}`),
 );
 for (const lons of [
   [-106, 12],

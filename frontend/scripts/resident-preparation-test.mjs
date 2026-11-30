@@ -1,27 +1,15 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { parseSource, transpile } from "./test-modules.mjs";
 
-const source = fs.readFileSync(
-  new URL("../src/resident-playback.ts", import.meta.url),
-  "utf8",
-);
-const ast = ts.createSourceFile(
-  "resident-playback.ts",
-  source,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TS,
-);
+const ast = parseSource("resident-playback");
 const klass = ast.statements.find((node) => ts.isClassDeclaration(node));
 const method = klass.members
   .find((node) => node.name?.getText(ast) === "prepare")
   .getText(ast);
-const code = ts.transpileModule(`const prepare = ({ ${method} }).prepare;`, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const code = transpile(`const prepare = ({ ${method} }).prepare;`);
 
 function harness(readyAfter = Infinity) {
   let now = 0,

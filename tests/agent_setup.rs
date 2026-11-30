@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{
     agent::{self, access},
     engine::Engine,
@@ -31,13 +32,7 @@ fn cli(data: &Path, args: &[&str]) -> Value {
 #[test]
 fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Arc::new(
-        Engine::new(
-            Project::new(chronoscope::demo::dataset()),
-            dir.path().into(),
-        )
-        .unwrap(),
-    );
+    let engine = Arc::new(support::demo_engine(dir.path()));
     let stop = Arc::new(AtomicBool::new(false));
     let polling = stop.clone();
     let target = engine.clone();

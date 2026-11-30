@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{
     engine::Engine,
     model::{Dataset, Filter},
@@ -77,11 +78,7 @@ fn sidebar_columns_filter_exact_records_without_changing_entity_identities() {
 #[test]
 fn field_filter_validation_and_empty_values_are_explicit() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     assert!(engine
         .invoke(
             "filter",

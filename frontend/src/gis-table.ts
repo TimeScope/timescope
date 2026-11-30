@@ -1,13 +1,7 @@
 import { columnWindow, fitColumnWidths, columnResizeHandle, TABLE_COLUMN_WINDOW } from "./table-columns";
 import { call } from "./bridge";
-import { tableMarkup, tableRows } from "./table-dom";
+import { escapeTableHtml as esc, tableMarkup, tableRows } from "./table-dom";
 import type { GisLayer, GisFeature } from "./gis";
-const esc = (s: unknown) =>
-  String(s ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 /** Shares the desktop's continuous table surface without coercing timeless GIS rows into Events. */
 export class GisTable {
   layerId: string | null = null;

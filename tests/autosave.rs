@@ -1,13 +1,13 @@
+#[path = "support/recovery.rs"]
+mod recovery;
+mod support;
 use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
 use std::path::PathBuf;
-fn engine(dir: &std::path::Path) -> Engine {
-    Engine::new(Project::new(chronoscope::demo::dataset()), dir.into()).unwrap()
-}
 #[test]
 fn automatic_copies_preserve_rows_context_and_reuse_one_document_path() {
     let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
+    let e = support::demo_engine(dir.path());
     assert_eq!(
         e.invoke("preferences", json!({})).unwrap()["auto_save_unsaved"],
         true
@@ -59,7 +59,7 @@ fn automatic_copies_preserve_rows_context_and_reuse_one_document_path() {
 #[test]
 fn disabled_preference_is_global_and_original_documents_are_never_overwritten() {
     let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
+    let e = support::demo_engine(dir.path());
     let original = dir.path().join("original.chronoscope");
     e.invoke("save", json!({"path":original})).unwrap();
     let bytes = std::fs::read(&original).unwrap();
@@ -86,40 +86,14 @@ fn disabled_preference_is_global_and_original_documents_are_never_overwritten() 
 }
 #[test]
 fn abandoned_checkpoints_become_documents_without_replacing_the_active_workspace() {
-    use std::{
-        io::{BufRead, Write},
-        process::{Command, Stdio},
-    };
     let dir = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
-        .args([
-            "--demo-data",
-            "--data-dir",
-            dir.path().to_str().unwrap(),
-            "session",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
-    for (command, args) in [
-        ("edit", json!({"id":"1","changes":{"note":"crashed work"}})),
-        ("recovery_checkpoint", json!({})),
-    ] {
-        writeln!(input, "{}", json!({"command":command,"args":args})).unwrap();
-        input.flush().unwrap();
-        let mut line = String::new();
-        output.read_line(&mut line).unwrap();
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
-            true
-        );
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
+    recovery::crash_demo_session(
+        dir.path(),
+        &[
+            ("edit", json!({"id":"1","changes":{"note":"crashed work"}})),
+            ("recovery_checkpoint", json!({})),
+        ],
+    );
     let e = Engine::new(Project::new(Dataset::default()), dir.path().into()).unwrap();
     let before = e.invoke("snapshot", json!({})).unwrap();
     let archived = e.invoke("recovery_archive", json!({})).unwrap();
@@ -148,7 +122,7 @@ fn abandoned_checkpoints_become_documents_without_replacing_the_active_workspace
 #[test]
 fn saving_failure_retains_crash_protection_and_active_sessions_are_excluded() {
     let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
+    let e = support::demo_engine(dir.path());
     e.invoke("edit", json!({"id":"1","changes":{"note":"keep me"}}))
         .unwrap();
     std::fs::create_dir(dir.path().join("Documents")).unwrap();
@@ -158,7 +132,7 @@ fn saving_failure_retains_crash_protection_and_active_sessions_are_excluded() {
         e.invoke("workspace_status", json!({})).unwrap()["dirty"],
         true
     );
-    let other = engine(dir.path());
+    let other = support::demo_engine(dir.path());
     assert_eq!(
         other.invoke("recovery_archive", json!({})).unwrap()["archived"],
         json!([])

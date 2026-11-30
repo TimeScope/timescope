@@ -1,16 +1,10 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 // Offline integration: actual Rust bridge + browser renderer + local SI fixture.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
-const root = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../..",
-);
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/assistant/data");
 const out =
@@ -18,33 +12,16 @@ const out =
   path.join(root, ".qa/assistant/screenshots");
 fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex");
-fs.writeFileSync(path.join(dir, "token"), token, { mode: 0o600 });
-const cli =
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope");
-const server = spawn(
-  cli,
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    path.join(dir, "token"),
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 let browser,
   mock,
   remote,
   siRequests = 0;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("preferences", {
     preferences: {
       basemap: "none",
@@ -152,8 +129,7 @@ try {
     const x = Math.round(rect.left + pixel.x);
     const y = Math.round(rect.top + pixel.y);
     if (document.elementFromPoint(x, y) !== canvas) return false;
-    const picked = v.orbitAt(x - rect.left, y - rect.top) ||
-      v.pickId(x - rect.left, y - rect.top);
+    const picked = v.pickId(x - rect.left, y - rect.top);
     return picked?.kind === "event" && picked.id === id && { x, y, id };
   }, glyphs.inferredIds[0]);
   const target = await targetHandle.jsonValue();

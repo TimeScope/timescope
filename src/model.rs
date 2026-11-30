@@ -200,7 +200,25 @@ pub struct GeoBounds {
     pub west: f64,
     pub east: f64,
 }
+impl From<[f64; 4]> for GeoBounds {
+    fn from([west, south, east, north]: [f64; 4]) -> Self {
+        Self {
+            west,
+            south,
+            east,
+            north,
+        }
+    }
+}
 impl GeoBounds {
+    /// A west edge east of the east edge crosses the antimeridian.
+    pub(crate) fn valid(&self) -> bool {
+        (-90. ..=90.).contains(&self.south)
+            && (-90. ..=90.).contains(&self.north)
+            && self.south <= self.north
+            && (-180. ..=180.).contains(&self.west)
+            && (-180. ..=180.).contains(&self.east)
+    }
     pub fn contains(&self, lat: f64, lon: f64) -> bool {
         lat >= self.south
             && lat <= self.north

@@ -229,19 +229,20 @@ export class DroppedFiles {
       },
       ...(!displayOnly(entry.format) && entry.kind === "gis"
         ? {
-            display: async () => {
-              if (this.moving) return;
-              this.moving = true;
-              try {
-                await this.addReference(entry);
-              } finally {
-                this.moving = false;
-              }
-              await this.advance(index);
-            },
+            display: () => this.displayAndAdvance(entry, index),
           }
         : {}),
     });
+  }
+  private async displayAndAdvance(entry: Entry, index: number) {
+    if (this.moving) return;
+    this.moving = true;
+    try {
+      await this.addReference(entry);
+    } finally {
+      this.moving = false;
+    }
+    await this.advance(index);
   }
   private async addReference(entry: Entry) {
     this.assertWorkspace();
@@ -269,16 +270,7 @@ export class DroppedFiles {
       entry.kind === "gis" &&
       !displayOnly(entry.format)
     )
-      entry.navigation.display = async () => {
-        if (this.moving) return;
-        this.moving = true;
-        try {
-          await this.addReference(entry);
-        } finally {
-          this.moving = false;
-        }
-        await this.advance(index);
-      };
+      entry.navigation.display = () => this.displayAndAdvance(entry, index);
     const navigation = this.navigation(index);
     navigation.handled = terminal(entry);
     if (terminal(entry)) {

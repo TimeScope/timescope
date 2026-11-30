@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
-const source = ts.transpileModule(
-  fs.readFileSync(new URL("../src/time-axis.ts", import.meta.url), "utf8"),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { timeElevationFraction } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { timeElevationFraction } = await loadModule("time-axis");
 const lo = Date.parse("2026-10-15T23:00:00Z") / 1000;
 const hi = lo + 7200;
 

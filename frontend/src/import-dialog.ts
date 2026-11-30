@@ -3,7 +3,6 @@ import { runJob, isCancellation } from "./operation-job";
 import type { EngineContracts } from "./contracts";
 import { escape as esc, displayTime as time } from "./types";
 import "./workflow-dialogs.css";
-import { inputSize } from "./file-preflight";
 import {
   mountImportNavigation,
   type ImportNavigation,

@@ -1,12 +1,11 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Native WebGL loss/restoration with real Rust records and locally generated terrain/raster fixtures.
 import { PNG } from "pngjs";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const contextMode = process.env.CHRONOSCOPE_QA_CONTEXT_MODE || "space-time";
 const recoveryRace = process.env.CHRONOSCOPE_QA_CONTEXT_RACE === "1";
 assert(["space-time", "map", "globe"].includes(contextMode));
@@ -17,25 +16,10 @@ const out =
   process.env.CHRONOSCOPE_QA_SCREENSHOTS || path.join(dir, "screenshots");
 fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = {
   passed: false,
   publicRequests: 0,
@@ -48,13 +32,9 @@ const report = {
 };
 let browser, page;
 const write = () =>
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("preferences", {
     preferences: {
       ...(await api("preferences")),
@@ -113,13 +93,7 @@ try {
   page = await browser.newPage({ viewport: { width: 1600, height: 1050 } });
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", async (route) => {
-    const target = route.request().url();
-    if (/^https?:/.test(target) && !target.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
+  await blockExternalRequests(page, url, () => report.publicRequests++);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     (expected) =>

@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{
     coordinates::{self, Coordinate},
     engine::Engine,
@@ -117,7 +118,7 @@ fn wmts_rejects_xml_entity_expansion_and_unsupported_schemes() {
 #[test]
 fn engine_edit_undo_and_exact_string_ids() {
     let d = tempfile::tempdir().unwrap();
-    let e = Engine::new(Project::new(chronoscope::demo::dataset()), d.path().into()).unwrap();
+    let e = support::demo_engine(d.path());
     e.invoke("select", json!({"ids":["1"]})).unwrap();
     e.invoke("edit", json!({"id":"1","changes":{"entity":"Edited"}}))
         .unwrap();
@@ -148,7 +149,7 @@ fn engine_edit_undo_and_exact_string_ids() {
 #[test]
 fn mcp_negotiates_lists_tools_and_enforces_root() {
     let d = tempfile::tempdir().unwrap();
-    let e = Engine::new(Project::new(chronoscope::demo::dataset()), d.path().into()).unwrap();
+    let e = support::demo_engine(d.path());
     let root = d.path().canonicalize().unwrap();
     let init=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})).unwrap();
     assert_eq!(init["result"]["protocolVersion"], "2025-06-18");

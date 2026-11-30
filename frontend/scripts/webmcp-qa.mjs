@@ -1,4 +1,5 @@
-import { chromium, spawn, localServerUrl } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, localServerUrl, root, qaPaths } from "./qa-runtime.mjs";
 // Archived opt-in bridge QA. Requires a CLI built with experimental-browser-webmcp.
 import { createServer } from "node:http";
 
@@ -6,29 +7,9 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../.."),
-  dir = path.resolve(
-    process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/webmcp"),
-  );
+const dir = qaPaths.data;
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex");
-fs.writeFileSync(path.join(dir, "token"), token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    path.join(dir, "token"),
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, token } = startLocalServer(dir, { demo: true });
 let browser, fixture;
 try {
   const url = await localServerUrl(server);
@@ -194,19 +175,9 @@ try {
   const records = tools.find((t) => t.definition.name === "records"),
     action = tools.find((t) => t.definition.name === "action"),
     slow = tools.find((t) => t.definition.name === "slow");
-  const captures = path.resolve(
-    process.env.CHRONOSCOPE_QA_SCREENSHOTS || path.join(dir, "screenshots"),
-  );
+  const captures = qaPaths.screenshots;
   fs.mkdirSync(captures, { recursive: true });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-    },
-  });
+  await useOfflineMaps(api);
   const app = await browser.newPage({
     viewport: { width: 1920, height: 1080 },
   });

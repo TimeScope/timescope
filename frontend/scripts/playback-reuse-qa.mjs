@@ -1,21 +1,12 @@
+import { blockExternalRequests, openWorkspacePage } from "./workspace-qa-helpers.mjs";
 // Real production renderer, local bridge, controlled playback clock. Timings
 // cover packet installation and explicit renders, not physical-GPU/native FPS.
-import {
-  chromium,
-  spawn,
-  localServerUrl,
-  createApi,
-  qaPaths,
-} from "./qa-runtime.mjs";
-import { randomBytes } from "node:crypto";
+import { chromium, startLocalServer, qaPaths, writeJsonReport } from "./qa-runtime.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
-const root = path.resolve(import.meta.dirname, "../..");
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(qaPaths.data, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+
 const baseline = process.env.CHRONOSCOPE_PLAYBACK_BASELINE === "1";
 const visualOnly = process.env.CHRONOSCOPE_PLAYBACK_VISUAL_ONLY === "1";
 const loadOnly = process.env.CHRONOSCOPE_PLAYBACK_LOAD_ONLY === "1";
@@ -29,22 +20,10 @@ assert(
     pairedTrailPixels <= 20,
 );
 const paired = process.env.CHRONOSCOPE_PLAYBACK_PAIRED === "1" || tracksPaired;
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    qaPaths.data,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(qaPaths.data, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = {
   passed: false,
   baseline,
@@ -59,8 +38,7 @@ const report = {
 };
 let browser;
 try {
-  const url = await localServerUrl(server),
-    api = createApi(url, token);
+  const { url, api } = await connect();
   const prefs = await api("preferences");
   await api("preferences", {
     preferences: {
@@ -83,16 +61,8 @@ try {
   });
   page.setDefaultTimeout(120000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (route) => {
-    const u = route.request().url();
-    return /^https?:/.test(u) && !u.startsWith(url + "/")
-      ? route.abort()
-      : route.continue();
-  });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () => window.__chronoscope?.snapshot && !window.__chronoscope.busy,
-  );
+  await blockExternalRequests(page, url);
+  await openWorkspacePage(page, url, token);
   report.defaultPositionSharing = await page.evaluate(
     () =>
       window.__chronoscope.view.diagnostics().resourceReuse
@@ -861,8 +831,5 @@ try {
 } finally {
   if (browser) await browser.close();
   server.kill();
-  fs.writeFileSync(
-    path.join(qaPaths.out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(qaPaths.out, "report.json"), report);
 }

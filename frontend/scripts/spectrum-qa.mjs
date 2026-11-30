@@ -1,58 +1,34 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import {
+  chromium,
+  startLocalServer,
+  recordCheck,
+  writeJsonReport,
+  root,
+  qaPaths,
+} from "./qa-runtime.mjs";
 // Exercise the shipped UI with the real Rust bridge, including linked selection.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/spectrum"),
-);
+const out = qaPaths.data;
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/chronoscope"),
-  [
-    "--data-dir",
-    out,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(out, {
+  demo: true,
+  cli:
+    process.env.CHRONOSCOPE_CLI ||
+    path.join(root, "target/release/chronoscope"),
+});
 const report = { passed: false, checks: [], errors: [] };
-const check = (name, evidence = {}) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence = {}) => recordCheck(report, { name, evidence });
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("open", {
     path: path.join(root, "samples/atlantic-hurricanes-2016-2025.chronoscope"),
   });
-  let prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      theme: "dark",
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true, theme: "dark" });
   await api("view_set", {
     mode: "space-time",
     display: {
@@ -68,21 +44,8 @@ try {
   });
   page.setDefaultTimeout(60000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (r) =>
-    /^https?:/.test(r.request().url()) &&
-    !r
-      .request()
-      .url()
-      .startsWith(url + "/")
-      ? r.abort()
-      : r.continue(),
-  );
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 3568 &&
-      !window.__chronoscope.busy,
-  );
+  await blockExternalRequests(page, url);
+  await openWorkspacePage(page, url, token, { count: 3568 });
   assert.equal(await page.locator("#scene #backend").count(), 0);
   assert.equal(await page.locator(".topbar #backend svg").count(), 1);
   assert.match(
@@ -311,8 +274,5 @@ try {
 } finally {
   if (browser) await browser.close();
   server.kill();
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 }

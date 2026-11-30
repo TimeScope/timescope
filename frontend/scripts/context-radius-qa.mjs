@@ -1,74 +1,40 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import {
+  chromium,
+  startLocalServer,
+  recordCheck,
+  writeJsonReport,
+  root,
+  qaPaths,
+} from "./qa-runtime.mjs";
 // Real Rust bridge and actual mouse/keyboard input. No public map requests.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/navigation"),
-);
+const out = qaPaths.data;
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/chronoscope"),
-  [
-    "--data-dir",
-    out,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token, tokenFile } = startLocalServer(out, {
+  demo: true,
+  cli:
+    process.env.CHRONOSCOPE_CLI ||
+    path.join(root, "target/release/chronoscope"),
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = { passed: false, checks: [], errors: [], publicRequests: 0 };
 let browser;
-const check = (name, evidence = {}) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence = {}) => recordCheck(report, { name, evidence });
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const p = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...p,
-      theme: "light",
-      map: { ...p.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { flatTerrain: true, theme: "light" });
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1000 },
   });
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", async (route) => {
-    const u = route.request().url();
-    if (/^https?:/.test(u) && !u.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 192 &&
-      !window.__chronoscope.busy,
-  );
+  await blockExternalRequests(page, url, () => report.publicRequests++);
+  await openWorkspacePage(page, url, token, { count: 192 });
   await page.click('[data-view="map"]');
   await page.keyboard.press("f");
   await page.waitForTimeout(700);
@@ -188,10 +154,7 @@ try {
   report.failure = error.stack || String(error);
   throw error;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
   await browser?.close();
   server.kill();
   fs.rmSync(tokenFile, { force: true });

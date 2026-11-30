@@ -1,35 +1,16 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Rust bridge, real pointer/keyboard input, no public map requests.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   fs.mkdtempSync(path.join(os.tmpdir(), "chronoscope-sphere-"));
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, { demo: true });
 const report = {
   passed: false,
   checks: [],
@@ -38,27 +19,12 @@ const report = {
   publicRequests: 0,
   screenshots: [],
 };
-const check = (name, evidence = {}) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence = {}) => recordCheck(report, { name, evidence });
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("demo");
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      theme: "light",
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true, theme: "light" });
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1720, height: 1080 },
@@ -92,12 +58,7 @@ try {
     }
     return route.continue();
   });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 192 &&
-      !window.__chronoscope.busy,
-  );
+  await openWorkspacePage(page, url, token, { count: 192 });
   const state = () =>
     page.evaluate(() => {
       const v = window.__chronoscope.view;
@@ -533,16 +494,7 @@ try {
   });
   // Opening a saved project restores its map stack; disable it afterwards so
   // this showcase uses only the bundled globe rather than uncached NASA tiles.
-  const hurricanePreferences = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...hurricanePreferences,
-      basemap: "none",
-      map: { ...hurricanePreferences.map, enabled: false },
-      map_layers: [],
-      theme: "dark",
-    },
-  });
+  await useOfflineMaps(api, { theme: "dark" });
   await api("view_set", {
     mode: "globe",
     globe_time: false,
@@ -590,10 +542,7 @@ try {
   );
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(dir, "report.json"), report, { newline: false });
   await browser?.close();
   server.kill();
 }

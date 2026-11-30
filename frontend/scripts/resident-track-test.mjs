@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
 import { test } from "node:test";
 import {
   ArcType,
@@ -9,21 +7,8 @@ import {
   PolylineGeometry,
   PolylineMaterialAppearance,
 } from "cesium";
-const code = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/resident-track-math.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { splitTimedTrack, stampTrackTimes, timeParts, pageTimedTrack, orderedTrackIndices } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { splitTimedTrack, stampTrackTimes, timeParts, pageTimedTrack, orderedTrackIndices } = await loadModule("resident-track-math");
 const node = (x, y, time, drawNext = true, z = 0) => ({
   x,
   y,

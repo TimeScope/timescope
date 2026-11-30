@@ -8,22 +8,8 @@ export type Preferences = Exclude<
 >;
 export type SceneState = EngineContracts["snapshot"]["result"]["scene"];
 type WireFilter = EngineContracts["snapshot"]["result"]["filter"];
-export type Filter = Required<
-  Pick<
-    WireFilter,
-    | "start"
-    | "end"
-    | "hidden_entities"
-    | "hidden_categories"
-    | "hidden_sources"
-    | "search"
-    | "predicates"
-    | "selected_only"
-    | "bounds"
-    | "located_only"
-  >
-> &
-  Pick<WireFilter, "facet_fields" | "facet_hidden">;
+type FacetKeys = "facet_fields" | "facet_hidden";
+export type Filter = Required<Omit<WireFilter, FacetKeys>> & Pick<WireFilter, FacetKeys>;
 export type MapLayer = NonNullable<Preferences["map_layers"]>[number];
 // Forms may omit the optional matrix level until automatic zoom is resolved.
 export type MapConfig = Omit<Preferences["map"], "level"> &

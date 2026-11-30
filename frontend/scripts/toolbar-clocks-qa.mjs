@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
-import { chromium } from "./qa-runtime.mjs";
+import { chromium, root } from "./qa-runtime.mjs";
 
-const root = path.resolve(import.meta.dirname, "../..");
 const output = path.join(root, ".qa/toolbar-clocks");
 fs.mkdirSync(output, { recursive: true });
 const bundled = await build({

@@ -3,24 +3,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
-import ts from "typescript";
-const compile = (name, replace = (s) => s) => {
-  const source = replace(
-    ts.transpileModule(
-      fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8"),
-      {
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.ESNext,
-        },
-      },
-    ).outputText,
-  );
-  return (
-    "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-  );
-};
-const mathUrl = compile("cesium-resource-math.ts"),
+import { moduleUrl } from "./test-modules.mjs";
+const mathUrl = moduleUrl("cesium-resource-math"),
   { geoidUndulation, sampleTerrain, terrainMaximumLevel, validateTerrain } =
     await import(mathUrl),
   geoidBytes = fs.readFileSync(
@@ -97,7 +81,7 @@ const cesiumUrl = new URL(
   "../node_modules/cesium/Source/Cesium.js",
   import.meta.url,
 ).href;
-const resourceUrl = compile("cesium-resources.ts", (s) =>
+const resourceUrl = moduleUrl("cesium-resources", (s) =>
   s
     .replace('from "cesium"', `from ${JSON.stringify(cesiumUrl)}`)
     .replace('from "./cesium-resource-math"', `from ${JSON.stringify(mathUrl)}`)

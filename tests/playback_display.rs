@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{
     engine::Engine,
     project::{Project, SceneState},
@@ -44,11 +45,7 @@ fn legacy_scenes_default_to_fading_and_height_validation_stays_bounded() {
         assert!(s.validate().is_err());
     }
     let dir = tempfile::tempdir().unwrap();
-    let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let e = support::demo_engine(dir.path());
     assert!(e
         .invoke("view_set", json!({"playback_fade":"false"}))
         .is_err());
@@ -147,11 +144,7 @@ fn display_preferences_default_to_system_and_preserve_explicit_legacy_choices() 
 #[test]
 fn display_formats_persist_without_changing_event_times_and_reject_unknown_formats() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     let before = engine
         .invoke("query", json!({"limit":3,"fields":["id","time"]}))
         .unwrap();
@@ -190,11 +183,7 @@ fn display_formats_persist_without_changing_event_times_and_reject_unknown_forma
         .unwrap();
     assert_eq!(before["events"], after["events"]);
     drop(engine);
-    let reopened = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let reopened = support::demo_engine(dir.path());
     let preferences = reopened.invoke("preferences", json!({})).unwrap();
     assert_eq!(preferences["date_format"], "mdy-long");
     assert_eq!(preferences["time_format"], "12h-seconds");

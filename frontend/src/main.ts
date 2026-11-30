@@ -32,9 +32,6 @@ import type { GisLayer } from "./gis";
 import {
   defaultDisplay,
   type DisplayOptions,
-  type DisplayPacket,
-  type DisplayCell,
-  type DisplayBin,
 } from "./display-options";
 import { mcpConnections } from "./mcp-connections";
 import { SIChat } from "./si-chat";
@@ -82,7 +79,6 @@ import {
   type SceneState,
   type Filter,
   type Preferences,
-  type Terrain,
   type Raster,
   type MapLayer,
 } from "./types";
@@ -443,7 +439,7 @@ $("#backend").addEventListener("click", () => {
   });
   cancel.focus();
 });
-view.onGisError = (id, message) => {
+view.onGisError = (_id, message) => {
   toast(`GIS layer: ${message}`, true);
   layers();
 };
@@ -501,17 +497,7 @@ void view.ready.then(() => {
   navigation.update();
   view.controls.addEventListener("change", () => navigation.update());
 });
-async function persistTimeControls() {
-  const scene = captureScene(), workspace = snapshot.workspace_id;
-  const result = await syncScene(scene);
-  if (snapshot.workspace_id === workspace && result.revision >= snapshot.revision) {
-    snapshot.revision = result.revision;
-    snapshot.scene = scene;
-  }
-}
-view.onAxisMove = () => { void persistTimeControls().catch(error => toast(String(error), true)); };
 const viewsPanel = new ViewsPanel($("#inspector-content"), {
-  grabHandles: async (shown) => { view.setTimeControls(shown); await persistTimeControls(); },
   measurement: measurementSettings,
   densityMaximum: () => view.displayLayer?.visibleDensityMaximum ?? null,
   display: applyDisplay,
@@ -1013,7 +999,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     Object.keys(s.entities)
       .slice(0, 150)
       .map(
-        (name, i) =>
+        (name) =>
           `<span class="legend-item"><i style="background:${entityColor(name)}"></i><span class="legend-label">${esc(name)}</span></span>`,
       )
       .join("") +
@@ -1789,7 +1775,6 @@ async function inspector(preloaded?: any, parentGeneration = snapshotRequests.ge
   if (tab === "views") {
     viewsPanel.render({
       mode,
-      showGrabHandles: view.showGrabHandles,
       options: displayOptions,
     });
     return;
@@ -2152,8 +2137,6 @@ const mapSettings = createMapSettings({
   cancelMap: () => cancelMap(),
   currentMapZoom,
 });
-const mapMenu = (...args: Parameters<typeof mapSettings.mapMenu>) =>
-  args.length ? mapSettings.mapMenu(...args) : settings("maps");
 const mapLayerMenu = () => mapSettings.mapLayerMenu();
 
 let mapLoadGeneration = 0;

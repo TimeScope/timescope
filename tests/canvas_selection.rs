@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 
@@ -93,11 +94,7 @@ fn rollback_does_not_truncate_a_selection_larger_than_the_ui_snapshot_or_select_
 #[test]
 fn rollback_cannot_override_a_new_pick_selection_edit_or_reopened_workspace() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine.invoke("select", json!({"ids":["1","2"]})).unwrap();
     let old = pick(&engine, json!([]));
     let new = pick(&engine, json!(["3"]));
@@ -129,11 +126,7 @@ fn rollback_cannot_override_a_new_pick_selection_edit_or_reopened_workspace() {
 #[test]
 fn pick_rollback_dry_runs_do_not_consume_the_receipt() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine.invoke("select", json!({"ids":["1","2"]})).unwrap();
     let receipt = pick(&engine, json!([]));
     for (command, args) in [
@@ -155,11 +148,7 @@ fn pick_rollback_dry_runs_do_not_consume_the_receipt() {
 #[test]
 fn restoring_a_saved_view_supersedes_a_canvas_pick_even_if_selection_matches() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine
         .invoke("save_view", json!({"name":"empty selection"}))
         .unwrap();
@@ -173,11 +162,7 @@ fn restoring_a_saved_view_supersedes_a_canvas_pick_even_if_selection_matches() {
 #[test]
 fn expired_canvas_receipts_cannot_change_a_later_selection() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine.invoke("select", json!({"ids":["1","2"]})).unwrap();
     let receipt = pick(&engine, json!([]));
     std::thread::sleep(std::time::Duration::from_millis(5100));

@@ -4,6 +4,7 @@ mod input;
 mod math;
 pub mod registry;
 mod sql;
+pub(crate) use input::canonical_column;
 pub use input::Input;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

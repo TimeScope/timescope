@@ -122,22 +122,7 @@ impl DataStore {
         if first.viewport.is_some() && filter.selected_only {
             clause.push_str(" AND EXISTS(SELECT 1 FROM selection s WHERE s.id=e.id)");
         }
-        if let Some([west, south, east, north]) = first.viewport {
-            let (c, a) = Self::where_sql(
-                &Filter {
-                    bounds: Some(GeoBounds {
-                        west,
-                        south,
-                        east,
-                        north,
-                    }),
-                    ..Filter::default()
-                },
-                None,
-            );
-            clause.push_str(&format!(" AND ({c})"));
-            args.extend(a);
-        }
+        Self::append_display_viewport(&mut clause, &mut args, first.viewport);
         let partition = match first.partition.as_str() {
             "entity" => "e.entity",
             "source" => "e.source",
@@ -158,6 +143,21 @@ impl DataStore {
             .map_err(err)?;
         Ok(ids)
     }
+    fn append_display_viewport(
+        sql: &mut String,
+        args: &mut Vec<SqlValue>,
+        bounds: Option<[f64; 4]>,
+    ) {
+        if let Some(bounds) = bounds {
+            let filter = Filter {
+                bounds: Some(GeoBounds::from(bounds)),
+                ..Filter::default()
+            };
+            let (clause, values) = Self::where_sql(&filter, None);
+            sql.push_str(&format!(" AND ({clause})"));
+            args.extend(values);
+        }
+    }
     pub fn display_cell_sql(cell: &DisplayCell) -> Result<(String, Vec<SqlValue>), String> {
         cell.validate()?;
         let (key_x, key_y) = cell.grid_key()?;
@@ -177,22 +177,7 @@ impl DataStore {
             });
             args.push(SqlValue::Text(cell.key.clone()));
         }
-        if let Some([west, south, east, north]) = cell.viewport {
-            let (extra, values) = Self::where_sql(
-                &Filter {
-                    bounds: Some(GeoBounds {
-                        west,
-                        south,
-                        east,
-                        north,
-                    }),
-                    ..Filter::default()
-                },
-                None,
-            );
-            sql.push_str(&format!(" AND ({extra})"));
-            args.extend(values);
-        }
+        Self::append_display_viewport(&mut sql, &mut args, cell.viewport);
         Ok((sql, args))
     }
     pub fn display_grid(

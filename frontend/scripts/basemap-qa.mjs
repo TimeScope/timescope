@@ -1,13 +1,12 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Rust + Cesium + MapLibre. Offline synthetic vector fixture by default;
 // CHRONOSCOPE_BASEMAP_LIVE=1 explicitly enables the public-provider showcase.
 
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { randomBytes, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const live = process.env.CHRONOSCOPE_BASEMAP_LIVE === "1";
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
@@ -15,9 +14,7 @@ const dir =
 const out =
   process.env.CHRONOSCOPE_QA_SCREENSHOTS || path.join(dir, "screenshots");
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+
 const report = {
   live,
   passed: false,
@@ -30,30 +27,18 @@ const record = (name, evidence = {}) => {
   report.checks.push({ name, evidence });
   console.log("PASS", name);
 };
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI ||
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  cli:
+    process.env.CHRONOSCOPE_CLI ||
     path.join(
       root,
       "target/debug/chronoscope" + (process.platform === "win32" ? ".exe" : ""),
     ),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+});
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const defaults = await api("preferences");
   assert.equal(defaults.basemap, "streets");
   assert.deepEqual(defaults.map_layers, []);
@@ -343,10 +328,7 @@ try {
   record("strict desktop CSP and both renderers produce no uncaught errors");
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(out, "report.json"), report, { newline: false });
   await browser?.close();
   server.kill();
 }

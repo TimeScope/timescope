@@ -1,12 +1,11 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 // Native WebGL framebuffer regression: isolate ground effects from evidence and UI.
 import { PNG } from "pngjs";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   path.join(root, ".qa/effects-pixels/profile");
@@ -15,41 +14,14 @@ const out =
   path.join(root, ".qa/effects-pixels/screenshots");
 fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-      theme: "dark",
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { flatTerrain: true, theme: "dark" });
   const csv = path.join(dir, "density.csv");
   fs.writeFileSync(
     csv,

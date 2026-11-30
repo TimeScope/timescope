@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{engine::Engine, project::Project};
 use serde_json::json;
 
@@ -5,11 +6,7 @@ use serde_json::json;
 fn c01_cancelled_read_preserves_context_and_selection_cache() {
     use std::sync::{atomic::AtomicBool, Arc};
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine.invoke("select", json!({"ids":["1","2"]})).unwrap();
     engine
         .invoke("save_group", json!({"name":"evidence"}))
@@ -97,11 +94,7 @@ fn c02_id_capacity_checks_the_last_consumed_row_without_wrapping() {
 fn c24a_invalid_numeric_attribute_comparisons_have_no_dangling_bindings() {
     use chronoscope::model::{Filter, Operator, Predicate};
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     for value in ["", "banana", "NaN", "inf", " 10 "] {
         for op in [Operator::Greater, Operator::Less] {
             let invalid = Predicate {
@@ -247,11 +240,7 @@ fn c24b_portable_reopen_preserves_signed_zero_lexical_coordinates_and_values() {
 #[test]
 fn c06_internal_view_sections_share_one_revision_and_exact_membership() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine.invoke("select", json!({"ids":["1"]})).unwrap();
     let result=engine.invoke("view_snapshot_v1",json!({"version":1,"generation":"scene-1","include_render":true,"include_inspector":true,"page":{"command":"events","args":{"limit":50}}})).unwrap();
     let revision = result["snapshot"]["revision"].as_u64().unwrap();
@@ -325,11 +314,7 @@ fn c06_one_hundred_concurrent_store_replacements_cannot_tear_view_sections() {
 #[test]
 fn view_selection_intersects_and_deduplicates_every_payload_source() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine
         .invoke("select", json!({"ids":["1","2","10","190"]}))
         .unwrap();

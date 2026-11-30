@@ -1,13 +1,12 @@
+#[path = "support/recovery.rs"]
+mod recovery;
+mod support;
 use chronoscope::{engine::Engine, model::Dataset, project::Project, store::DataStore};
 use serde_json::json;
 #[test]
 fn failed_reads_preserve_the_entire_workspace_and_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let e = support::demo_engine(dir.path());
     e.invoke("filter", json!({"filter":{"search":"Aurora"}}))
         .unwrap();
     e.invoke("select", json!({"ids":["1"]})).unwrap();
@@ -80,43 +79,19 @@ fn nested_filesystem_capabilities_always_choose_the_narrower_root() {
 
 #[test]
 fn recovery_keeps_unsaved_rows_and_context_without_a_portable_copy() {
-    use std::{
-        io::{BufRead, Write},
-        process::{Command, Stdio},
-    };
     let dir = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
-        .args([
-            "--demo-data",
-            "--data-dir",
-            dir.path().to_str().unwrap(),
-            "session",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
-    for (command, args) in [
-        (
-            "edit",
-            json!({"id":"1","changes":{"note":"survives process crash"}}),
-        ),
-        ("select", json!({"ids":["1"]})),
-        ("save_group", json!({"name":"recovered evidence"})),
-        ("recovery_checkpoint", json!({})),
-    ] {
-        writeln!(input, "{}", json!({"command":command,"args":args})).unwrap();
-        input.flush().unwrap();
-        let mut line = String::new();
-        output.read_line(&mut line).unwrap();
-        let response: serde_json::Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(response["ok"], true, "{response}");
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
+    recovery::crash_demo_session(
+        dir.path(),
+        &[
+            (
+                "edit",
+                json!({"id":"1","changes":{"note":"survives process crash"}}),
+            ),
+            ("select", json!({"ids":["1"]})),
+            ("save_group", json!({"name":"recovered evidence"})),
+            ("recovery_checkpoint", json!({})),
+        ],
+    );
     let e = Engine::new(Project::new(Dataset::default()), dir.path().into()).unwrap();
     let list = e.invoke("recovery_list", json!({})).unwrap();
     let id = list["checkpoints"][0]["id"].clone();
@@ -148,11 +123,7 @@ fn recovery_keeps_unsaved_rows_and_context_without_a_portable_copy() {
 #[test]
 fn active_recovery_checkpoints_cannot_be_recovered_or_deleted_by_another_engine() {
     let dir = tempfile::tempdir().unwrap();
-    let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let e = support::demo_engine(dir.path());
     e.invoke("edit", json!({"id":"1","changes":{"note":"work"}}))
         .unwrap();
     e.invoke("recovery_checkpoint", json!({})).unwrap();
@@ -207,11 +178,7 @@ fn dense_single_entity_proximity_is_exact_without_pair_work() {
 #[test]
 fn selecting_does_not_rebuild_dataset_statistics_and_compact_reads_skip_them() {
     let dir = tempfile::tempdir().unwrap();
-    let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let e = support::demo_engine(dir.path());
     e.invoke("snapshot", json!({"compact":true})).unwrap();
     assert_eq!(
         e.invoke("diagnostics", json!({})).unwrap()["store"]["statistics_builds"],
@@ -310,13 +277,7 @@ fn slow_map_io_does_not_hold_the_workspace_operation_lock() {
         );
     });
     let dir = tempfile::tempdir().unwrap();
-    let e = Arc::new(
-        Engine::new(
-            Project::new(chronoscope::demo::dataset()),
-            dir.path().into(),
-        )
-        .unwrap(),
-    );
+    let e = Arc::new(support::demo_engine(dir.path()));
     let cloned = e.clone();
     let network = std::thread::spawn(move || {
         cloned.invoke(
@@ -443,42 +404,16 @@ fn render_viewport_intersects_workspace_filters_instead_of_replacing_them() {
 }
 #[test]
 fn recovery_reconciles_context_when_deletions_commit_after_its_checkpoint() {
-    use std::{
-        io::{BufRead, Write},
-        process::{Command, Stdio},
-    };
     let dir = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
-        .args([
-            "--demo-data",
-            "--data-dir",
-            dir.path().to_str().unwrap(),
-            "session",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
-    for (command, args) in [
-        ("select", json!({"ids":["1"]})),
-        ("save_group", json!({"name":"review"})),
-        ("recovery_checkpoint", json!({})),
-        ("delete", json!({})),
-    ] {
-        writeln!(input, "{}", json!({"command":command,"args":args})).unwrap();
-        input.flush().unwrap();
-        let mut line = String::new();
-        output.read_line(&mut line).unwrap();
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
-            true
-        );
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
+    recovery::crash_demo_session(
+        dir.path(),
+        &[
+            ("select", json!({"ids":["1"]})),
+            ("save_group", json!({"name":"review"})),
+            ("recovery_checkpoint", json!({})),
+            ("delete", json!({})),
+        ],
+    );
     let e = Engine::new(Project::new(Dataset::default()), dir.path().into()).unwrap();
     let list = e.invoke("recovery_list", json!({})).unwrap();
     e.invoke(

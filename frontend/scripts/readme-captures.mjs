@@ -1,3 +1,4 @@
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
 // Capture the real frontend and Rust engine. No source data or app pixels are mocked.
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
@@ -88,16 +89,7 @@ try {
     });
   };
   await api("demo_open", { id: "stork-migration" });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      theme: "dark",
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-    },
-  });
+  await useOfflineMaps(api, { theme: "dark" });
   await api("wmts_access", { settings: { offline: true } });
   await api("view_set", {
     mode: "space-time",

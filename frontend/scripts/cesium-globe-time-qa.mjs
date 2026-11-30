@@ -1,35 +1,19 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Rust bridge, native Globe elevations and compact legend; no public tile requests.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 fs.mkdirSync(path.join(root, ".qa"), { recursive: true });
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   fs.mkdtempSync(path.join(root, ".qa/globe-time-"));
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 let browser;
 const report = {
   passed: false,
@@ -38,8 +22,7 @@ const report = {
   publicRequests: 0,
 };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const csv = path.join(dir, "time-elevation.csv");
   const entity =
     "An_extremely_long_entity_identifier_to_verify_narrow_legend_wrapping_without_overflow";
@@ -55,18 +38,7 @@ try {
   const preview = await api("import_preview", { path: csv });
   await api("import_commit", { import_id: preview.import_id });
   const disableMaps = async () => {
-    const p = await api("preferences");
-    await api("preferences", {
-      preferences: {
-        ...p,
-        map: { ...p.map, enabled: false },
-        basemap: "none",
-        map_layers: [],
-        terrain_path: null,
-        terrain_builtin: false,
-        theme: "dark",
-      },
-    });
+    await useOfflineMaps(api, { flatTerrain: true, theme: "dark" });
   };
   await disableMaps();
   await api("view_set", {
@@ -87,13 +59,7 @@ try {
     viewport: { width: 1800, height: 1100 },
   });
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", async (route) => {
-    const target = route.request().url();
-    if (/^https?:/.test(target) && !target.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
+  await blockExternalRequests(page, url, () => report.publicRequests++);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     () =>
@@ -385,10 +351,7 @@ try {
   assert.equal(report.publicRequests, 0);
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(dir, "report.json"), report, { newline: false });
   await browser?.close();
   server.kill();
 }

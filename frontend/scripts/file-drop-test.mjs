@@ -1,37 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { fileURLToPath } from "node:url";
-async function load(file) {
-  const result = await build({
-    entryPoints: [fileURLToPath(new URL(`../src/${file}.ts`, import.meta.url))],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "node",
+import { bundleModule } from "./test-modules.mjs";
+function load(file) {
+  return bundleModule(file, {
     loader: { ".css": "empty" },
     plugins: [
       {
         name: "drop-fixtures",
         setup(b) {
-          b.onResolve(
-            { filter: /^(\.\/bridge|\.\/types|@tauri-apps\/api\/webview)$/ },
-            (args) => ({ path: args.path, namespace: "fixture" }),
-          );
+          b.onResolve({ filter: /^(\.\/bridge|\.\/types|@tauri-apps\/api\/webview)$/ }, (args) => ({
+            path: args.path,
+            namespace: "fixture",
+          }));
           b.onLoad({ filter: /.*/, namespace: "fixture" }, (args) => ({
             contents:
               args.path === "./bridge"
                 ? `export const native=true;
-export class CommandError extends Error { constructor(value) { super(value?.message || String(value)); } }
-let result;
-export const call=async(command,args)=>{
- if(command==='file_probe' && args.metadata_only) return {kind:'data',format:null,allowed:true,bytes:0,requires_confirmation:false,limit_bytes:2147483648};
- if(command==='job_start'){result=await globalThis.__dropTest.call(args.command,args.arguments);return {job_id:'test-job'};}
- if(command==='job_status') return {status:'completed'};
- if(command==='job_result') return {result};
- if(command==='job_release'||command==='job_cancel') return {};
- return globalThis.__dropTest.call(command,args);
-};`
+    export class CommandError extends Error { constructor(value) { super(value?.message || String(value)); } }
+    let result;
+    export const call=async(command,args)=>{
+     if(command==='file_probe' && args.metadata_only) return {kind:'data',format:null,allowed:true,bytes:0,requires_confirmation:false,limit_bytes:2147483648};
+     if(command==='job_start'){result=await globalThis.__dropTest.call(args.command,args.arguments);return {job_id:'test-job'};}
+     if(command==='job_status') return {status:'completed'};
+     if(command==='job_result') return {result};
+     if(command==='job_release'||command==='job_cancel') return {};
+     return globalThis.__dropTest.call(command,args);
+    };`
                 : args.path === "./types"
                   ? "export const escape=s=>s;"
                   : "export const getCurrentWebview=()=>({onDragDropEvent:async handler=>{globalThis.__dropTest.handler=handler;return ()=>globalThis.__dropTest.unlistened++;}});",
@@ -40,10 +34,6 @@ export const call=async(command,args)=>{
       },
     ],
   });
-  return import(
-    "data:text/javascript;base64," +
-      Buffer.from(result.outputFiles[0].text).toString("base64")
-  );
 }
 const { DroppedFiles } = await load("dropped-files");
 const { workspaceSavePath } = await load("workspace-format");

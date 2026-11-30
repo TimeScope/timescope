@@ -32,17 +32,8 @@ impl Engine {
     pub(super) fn pattern_scan(&self, args: Value) -> Result<Value, String> {
         let c = config(&args)?;
         {
-            let _gate =
-                super::view_identity::cooperative_lock(&self.operation, "Workspace operation")
-                    .map_err(|e| e.to_string())?;
-            let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
-            self.check_workspace_locked(&s)?;
-            if args["expected_revision"]
-                .as_u64()
-                .is_some_and(|r| r != s.revision)
-            {
-                return Err("CONFLICT: workspace changed before pattern scan".into());
-            }
+            let (_gate, s) = self
+                .lock_analysis_source(&args, "CONFLICT: workspace changed before pattern scan")?;
             let scan_id = key(&s, &c)?;
             let cached = self
                 .pattern_cache
@@ -60,28 +51,14 @@ impl Engine {
                 .map_err(|e| e.to_string());
             }
         }
-        let _worker = loop {
-            crate::operation::check()?;
-            match self.analytics_worker.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("Analytics worker unavailable".into()),
-            }
-        };
+        let _worker = crate::operation::cancellable_lock(&self.analytics_worker, || {
+            "Analytics worker unavailable".to_owned()
+        })?;
         let (read, filter, selected, revision, scan_id) = {
-            let _gate =
-                super::view_identity::cooperative_lock(&self.operation, "Workspace operation")
-                    .map_err(|e| e.to_string())?;
-            let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
-            self.check_workspace_locked(&s)?;
-            if args["expected_revision"]
-                .as_u64()
-                .is_some_and(|r| r != s.revision)
-            {
-                return Err("CONFLICT: workspace changed while waiting for pattern scan".into());
-            }
+            let (_gate, s) = self.lock_analysis_source(
+                &args,
+                "CONFLICT: workspace changed while waiting for pattern scan",
+            )?;
             let id = key(&s, &c)?;
             if let Some(cache) = self
                 .pattern_cache
@@ -194,16 +171,9 @@ impl Engine {
             .iter()
             .find(|f| Some(f.id.as_str()) == args["pattern_finding_id"].as_str())
             .ok_or("INVALID_ARGUMENT: unknown pattern finding")?;
-        let _worker = loop {
-            crate::operation::check()?;
-            match self.analytics_worker.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("Analytics worker unavailable".into()),
-            }
-        };
+        let _worker = crate::operation::cancellable_lock(&self.analytics_worker, || {
+            "Analytics worker unavailable".to_owned()
+        })?;
         let (read, filter, selected, revision) = {
             let _gate =
                 super::view_identity::cooperative_lock(&self.operation, "Workspace operation")

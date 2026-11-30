@@ -1,27 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
 import { Cartesian3, Matrix4 } from "cesium";
-async function load(name) {
-  const js = ts
-    .transpileModule(
-      fs.readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-      {
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.ESNext,
-        },
-      },
-    )
-    .outputText.replaceAll(
-      '"cesium"',
-      JSON.stringify(import.meta.resolve("cesium")),
-    );
-  return import(
-    "data:text/javascript;base64," + Buffer.from(js).toString("base64")
+import { loadModule } from "./test-modules.mjs";
+const load = (name) =>
+  loadModule(name, (js) =>
+    js.replaceAll('"cesium"', JSON.stringify(import.meta.resolve("cesium"))),
   );
-}
 const { captureCamera, restoreCamera } = await load("cesium-camera-state");
 const { applySceneAppearance } = await load("scene-appearance");
 const { preferenceEffects } = await load("preference-effects");

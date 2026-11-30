@@ -1,39 +1,15 @@
-import {
-  chromium,
-  spawn,
-  localServerUrl,
-  createApi,
-  qaPaths,
-} from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, qaPaths, writeJsonReport, root } from "./qa-runtime.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../.."),
-  dir = qaPaths.data;
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const dir = qaPaths.data;
+
+const { server, connect, token } = startLocalServer(dir);
 let browser;
 const report = { passed: false, checks: [], errors: [] };
 try {
-  const url = await localServerUrl(server),
-    api = createApi(url, token);
+  const { url, api } = await connect();
   const csv = path.join(dir, "altitude.csv");
   fs.writeFileSync(
     csv,
@@ -48,17 +24,7 @@ try {
   );
   const preview = await api("import_preview", { path: csv });
   await api("import_commit", { import_id: preview.import_id });
-  const p = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...p,
-      map: { ...p.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_builtin: false,
-      terrain_path: null,
-    },
-  });
+  const p = await useOfflineMaps(api, { flatTerrain: true });
   await api("view_set", {
     mode: "globe",
     globe_altitude: true,
@@ -75,15 +41,7 @@ try {
     viewport: { width: 1600, height: 1000 },
   });
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (route) =>
-    /^https?:/.test(route.request().url()) &&
-    !route
-      .request()
-      .url()
-      .startsWith(url + "/")
-      ? route.abort()
-      : route.continue(),
-  );
+  await blockExternalRequests(page, url);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     () =>
@@ -382,10 +340,7 @@ try {
   assert.deepEqual(report.errors, []);
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(qaPaths.out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(qaPaths.out, "report.json"), report);
   await browser?.close();
   server.kill();
 }

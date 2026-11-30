@@ -1,23 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import fs from "node:fs";
-import ts from "typescript";
+import { loadModule } from "./test-modules.mjs";
 
-const js = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/camera-stability.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { cameraStabilizer } = await import(
-  "data:text/javascript;base64," + Buffer.from(js).toString("base64")
-);
+const { cameraStabilizer } = await loadModule("camera-stability");
 function camera() {
   return {
     position: { x: 0, y: 100, z: 300 },

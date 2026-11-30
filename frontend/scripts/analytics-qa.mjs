@@ -1,51 +1,24 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Offline integration test of actual Rust analytics, persistence and Results UI.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/analytics-ui"),
-);
+const out = qaPaths.out;
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenPath = path.join(out, "token");
-fs.writeFileSync(tokenPath, token, { mode: 0o600 });
-const cli =
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope");
-const server = spawn(
-  cli,
-  [
-    "--data-dir",
-    path.join(out, "profile"),
-    "--project",
-    path.join(root, "samples/atlantic-hurricanes-2021-2025-tracks.chronoscope"),
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenPath,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(path.join(out, "profile"), {
+  project: path.join(
+    root,
+    "samples/atlantic-hurricanes-2021-2025-tracks.chronoscope",
+  ),
+  tokenFile: path.join(out, "token"),
+});
 let browser;
 const report = { passed: false, publicRequests: 0, checks: [], errors: [] };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const preferences = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...preferences,
-      basemap: "none",
-      map: { ...preferences.map, enabled: false },
-      map_layers: [],
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api);
   const grouped = await api("analytics_run", {
     plan: {
       capability: "group",
@@ -178,9 +151,6 @@ try {
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 }
 console.log(JSON.stringify(report, null, 2));

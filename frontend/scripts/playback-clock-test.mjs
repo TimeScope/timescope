@@ -1,22 +1,10 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { bundleModule } from "./test-modules.mjs";
 // Bundle the real module's imports too: a data URL has no filesystem base for
 // the tooltip dependency introduced by the playback controls.
-const bundled = await build({
-  entryPoints: [
-    fileURLToPath(new URL("../src/playback-speed.ts", import.meta.url)),
-  ],
-  bundle: true,
-  write: false,
-  platform: "node",
-  format: "esm",
+const { PlaybackClock, playbackSpeeds, playbackIncrements } = await bundleModule("playback-speed", {
   target: "es2022",
 });
-const code = bundled.outputFiles[0].text;
-const { PlaybackClock, playbackSpeeds, playbackIncrements } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-);
 for (const increment of playbackIncrements) {
   for (const rate of playbackSpeeds) {
     const clock = new PlaybackClock(rate, 0, increment);

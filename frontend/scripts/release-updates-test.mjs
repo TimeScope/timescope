@@ -1,22 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { fileURLToPath } from "node:url";
+import { bundleModule } from "./test-modules.mjs";
 
-const module = await build({
-  entryPoints: [
-    fileURLToPath(new URL("../src/release-updates.ts", import.meta.url)),
-  ],
-  bundle: true,
-  write: false,
-  format: "esm",
+const { ReleaseUpdates, newestRelease } = await bundleModule("release-updates", {
   platform: "browser",
 });
-const { ReleaseUpdates, newestRelease } =
-  await import(
-    "data:text/javascript;base64," +
-      Buffer.from(module.outputFiles[0].text).toString("base64")
-  );
 const published = (tag, extra = {}) => ({
   tag_name: tag,
   draft: false,

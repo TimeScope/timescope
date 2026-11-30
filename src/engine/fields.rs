@@ -19,30 +19,16 @@ impl Engine {
         plan.validate()?;
         // Share the existing analytic worker budget; concurrent clients must
         // not create an unbounded number of disk-backed inspection copies.
-        let _worker = loop {
-            crate::operation::check()?;
-            match self.analytics_worker.try_lock() {
-                Ok(worker) => break worker,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(25))
-                }
-                Err(_) => return Err("OPERATION_FAILED: analytics worker unavailable".into()),
-            }
-        };
+        let _worker = crate::operation::cancellable_lock(&self.analytics_worker, || {
+            "OPERATION_FAILED: analytics worker unavailable".to_owned()
+        })?;
         // Pin one revision, then release the workspace lock before scans and
         // disk-backed distinct/group operations. Navigation remains responsive.
         let (read, filter, selected, revision) = {
-            let _gate =
-                super::view_identity::cooperative_lock(&self.operation, "Workspace operation")
-                    .map_err(|e| e.to_string())?;
-            let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
-            self.check_workspace_locked(&s)?;
-            if args["expected_revision"]
-                .as_u64()
-                .is_some_and(|r| r != s.revision)
-            {
-                return Err("CONFLICT: workspace changed before field inspection".into());
-            }
+            let (_gate, s) = self.lock_analysis_source(
+                &args,
+                "CONFLICT: workspace changed before field inspection",
+            )?;
             let mut scope_args = args.clone();
             scope_args["apply_filter"] = json!(scope != "all");
             scope_args["selected_only"] = json!(scope == "selected");
@@ -58,40 +44,11 @@ impl Engine {
         let mut resolved_fields = serde_json::Map::new();
         for field in requested_fields {
             let name = field.as_str().unwrap();
-            let canonical = matches!(
-                name,
-                "id" | "entity"
-                    | "time"
-                    | "end"
-                    | "lat"
-                    | "lon"
-                    | "category"
-                    | "label"
-                    | "value"
-                    | "related_to"
-                    | "tags"
-                    | "note"
-                    | "source"
-                    | "source_row"
-                    | "mgrs_precision"
-                    | "geometry_wkt"
-                    | "location_kind"
-                    | "altitude_m"
-                    | "altitude_reference"
-                    | "attrs"
-                    | "time_utc"
-                    | "year_utc"
-            );
+            let canonical = crate::analytics::canonical_column(name).is_some();
             let resolved = if canonical || name.starts_with("attribute:") {
                 name.to_owned()
             } else {
-                let exact: bool = read
-                    .connection
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
-                        [name],
-                        |r| r.get(0),
-                    )
+                let exact: bool = crate::store::attribute_exists(&read.connection, name)
                     .map_err(|e| e.to_string())?;
                 if exact {
                     format!("attribute:{name}")
@@ -203,38 +160,11 @@ impl Engine {
         let mut roles = s.project.field_roles.clone();
         for (field, role) in &updates {
             let exists = if let Some(name) = field.strip_prefix("attribute:") {
-                s.store
-                    .connection
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
-                        [name],
-                        |r| r.get::<_, bool>(0),
-                    )
+                crate::store::attribute_exists(&s.store.connection, name)
                     .map_err(|e| e.to_string())?
             } else {
-                matches!(
-                    field.as_str(),
-                    "id" | "entity"
-                        | "time"
-                        | "end"
-                        | "lat"
-                        | "lon"
-                        | "category"
-                        | "label"
-                        | "value"
-                        | "related_to"
-                        | "tags"
-                        | "note"
-                        | "source"
-                        | "source_row"
-                        | "mgrs_precision"
-                        | "geometry_wkt"
-                        | "location_kind"
-                        | "altitude_m"
-                        | "altitude_reference"
-                        | "time_utc"
-                        | "year_utc"
-                )
+                // The collection of all original attributes is inspectable but has no assignable role.
+                field != "attrs" && crate::analytics::canonical_column(field).is_some()
             };
             if !exists && !(role.is_none() && roles.contains_key(field)) {
                 return Err(format!(

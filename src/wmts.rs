@@ -64,7 +64,27 @@ pub struct MapConfig {
     #[serde(default)]
     pub level: Option<usize>,
 }
+/// ASCII catalog keys are shared by saved servers and portable map layers.
+pub(crate) fn valid_catalog_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+}
 impl MapConfig {
+    pub(crate) fn fields_within_budget(&self) -> bool {
+        [
+            &self.url,
+            &self.layer,
+            &self.matrix_set,
+            &self.style,
+            &self.format,
+            &self.time,
+        ]
+        .iter()
+        .all(|s| s.len() <= 16 * 1024)
+    }
     pub fn nasa() -> Self {
         Self {
             url: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml"

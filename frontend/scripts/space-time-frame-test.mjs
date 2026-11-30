@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
 import { Cartesian3, Cartesian4, Matrix4, PerspectiveFrustum } from "cesium";
-const code = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/space-time-frame.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { groundWindow, spaceTimePadding } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { groundWindow, spaceTimePadding } = await loadModule("space-time-frame");
 const world = [-20037508, -10018754, 20037508, 10018754];
 let checks = 0;
 function camera(size, heading, tilt, range, target = [0, 0], height = 0) {

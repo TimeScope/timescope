@@ -1,21 +1,6 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
-const code = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/playback-window.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  },
-).outputText;
-const { PlaybackWindow } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { PlaybackWindow } = await loadModule("playback-window");
 const fade = new PlaybackWindow(0.1, true);
 assert.deepEqual(fade.advance(0.2, 0.4, true), [0.2, 0.4]);
 assert.deepEqual(fade.advance(0.3, 0.5, false), [0.3, 0.5]);
@@ -32,19 +17,8 @@ console.log(
   "PASS moving and cumulative playback windows, live toggles, wrap reset and full-range playback",
 );
 
-const elevation = ts.transpileModule(
-  fs.readFileSync(new URL("../src/time-elevation.ts", import.meta.url), "utf8"),
-  {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  },
-).outputText;
 const { globeElevationScale: scale, globeElevationSlider: slider } =
-  await import(
-    "data:text/javascript;base64," + Buffer.from(elevation).toString("base64")
-  );
+  await loadModule("time-elevation");
 assert.equal(scale(0), 0);
 assert.equal(scale(1), 0.05);
 assert.equal(scale(50), 1);
@@ -59,9 +33,7 @@ console.log(
   "PASS globe elevation Off, 0.05x/1x/20x anchors, monotonic height and all 100 slider roundtrips",
 );
 
-const { fadeAmount, departureDuration, recentHistorySpan } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-);
+const { fadeAmount, departureDuration, recentHistorySpan } = await loadModule("playback-window");
 assert.equal(fadeAmount(false), 0);
 assert.equal(fadeAmount(true), 50);
 assert.equal(departureDuration(50), 800);

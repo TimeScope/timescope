@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import ts from "typescript";
-const source = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/time-rail-ticks.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { railTicks } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { railTicks } = await loadModule("time-rail-ticks");
 const epoch = (s) => Date.parse(s + "Z") / 1000;
 function scale(a, b, h = 800) {
   return railTicks(epoch(a), epoch(b), h);

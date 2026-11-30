@@ -146,15 +146,7 @@ impl DataStore {
                 if key.is_empty() {
                     return Err("INVALID_ARGUMENT: attribute name is empty".into());
                 }
-                let exists: bool = self
-                    .connection
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM attributes WHERE key=?)",
-                        [key],
-                        |r| r.get(0),
-                    )
-                    .map_err(err)?;
-                if !exists {
+                if !crate::store::attribute_exists(&self.connection, key).map_err(err)? {
                     return Err(format!("INVALID_ARGUMENT: unknown attribute {key:?}; discover dataset_schema first"));
                 }
                 values.push(SqlValue::Text(key.into()));

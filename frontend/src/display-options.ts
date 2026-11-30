@@ -1,29 +1,8 @@
-export interface DisplayOptions {
-  mode: "auto" | "points" | "clusters" | "density" | "heatmap";
-  density_shape: "square" | "hexagon";
-  density_maximum: "auto" | { fixed: number } | null;
-  cluster_pixels: number;
-  time_bin_minutes: number;
-  partition: "all" | "entity" | "source";
-  spatial_culling: boolean;
-  show_points: boolean;
-  show_centroids: boolean;
-  point_scale: number;
-  track_opacity: number;
-  trail_opacity: number;
-  show_tracks: boolean;
-  show_trails: boolean;
-  trail_pixels: number;
-  trail_gap_minutes: number;
-  heat_radius: number;
-  heat_weight: "count" | "value";
-  heat_max: number | null;
-  heat_reference_zoom: number | null;
-  bloom: boolean;
-  bloom_strength: number;
-  bloom_radius: number;
-  bloom_threshold: number;
-}
+import type { EngineContracts } from "./contracts";
+
+export type DisplayOptions = Required<
+  NonNullable<EngineContracts["view_set"]["args"]["display"]>
+>;
 export const defaultDisplay: DisplayOptions = {
   mode: "auto",
   density_shape: "square",
@@ -55,17 +34,8 @@ export function fixedDensityMaximum(options: DisplayOptions): number | null {
   return options.density_maximum?.fixed ?? options.heat_max;
 }
 
-export interface DisplayCell {
-  level: number;
-  x: number;
-  hex_id?: string;
-  y: number;
-  slab: number;
-  time_bin_minutes: number;
-  partition: "all" | "entity" | "source";
-  key: string;
-  viewport: [number, number, number, number] | null;
-}
+type WireCell = NonNullable<EngineContracts["query"]["args"]["display_cell"]>;
+export type DisplayCell = WireCell & Required<Pick<WireCell, "viewport">>;
 export interface DisplayBin {
   cell: DisplayCell;
   count: number;

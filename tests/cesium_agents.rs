@@ -1,5 +1,6 @@
+mod support;
 use base64::Engine as _;
-use chronoscope::{engine::Engine, project::Project};
+use chronoscope::engine::Engine;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -78,13 +79,7 @@ fn capture_rejects_arbitrary_windows_invalid_scope_and_propagates_native_failure
 }
 fn setup() -> (tempfile::TempDir, Arc<Engine>) {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Arc::new(
-        Engine::new(
-            Project::new(chronoscope::demo::dataset()),
-            dir.path().into(),
-        )
-        .unwrap(),
-    );
+    let engine = Arc::new(support::demo_engine(dir.path()));
     (dir, engine)
 }
 fn status() -> Value {
@@ -426,11 +421,7 @@ fn navigation_recipe_library_is_persistent_bounded_and_validates_nested_tools() 
             .is_err());
     }
     drop(engine);
-    let restored = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let restored = support::demo_engine(dir.path());
     assert_eq!(
         restored
             .invoke("view_scenario", json!({"action":"list"}))

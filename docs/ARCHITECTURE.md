@@ -254,7 +254,7 @@ Display-only time slabs and explicitly requested aggregation windows may still b
 
 ### Time geography and axis anchoring
 
-Time view leaves Cesium geography unrestricted by the inset axis rectangle. The existing north-facing 48-degree reference-window calculation is retained solely for axis/focus-line positioning; expanded imagery requests use the actual projected ground frustum. Four grab handles use viewport-edge ground intersections, with an inward fallback at the natural horizon/world limits and edge offsets to avoid the compass, tool rail and legend. Camera/viewport changes reposition handles independently of the reference axis; stationary frames reuse both. Native main/SI title text derives its version from package metadata.
+Time view leaves Cesium geography unrestricted by the inset axis rectangle. The existing north-facing 48-degree reference-window calculation is retained solely for axis/focus-line positioning; expanded imagery requests use the actual projected ground frustum. On-map grab spheres are retired; heading and tilt use the navigation controls, and the calendar ruler stays in the fixed time rail. Native main/SI title text derives its version from package metadata.
 
 ## Error categories
 

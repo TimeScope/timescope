@@ -67,15 +67,6 @@ export const hourLabel = (hour: number) =>
   `${String(hour).padStart(2, "0")}:00`;
 export const periodLabel = (series: unknown) =>
   Number(series) === 0 ? "Period A" : "Period B";
-export function activeChartTask(c: ChartConfig): ChartTask {
-  if (c.kind === "heatmap") return "patterns";
-  if (c.kind === "period") return "periods";
-  if (c.kind === "boxplot") return "spread";
-  if (c.kind === "histogram") return "distribution";
-  if (c.kind === "scatter") return "relationship";
-  if (c.x_axis === "time") return c.stacked && c.group ? "composition" : "time";
-  return "compare";
-}
 const names: Record<string, string> = {
   id: "Event ID",
   label: "Label",

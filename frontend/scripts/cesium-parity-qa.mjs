@@ -1,28 +1,20 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Real Rust bridge + native Cesium WebGL integration. No public map requests.
 import { PNG } from "pngjs";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 
-const root = path.resolve(import.meta.dirname, "../..");
 const desktopCsp = JSON.parse(
   fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"),
 ).app.security.csp;
 assert.equal(typeof desktopCsp, "string");
-const dir = path.resolve(
-  process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/cesium-parity"),
-);
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_SCREENSHOTS || path.join(dir, "screenshots"),
-);
+const dir = qaPaths.data;
+const out = qaPaths.screenshots;
 fs.mkdirSync(out, { recursive: true });
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+
 const report = {
   passed: false,
   renderer: "CesiumJS WebGL",
@@ -34,36 +26,20 @@ const report = {
   failures: [],
   started: new Date().toISOString(),
 };
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 let browser, page;
 const writeReport = () =>
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 const check = (name, evidence) => {
   report.checks.push({ name, evidence });
   writeReport();
   console.log("PASS", name);
 };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const prefs = await api("preferences");
   await api("preferences", {
     preferences: {

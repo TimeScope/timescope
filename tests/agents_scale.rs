@@ -1,12 +1,9 @@
+mod support;
 use chronoscope::{engine::Engine, mcp, model::*, project::Project, store::DataStore};
 use serde_json::{json, Value};
 fn engine() -> (tempfile::TempDir, Engine) {
     let dir = tempfile::tempdir().unwrap();
-    let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let e = support::demo_engine(dir.path());
     (dir, e)
 }
 fn revision(e: &Engine) -> u64 {

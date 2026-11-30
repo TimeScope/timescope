@@ -1,48 +1,25 @@
-import {
-  chromium,
-  spawn,
-  localServerUrl,
-  createApi,
-  qaPaths,
-} from "./qa-runtime.mjs";
-import { randomBytes } from "node:crypto";
+import { blockExternalRequests } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, qaPaths, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir = qaPaths.out;
 const profile = fs.mkdtempSync(path.join(qaPaths.data, "profile-"));
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(profile, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI ||
+
+const { server, connect, token } = startLocalServer(profile, {
+  cli:
+    process.env.CHRONOSCOPE_CLI ||
     path.join(
       root,
       "target/debug/chronoscope" + (process.platform === "win32" ? ".exe" : ""),
     ),
-  [
-    "--data-dir",
-    profile,
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = { passed: false, checks: [], errors: [], screenshots: [] };
 let browser;
-const check = (name, evidence) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence) => recordCheck(report, { name, evidence });
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
 
   const defaults = await api("preferences");
   assert.equal(defaults.theme, "system");
@@ -94,15 +71,7 @@ try {
     if (m.type() === "error" && m.text().includes("Cesium render failure"))
       report.errors.push(m.text());
   });
-  await page.route("**/*", (r) =>
-    /^https?:/.test(r.request().url()) &&
-    !r
-      .request()
-      .url()
-      .startsWith(url + "/")
-      ? r.abort()
-      : r.continue(),
-  );
+  await blockExternalRequests(page, url);
   const boot = async () => {
     await page.waitForFunction(
       () =>
@@ -656,10 +625,7 @@ try {
   console.error(error);
   process.exitCode = 1;
 } finally {
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(dir, "report.json"), report);
   await browser?.close();
   // Windows keeps the profile database locked until the child has exited.
   if(server.exitCode===null && server.signalCode===null) {

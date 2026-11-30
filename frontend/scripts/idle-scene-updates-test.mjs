@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import fs from "node:fs";
-import ts from "typescript";
-const js = ts.transpileModule(
-  fs.readFileSync(
-    new URL("../src/idle-scene-updates.ts", import.meta.url),
-    "utf8",
-  ),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { idleSceneUpdates } = await import(
-  "data:text/javascript;base64," + Buffer.from(js).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { idleSceneUpdates } = await loadModule("idle-scene-updates");
 function setup() {
   let now = 0,
     id = 0,

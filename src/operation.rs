@@ -3,7 +3,7 @@ use std::{
     cell::RefCell,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex, MutexGuard, TryLockError,
     },
 };
 type Progress = Arc<dyn Fn(u64, Option<u64>, &str) + Send + Sync>;
@@ -19,18 +19,23 @@ thread_local! {static DEADLINE:RefCell<Option<std::time::Instant>>=const {RefCel
 thread_local! {static WORKSPACE:RefCell<Option<String>>=const {RefCell::new(None)};}
 thread_local! {static PROGRESS_OBSERVER:RefCell<Option<Box<ProgressObserver>>>=const {RefCell::new(None)};}
 
+/// Temporarily install a request-local value, restoring it even if nested work unwinds.
+fn scoped<T, R>(slot: &RefCell<Option<T>>, value: T, run: impl FnOnce() -> R) -> R {
+    struct Restore<'a, T>(&'a RefCell<Option<T>>, Option<T>);
+    impl<T> Drop for Restore<'_, T> {
+        fn drop(&mut self) {
+            self.0.replace(self.1.take());
+        }
+    }
+    let _restore = Restore(slot, slot.replace(Some(value)));
+    run()
+}
+
 pub(crate) fn with_progress_observer<T>(
     observer: impl Fn(Phase, Unit, u64, Option<u64>, &str) + 'static,
     run: impl FnOnce() -> T,
 ) -> T {
-    struct Reset(Option<Box<ProgressObserver>>);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            PROGRESS_OBSERVER.with(|slot| *slot.borrow_mut() = self.0.take());
-        }
-    }
-    let _reset = Reset(PROGRESS_OBSERVER.with(|slot| slot.replace(Some(Box::new(observer)))));
-    run()
+    PROGRESS_OBSERVER.with(|slot| scoped(slot, Box::new(observer), run))
 }
 pub(crate) fn workspace() -> Option<String> {
     WORKSPACE.with(|w| w.borrow().clone())
@@ -38,45 +43,21 @@ pub(crate) fn workspace() -> Option<String> {
 /// Nested work inherits the original document identity, including work queued
 /// before a provider or native bridge starts. File scope remains independent.
 pub(crate) fn with_workspace<T>(identity: String, run: impl FnOnce() -> T) -> T {
-    struct Reset(Option<String>);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            WORKSPACE.with(|w| *w.borrow_mut() = self.0.take());
-        }
-    }
-    let previous = WORKSPACE.with(|w| {
-        let identity = w.borrow().clone().unwrap_or(identity);
-        w.replace(Some(identity))
-    });
-    let _reset = Reset(previous);
-    run()
+    WORKSPACE.with(|slot| {
+        let identity = slot.borrow().clone().unwrap_or(identity);
+        scoped(slot, identity, run)
+    })
 }
 /// A nested operation can shorten, but cannot extend, its caller's deadline.
 pub fn with_deadline<T>(duration: std::time::Duration, run: impl FnOnce() -> T) -> T {
-    struct Reset(Option<std::time::Instant>);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            DEADLINE.with(|d| *d.borrow_mut() = self.0);
-        }
-    }
     let until = std::time::Instant::now() + duration;
-    let old = DEADLINE.with(|d| {
-        let next = d.borrow().map_or(until, |t| t.min(until));
-        d.replace(Some(next))
-    });
-    let _reset = Reset(old);
-    run()
+    DEADLINE.with(|slot| {
+        let next = slot.borrow().map_or(until, |t| t.min(until));
+        scoped(slot, next, run)
+    })
 }
 pub fn with_context<T>(context: Context, run: impl FnOnce() -> T) -> T {
-    struct Reset(Option<Context>);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            CURRENT.with(|c| *c.borrow_mut() = self.0.take());
-        }
-    }
-    let previous = CURRENT.with(|c| c.replace(Some(context)));
-    let _reset = Reset(previous);
-    run()
+    CURRENT.with(|slot| scoped(slot, context, run))
 }
 pub fn cancelled() -> bool {
     DEADLINE.with(|d| d.borrow().is_some_and(|t| std::time::Instant::now() >= t))
@@ -93,6 +74,25 @@ pub fn check() -> Result<(), String> {
         Ok(())
     }
 }
+
+/// Wait cooperatively so a queued request still observes cancellation and its deadline.
+/// The caller owns the public error reported for a poisoned lock.
+pub(crate) fn cancellable_lock<T, E: From<String>>(
+    lock: &Mutex<T>,
+    poisoned: impl FnOnce() -> E,
+) -> Result<MutexGuard<'_, T>, E> {
+    loop {
+        check()?;
+        match lock.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(TryLockError::WouldBlock) => {
+                std::thread::sleep(std::time::Duration::from_millis(25))
+            }
+            Err(TryLockError::Poisoned(_)) => return Err(poisoned()),
+        }
+    }
+}
+
 pub fn progress(value: u64, total: Option<u64>, message: &str) {
     report(Phase::Validating, Unit::Items, value, total, message);
 }
@@ -233,4 +233,25 @@ pub(crate) struct CommitReceipt {
     pub revision_after: String,
     pub committed: bool,
     pub cancel_requested: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_scope_restores_noncopy_values_on_unwind() {
+        let slot = RefCell::new(Some(String::from("original")));
+        scoped(&slot, "outer".into(), || {
+            let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                scoped(&slot, "inner".into(), || {
+                    assert_eq!(slot.borrow().as_deref(), Some("inner"));
+                    panic!("abort inner request");
+                })
+            }));
+            assert!(failure.is_err());
+            assert_eq!(slot.borrow().as_deref(), Some("outer"));
+        });
+        assert_eq!(slot.into_inner().as_deref(), Some("original"));
+    }
 }

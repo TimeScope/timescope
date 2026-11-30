@@ -128,14 +128,6 @@ pub fn domain_output_schema(command: &str) -> Value {
             required = vec!["kind", "format"];
             json!({"kind":{"enum":["workspace","gis","data"]},"format":{"type":["string","null"]},"bytes":integer(0,i64::MAX),"limit_bytes":integer(0,i64::MAX),"allowed":boolean(),"requires_confirmation":boolean(),"reason":nullable(string())})
         }
-        "gis_layers" => {
-            required = vec!["layers"];
-            json!({"layers":{"type":"array","items":serde_json::to_value(schemars::schema_for!(crate::gis::Layer)).unwrap()}})
-        }
-        "gis_load" | "gis_set" => {
-            required = vec!["layer"];
-            json!({"layer":serde_json::to_value(schemars::schema_for!(crate::gis::Layer)).unwrap()})
-        }
         "gis_remove" => {
             required = vec!["removed"];
             json!({"removed":{"type":"string"}})
@@ -143,20 +135,6 @@ pub fn domain_output_schema(command: &str) -> Value {
         "gis_read" => {
             required = vec!["data", "offset", "total", "mime"];
             json!({"data":{"type":"string"},"offset":{"type":"integer","minimum":0},"total":{"type":"integer","minimum":0},"mime":{"type":"string"}})
-        }
-        "gis_table" => {
-            required = vec![
-                "rows",
-                "count",
-                "offset",
-                "limit",
-                "columns",
-                "source",
-                "semantics",
-                "total_columns",
-                "column_offset",
-            ];
-            json!({"rows":{"type":"array","items":serde_json::to_value(schemars::schema_for!(crate::gis::Feature)).unwrap()},"count":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1},"columns":{"type":"array","items":{"type":"string"}},"total_columns":{"type":"integer","minimum":0},"column_offset":{"type":"integer","minimum":0},"source":{"type":"string"},"semantics":{"type":"string"}})
         }
         "query" | "events" | "attribute_table" => {
             required = vec!["events", "count", "offset", "limit"];
@@ -581,18 +559,6 @@ pub fn domain_output_schema(command: &str) -> Value {
         "batch" => {
             required = vec!["results", "atomic"];
             json!({"results":{"type":"array","maxItems":100,"items":{"type":"object"}},"atomic":{"const":true}})
-        }
-        "render_data" => {
-            required = vec![
-                "ids",
-                "stride",
-                "data",
-                "entities",
-                "located_count",
-                "rendered_count",
-                "lod",
-            ];
-            json!({"ids":{"type":"array","items":id()},"stride":{"enum":[32,48]},"data":{"type":"string","contentEncoding":"base64"},"entities":{"type":"array","items":{"type":"string"}},"inferred_ids":{"type":"array","items":id()},"inferred_markers":{"type":"array","items":{"type":"object"}},"unlocated_count":{"type":"integer","minimum":0},"located_count":{"type":"integer","minimum":0},"rendered_count":{"type":"integer","minimum":0},"lod":{"type":"boolean"}})
         }
         _ => json!({}),
     };

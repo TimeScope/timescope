@@ -138,6 +138,12 @@ await withLocalApp("vfx-resident-local", async ({ page, out, pass }) => {
                 });
               preview.setWindow(epoch + 2000, epoch + 3000);
               const empty = await capture();
+              // No point lies inside this interval. Only the parts of tracks
+              // crossing both window bounds can contribute pixels.
+              preview.setWindow(epoch + 499.1, epoch + 499.9);
+              const crossing = await capture();
+              if (!crossing.some((value, i) => value !== empty[i]))
+                throw Error("Resident playback clipped a track spanning the time window");
               preview.setWindow(epoch, epoch + 999);
               const full = await capture();
               pixelChanges = full.reduce(

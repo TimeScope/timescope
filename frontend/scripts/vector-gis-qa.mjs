@@ -1,12 +1,11 @@
-import { chromium, spawn, localServerUrl } from "./qa-runtime.mjs";
+import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, localServerUrl, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Open dialog, Rust readers, Cesium reference layers and Events conversion.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 
-const root = path.resolve(import.meta.dirname, "../..");
 const desktopCsp = JSON.parse(
   fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"),
 ).app.security.csp;
@@ -15,26 +14,7 @@ const directory =
   process.env.CHRONOSCOPE_QA_OUT ||
   fs.mkdtempSync(path.join(root, ".qa/vector-gis-"));
 fs.mkdirSync(directory, { recursive: true });
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(directory, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const binary =
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope");
-const server = spawn(
-  binary,
-  [
-    "--data-dir",
-    directory,
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { cwd: root, stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, token } = startLocalServer(directory, { cwd: root });
 const report = {
   passed: false,
   checks: [],
@@ -62,17 +42,7 @@ try {
     assert(response.ok, JSON.stringify(body));
     return body.result;
   }
-  const preferences = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...preferences,
-      basemap: "none",
-      map: { ...preferences.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true });
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1440, height: 960 },
@@ -111,10 +81,7 @@ try {
       });
     } else await route.continue();
   });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () => window.__chronoscope?.snapshot && !window.__chronoscope.busy,
-  );
+  await openWorkspacePage(page, url, token);
   const beforeScreenshot = path.join(directory, "before-vector-import.png");
   await page.screenshot({ path: beforeScreenshot });
   report.screenshots.push(beforeScreenshot);
@@ -224,10 +191,7 @@ try {
   assert.deepEqual(report.externalRequests, []);
   report.passed = true;
 } finally {
-  fs.writeFileSync(
-    path.join(directory, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(directory, "report.json"), report, { newline: false });
   console.log("Report:", path.join(directory, "report.json"));
   await browser?.close();
   server.kill();

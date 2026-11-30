@@ -145,14 +145,7 @@ pub struct Cell {
 impl Cell {
     pub fn validate(&self) -> Result<(), String> {
         if let Some([w, s, e, n]) = self.viewport {
-            if [w, s, e, n].iter().any(|x| !x.is_finite())
-                || w.abs() > 180.
-                || e.abs() > 180.
-                || s < -90.
-                || n > 90.
-                || s >= n
-                || w == e
-            {
+            if !crate::model::GeoBounds::from([w, s, e, n]).valid() || s == n || w == e {
                 return Err("Invalid display viewport".into());
             }
         }

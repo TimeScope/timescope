@@ -1,39 +1,18 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer } from "./qa-runtime.mjs";
 // Real Rust + browser regression for submitted drafts and document replacement.
 
-import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   fs.mkdtempSync(path.join(os.tmpdir(), "chronoscope-boundaries-"));
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, { demo: true });
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("preferences", {
     preferences: { basemap: "none", map_layers: [] },
   });

@@ -1,11 +1,10 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Rust engine and Cesium loaders; local packaged assets, no public tile traffic.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const desktopCsp = JSON.parse(
   fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"),
 ).app.security.csp;
@@ -16,25 +15,7 @@ const dir =
 const out =
   process.env.CHRONOSCOPE_QA_SCREENSHOTS || path.join(dir, "screenshots");
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, { demo: true });
 let browser, page;
 const report = {
   passed: false,
@@ -46,25 +27,11 @@ const report = {
 function check(name, evidence) {
   report.checks.push({ name, evidence });
   console.log("PASS", name);
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(out, "report.json"), report, { newline: false });
 }
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { flatTerrain: true });
   // Give the existing Events timeline the same interval as the native reference layers.
   const sample = (name) => path.join(root, "tests/fixtures/gis", name);
   const preview = await api("import_preview", {
@@ -606,10 +573,7 @@ try {
   }
   throw error;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
   if (browser) await browser.close();
   server.kill("SIGTERM");
   console.log("Report:", path.join(out, "report.json"));

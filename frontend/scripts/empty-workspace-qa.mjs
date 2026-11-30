@@ -1,64 +1,32 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real engine/browser check: a normal new session has no generated observations.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const out =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/empty-workspace");
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    path.join(out, "profile"),
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token, tokenFile } = startLocalServer(
+  path.join(out, "profile"),
+  { tokenFile: path.join(out, "token") },
 );
 const report = { passed: false, checks: [], errors: [] };
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const first = await api("snapshot", { compact: true });
   assert.equal(first.count, 0);
   assert.equal(first.visible, 0);
   assert.equal(first.selected_count, 0);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-    },
-  });
+  await useOfflineMaps(api);
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1400, height: 900 },
   });
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (r) =>
-    /^https?:/.test(r.request().url()) &&
-    !r
-      .request()
-      .url()
-      .startsWith(url + "/")
-      ? r.abort()
-      : r.continue(),
-  );
+  await blockExternalRequests(page, url);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     () =>
@@ -102,10 +70,7 @@ try {
   report.errors.push(String(e));
   throw e;
 } finally {
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
   await browser?.close();
   server.kill();
   fs.rmSync(tokenFile, { force: true });

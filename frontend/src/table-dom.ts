@@ -1,3 +1,10 @@
+export const escapeTableHtml = (s: unknown) =>
+  String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
 const markup = new WeakMap<Element, string>();
 
 /** Keep unchanged controls and column geometry attached during live refreshes. */

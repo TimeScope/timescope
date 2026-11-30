@@ -1,8 +1,7 @@
+mod support;
 use chronoscope::{
     coordinates::{self, Coordinate, CoordinateSystem},
-    engine::Engine,
     import::{self, Mapping, RawTable},
-    project::Project,
 };
 use serde_json::json;
 
@@ -103,11 +102,7 @@ fn import_detects_dms_and_feedback_uses_the_same_parser() {
 #[test]
 fn dms_api_and_preferences_persist_without_changing_source_precision() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     let c = engine
         .invoke(
             "coordinates",

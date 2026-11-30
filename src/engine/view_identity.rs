@@ -4,7 +4,7 @@ use crate::error::{EngineError, ErrorCode};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::sync::{Mutex, MutexGuard};
 
 /// A validated identity extracted from a coherent Engine snapshot or read under
 /// its current state guard. Revisions remain exact canonical decimal strings.
@@ -138,21 +138,9 @@ pub(super) fn cooperative_lock<'a, T>(
     lock: &'a Mutex<T>,
     label: &str,
 ) -> Result<MutexGuard<'a, T>, EngineError> {
-    loop {
-        crate::operation::check().map_err(EngineError::from)?;
-        match lock.try_lock() {
-            Ok(guard) => return Ok(guard),
-            Err(TryLockError::WouldBlock) => {
-                std::thread::sleep(std::time::Duration::from_millis(25))
-            }
-            Err(TryLockError::Poisoned(_)) => {
-                return Err(EngineError::new(
-                    ErrorCode::Unavailable,
-                    format!("{label} unavailable"),
-                ))
-            }
-        }
-    }
+    crate::operation::cancellable_lock(lock, || {
+        EngineError::new(ErrorCode::Unavailable, format!("{label} unavailable"))
+    })
 }
 
 impl Engine {

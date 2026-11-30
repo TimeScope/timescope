@@ -41,6 +41,21 @@ export function tableTargetRank(
   return Math.max(0, Math.min(count - 1, next));
 }
 
+function tableRange(
+  { sort_by, descending, ...scope }: Scope,
+  anchor: string,
+  target: string,
+  mode: "add" | "replace",
+  workspace: string,
+) {
+  return {
+    ...scope,
+    table_range: { anchor, target, sort_by, descending },
+    mode,
+    expected_workspace: workspace,
+  };
+}
+
 /** Serialized table gestures share an anchor across pages and retain exact IDs. */
 export class TableSelection {
   anchor: string | null = null;
@@ -62,21 +77,7 @@ export class TableSelection {
       if (!e.shiftKey || !anchor) this.anchor = id;
       const range =
         e.shiftKey && anchor
-          ? {
-              source: scope.source,
-              table_search: scope.table_search,
-              apply_filter: scope.apply_filter,
-              filter: scope.filter,
-              display_cell: scope.display_cell,
-              table_range: {
-                anchor,
-                target: id,
-                sort_by: scope.sort_by,
-                descending: scope.descending,
-              },
-              mode: additive ? ("add" as const) : ("replace" as const),
-              expected_workspace: workspace,
-            }
+          ? tableRange(scope, anchor, id, additive ? "add" : "replace", workspace)
           : null;
       this.work = this.work
         .then(async () => {
@@ -140,21 +141,7 @@ export class TableSelection {
           if (!id) return;
           const anchor = this.anchor || currentId;
           if (extend)
-            await call("select_query", {
-              source: scope.source,
-              table_search: scope.table_search,
-              apply_filter: scope.apply_filter,
-              filter: scope.filter,
-              display_cell: scope.display_cell,
-              table_range: {
-                anchor,
-                target: id,
-                sort_by: scope.sort_by,
-                descending: scope.descending,
-              },
-              mode: "replace",
-              expected_workspace: workspace,
-            });
+            await call("select_query", tableRange(scope, anchor, id, "replace", workspace));
           else
             await call("select", {
               ids: [id],

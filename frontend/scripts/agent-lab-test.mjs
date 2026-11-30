@@ -1,33 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
+import { bundleModule, deferred, loadModule } from "./test-modules.mjs";
 
-const moduleUrl = (source) =>
-  "data:text/javascript;base64," +
-  Buffer.from(
-    ts.transpileModule(source, {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
-      },
-    }).outputText,
-  ).toString("base64");
-const profileUrl = moduleUrl(
-  fs.readFileSync(new URL("../src/view-profile.ts", import.meta.url), "utf8"),
-);
-const { createAgentLab } = await import(
-  moduleUrl(
-    fs
-      .readFileSync(new URL("../src/agent-lab.ts", import.meta.url), "utf8")
-      .replace('"./view-profile"', JSON.stringify(profileUrl)),
-  )
-);
-const deferred = () => {
-  let resolve;
-  const promise = new Promise((r) => (resolve = r));
-  return { promise, resolve };
-};
+const { createAgentLab } = await bundleModule("agent-lab");
 const terminal = async (lab, id) => {
   for (let i = 0; i < 20; i++) {
     const result = await lab.scenario({ action: "status", id });
@@ -185,11 +160,7 @@ test("Readiness cannot succeed when its status response arrives after the deadli
   );
 });
 
-const { createAgentView } = await import(
-  moduleUrl(
-    fs.readFileSync(new URL("../src/agent-view.ts", import.meta.url), "utf8"),
-  )
-);
+const { createAgentView } = await loadModule("agent-view");
 function resetHost(recover = async () => {}) {
   let workspace = "original",
     calls = 0;

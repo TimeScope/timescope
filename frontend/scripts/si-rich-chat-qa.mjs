@@ -1,15 +1,12 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Real Rust engine + two browser windows + a deterministic mock SI service.
 
 import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../.."),
-  out = path.resolve(
-    process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/si-rich-chat"),
-  );
+const out = qaPaths.out;
 fs.mkdirSync(out, { recursive: true });
 const report = {
   passed: false,
@@ -117,42 +114,18 @@ const service = createServer(async (req, res) => {
   }
 });
 await new Promise((resolve) => service.listen(0, "127.0.0.1", resolve));
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const cli =
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope");
-const server = spawn(
-  cli,
-  [
-    "--data-dir",
-    path.join(out, "profile"),
-    "--project",
-    path.join(root, "samples/atlantic-hurricanes-2021-2025-tracks.chronoscope"),
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+
+const { server, connect, token } = startLocalServer(path.join(out, "profile"), {
+  project: path.join(
+    root,
+    "samples/atlantic-hurricanes-2021-2025-tracks.chronoscope",
+  ),
+  tokenFile: path.join(out, "token"),
+});
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      theme: "dark",
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { theme: "dark" });
   await api("si_configure", {
     url: `http://127.0.0.1:${service.address().port}/v1`,
     model: "deterministic-qa",
@@ -500,9 +473,6 @@ try {
   server.kill("SIGTERM");
   service.closeAllConnections();
   await new Promise((resolve) => service.close(resolve));
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 }
 console.log(JSON.stringify(report, null, 2));

@@ -2,44 +2,20 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { PNG } from "pngjs";
-import { randomBytes } from "node:crypto";
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
-import { roundTripChart } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, recordCheck, writeJsonReport } from "./qa-runtime.mjs";
+import { roundTripChart, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 
-const root = path.resolve(import.meta.dirname, "../..");
 const out = process.env.CHRONOSCOPE_QA_DATA_DIR;
-const token = randomBytes(32).toString("hex");
-fs.writeFileSync(path.join(out, "token"), token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || root + "/target/debug/chronoscope",
-  [
-    "--data-dir",
-    out + "/profile",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    out + "/token",
-    "--frontend",
-    root + "/frontend/dist",
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+
+const { server, connect, token } = startLocalServer(out + "/profile", {
+  tokenFile: out + "/token",
+});
 const report = { passed: false, checks: [], errors: [], publicRequests: 0 };
 let browser, page;
 try {
-  const url = await localServerUrl(server),
-    api = createApi(url, token);
+  const { url, api } = await connect();
   await api("demo_open", { id: "elephant-seals" });
-  const preferences = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...preferences,
-      basemap: "none",
-      map: { ...preferences.map, enabled: false },
-      map_layers: [],
-    },
-  });
+  await useOfflineMaps(api);
   await api("view_set", {
     mode: "map",
     inspector_tab: "inspect",
@@ -60,10 +36,7 @@ try {
     report.publicRequests++;
     return route.abort();
   });
-  const check = (name) => {
-    report.checks.push(name);
-    console.log("PASS", name);
-  };
+  const check = (name) => recordCheck(report, name);
   const idle = async () => {
     await page.waitForFunction(
       () =>
@@ -469,10 +442,7 @@ try {
   }
   throw error;
 } finally {
-  fs.writeFileSync(
-    out + "/report.json",
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(out + "/report.json", report);
   await browser?.close();
   server.kill();
 }

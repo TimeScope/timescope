@@ -1,56 +1,24 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-const transpile = (source) =>
-  ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText;
-const controllerSource = fs.readFileSync(
-  new URL("../src/editor-controller.ts", import.meta.url),
-  "utf8",
-);
-const { EditorController } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(transpile(controllerSource)).toString("base64")
-);
-const source = fs.readFileSync(
-  new URL("../src/main.ts", import.meta.url),
-  "utf8",
-);
-const ast = ts.createSourceFile(
-  "main.ts",
-  source,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TS,
-);
-function node(predicate) {
-  let found;
-  const visit = (entry) => {
-    if (found) return;
-    if (predicate(entry)) found = entry;
-    else ts.forEachChild(entry, visit);
-  };
-  visit(ast);
-  assert(found, "actual main handler exists");
-  return found;
-}
-const sync = node(
+import { deferred, loadModule, parseSource, readSource, requireNode, transpile } from "./test-modules.mjs";
+const { EditorController } = await loadModule("editor-controller");
+const ast = parseSource("main");
+const source = ast.text;
+const agentSource = readSource("agent-view");
+const agentScript = new vm.Script(transpile(agentSource).replace("export function", "function"));
+const sync = requireNode(ast,
   (n) => ts.isFunctionDeclaration(n) && n.name?.text === "syncScene",
 ).getText(ast);
-const sceneChange = node(
+const sceneChange = requireNode(ast,
   (n) =>
     ts.isBinaryExpression(n) && n.left.getText(ast) === "view.onSceneChange",
 ).right.getText(ast);
 const timerStart = source.indexOf("let syncTimer:");
 const timerEnd = source.indexOf("let eventTimer:", timerStart);
 const timerSource = source.slice(timerStart, timerEnd);
-const apply = node(
+const apply = requireNode(ast,
   (n) => ts.isCaseClause(n) && n.expression.getText(ast) === '"apply-edit"',
 ).getText(ast);
 const workspace = "store-a:7";
@@ -90,14 +58,6 @@ function editorAt(revision = 23, id = "19") {
     },
   );
   return editor;
-}
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
 }
 function host(editor = editorAt(), call = async () => receipt()) {
   const snapshot = { workspace_id: workspace, revision: 23, scene: {} },
@@ -403,22 +363,15 @@ test("all main scene commits use the shared helper; agent receives that helper",
   };
   visit(ast);
   assert.equal(direct, 1, "only shared wrapper issues the scene RPC");
-  assert.equal(shared, 12);
-  const agent = fs.readFileSync(
-    new URL("../src/agent-view.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(agent, /host\.syncScene\(\s*scene,\s*host\.snapshot\(\)\.revision,\s*originWorkspace,?\s*\)/);
-  assert(!agent.includes('call("scene_sync"'));
+  assert.equal(shared, 11, "all active scene commit sites are accounted for");
+  assert(!source.includes("persistTimeControls"), "retired grab handles do not issue scene writes");
+  assert.match(agentSource, /host\.syncScene\(\s*scene,\s*host\.snapshot\(\)\.revision,\s*originWorkspace,?\s*\)/);
+  assert(!agentSource.includes('call("scene_sync"'));
 });
 
 test("actual classic agent navigation uses the shared ACK and retains its original result/snapshot update", async () => {
   const h = host(),
     scene = { mode: "map" };
-  const agent = fs.readFileSync(
-    new URL("../src/agent-view.ts", import.meta.url),
-    "utf8",
-  );
   h.context.navigator = {};
   h.context.agentHost = {
     view: {
@@ -437,10 +390,7 @@ test("actual classic agent navigation uses the shared ACK and retains its origin
     mode: () => "map",
     syncScene: h.context.syncScene,
   };
-  vm.runInContext(
-    transpile(agent).replace("export function", "function"),
-    h.context,
-  );
+  agentScript.runInContext(h.context);
   const result = await vm.runInContext(
     'createAgentView(agentHost)("view_navigate", {action:"north_up"})',
     h.context,
@@ -479,14 +429,7 @@ test("actual agent cannot apply an old scene ACK to a reopened same-store worksp
     mode: () => "map",
     syncScene: h.context.syncScene,
   };
-  const source = fs.readFileSync(
-    new URL("../src/agent-view.ts", import.meta.url),
-    "utf8",
-  );
-  vm.runInContext(
-    transpile(source).replace("export function", "function"),
-    h.context,
-  );
+  agentScript.runInContext(h.context);
   const navigation = vm.runInContext(
     'createAgentView(agentHost)("view_navigate", {action:"north_up"})',
     h.context,
@@ -514,12 +457,12 @@ test("actual agent cannot apply an old scene ACK to a reopened same-store worksp
 });
 
 test("actual classic navigation captures its document before readiness and rejects a replacement without a scene RPC", async () => {
-  const h = host(), entered = deferred(), gate = deferred(); let writes = 0;
-  const agent = fs.readFileSync(new URL("../src/agent-view.ts", import.meta.url), "utf8");
+  const h = host(), gate = deferred();
+  let writes = 0;
   h.context.navigator = {};
   h.context.agentHost = { view: { ready: gate.promise }, snapshot: () => h.snapshot,
     syncScene: async () => { writes++; } };
-  vm.runInContext(transpile(agent).replace("export function", "function"), h.context);
+  agentScript.runInContext(h.context);
   const request = vm.runInContext('createAgentView(agentHost)("view_navigate", {action:"north_up"})', h.context);
   h.snapshot.workspace_id = "store-a:8"; h.snapshot.revision = 1; const scene = { mode: "globe", marker: "new-document" }; h.snapshot.scene = scene;
   gate.resolve(); await assert.rejects(request, /CONFLICT: workspace changed before navigation/);
@@ -528,13 +471,12 @@ test("actual classic navigation captures its document before readiness and rejec
 
 test("actual classic GIS-fit navigation retains original workspace through later awaited GIS work", async () => {
   const h = host(), entered = deferred(), gate = deferred(); let writes = 0;
-  const agent = fs.readFileSync(new URL("../src/agent-view.ts", import.meta.url), "utf8");
   h.context.navigator = {};
   h.context.agentHost = { view: { ready: Promise.resolve(), diagnostics: () => ({}), requestRender() {}, viewer: { render() {} },
       gis: { descriptors: [{ id: "layer", enabled: true }], sync: async () => { entered.resolve(); await gate.promise; }, loaded: new Map([["layer", {}]]) } },
     snapshot: () => h.snapshot, mode: () => "map", captureScene: () => ({ mode: "map" }), fitGisLayer: async () => {},
     syncScene: async (...args) => { writes++; assert.equal(args[2], workspace); return h.context.syncScene(...args); } };
-  vm.runInContext(transpile(agent).replace("export function", "function"), h.context);
+  agentScript.runInContext(h.context);
   const request = vm.runInContext('createAgentView(agentHost)("view_navigate", {action:"fit_layer",layer_id:"layer"})', h.context); await entered.promise;
   h.snapshot.workspace_id = "store-a:8"; h.snapshot.revision = 1; const scene = { mode: "globe", marker: "new-document" }; h.snapshot.scene = scene;
   gate.resolve(); await assert.rejects(request, /CONFLICT: workspace changed before scene synchronization/);
@@ -551,7 +493,6 @@ test("attached spectating waits for the previous camera ACK before fencing the n
     }
     return receipt(args.expected_revision);
   });
-  const agent = fs.readFileSync(new URL("../src/agent-view.ts", import.meta.url), "utf8");
   h.context.navigator = {};
   h.context.agentHost = {
     view: {
@@ -574,7 +515,7 @@ test("attached spectating waits for the previous camera ACK before fencing the n
     },
     spectateEntity: async () => true,
   };
-  vm.runInContext(transpile(agent).replace("export function", "function"), h.context);
+  agentScript.runInContext(h.context);
   vm.runInContext('view.onSceneChange()', h.context);
   h.timer();
   await ready.promise;

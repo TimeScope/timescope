@@ -25,7 +25,6 @@ import {
   BillboardCollection,
   LabelCollection,
   PolylineCollection,
-  EllipsoidGeodesic,
   PrimitiveCollection,
   Primitive,
   GeometryInstance,
@@ -47,7 +46,6 @@ import {
   LabelStyle,
   HorizontalOrigin,
   VerticalOrigin,
-  ArcType,
   Math as CesiumMath,
   type PointPrimitive,
   type Billboard,
@@ -103,8 +101,6 @@ export type ViewNavigationState = NonNullable<
 type PickId =
   | { kind: "event" | "geometry"; id: string }
   | { kind: "cluster"; bin: DisplayBin }
-  | { kind: "orbit"; side: string }
-  | { kind: "time-axis" }
   | { kind: "gis"; layer: string; id: string };
 type Glyph = PointPrimitive | Billboard;
 const safeColor = (name: string, theme: string) =>
@@ -147,17 +143,15 @@ export class SpaceTimeView {
   globeTime = false;
   globeAltitude = false;
   timeAltitude = false;
-  showGrabHandles = false;
+  // Persist the legacy field without re-enabling the removed on-map grab spheres.
+  readonly showGrabHandles = false;
   timeAxisAnchor: [number, number] | null = null;
   private axisTextMeasure?: CanvasRenderingContext2D | null;
-  private axisAltitudeRange?: { minimum: number; maximum: number };
   private axisFrame?: {lon: number;lat: number;base: number;span: number;top: number};
   globeTimeScale = 1;
   exaggeration = 1;
   bounds: Bounds = [-122.47, 37.75, -122.36, 37.82];
   private spaceTimeFloor: Bounds | null = null;
-  private grabHandleView?: Matrix4;
-  private grabHandleSize = "";
   lo = 0;
   hi = 1;
   points: Point[] = [];
@@ -198,7 +192,6 @@ export class SpaceTimeView {
   onClusters: (cells: DisplayCell[], add: boolean, ids: string[]) => void =
     () => {};
   onSceneChange: () => void = () => {};
-  onAxisMove: () => void = () => this.onSceneChange();
   onViewportChange: () => void = () => {};
   private glyphs!: PointPrimitiveCollection;
   private triangles!: BillboardCollection;
@@ -511,6 +504,7 @@ export class SpaceTimeView {
   private axes!: PolylineCollection;
   private focusLines!: PolylineCollection;
   private axisLabels!: LabelCollection;
+  // Retain the empty legacy collections for renderer diagnostics and pixel probes.
   private handles!: PointPrimitiveCollection;
   private axisHandle!: PointPrimitiveCollection;
   private glyphById = new Map<string, Glyph>();
@@ -565,8 +559,6 @@ export class SpaceTimeView {
     lastY: number;
     box: boolean;
     add: boolean;
-    orbit: boolean;
-    axisGrab?: Cartesian2;
     pointer: number;
     button: number;
     navigation?: "orbit" | "zoom" | "tilt";
@@ -582,7 +574,7 @@ export class SpaceTimeView {
   get mapPanActive() {
     const drag = this.drag;
     return this.mode === "map" && !!drag?.moved && drag.button === 0 &&
-      !drag.box && !drag.orbit && !drag.navigation;
+      !drag.box && !drag.navigation;
   }
   private triangleImage = "";
   private renderErrors = 0;
@@ -610,7 +602,6 @@ export class SpaceTimeView {
   }[] = [];
   private fadingTriangles!: BillboardCollection;
   private fading!: PointPrimitiveCollection;
-  private cameraDirty = false;
   private occluder?: EllipsoidalOccluder;
   private occluderCamera = new Cartesian3(Number.NaN, Number.NaN, Number.NaN);
   private geometrySelectionKey = "";
@@ -898,7 +889,6 @@ export class SpaceTimeView {
     this.camera.changed.addEventListener(() => {
       this.idleUpdates?.wake();
       this.hideTooltip();
-      this.cameraDirty = true;
       this.controls.dispatchEvent(new Event("change"));
       this.displayLayer.cameraChanged();
       // Viewport loading is throttled separately and must follow a held drag.
@@ -925,7 +915,6 @@ export class SpaceTimeView {
     scene.preRender.addEventListener(() => {
       this.constrainCamera();
       if (this.updateSpaceTimeFloor()) this.updateAxes();
-      else this.updateGrabHandles();
       this.renderStarted = performance.now();
     });
     scene.postRender.addEventListener(() => {
@@ -944,7 +933,6 @@ export class SpaceTimeView {
       this.lastRendered = now;
       this.renderedFrames++;
       this.renderQueued = false;
-      this.cameraDirty = false;
       this.controls.dispatchEvent(new Event("frame"));
     });
     scene.renderError.addEventListener((_scene, error) => {
@@ -1901,22 +1889,7 @@ export class SpaceTimeView {
     this.recordTrackCpu("stemCoordinates", coordinateStart);
     const constructionStart = performance.now();
     const material = Material.fromType("Color", { color: uniformColor });
-    this.stemsPrimitive = this.scene.primitives.add(
-      new Primitive({
-        geometryInstances: new GeometryInstance({
-          geometry: flatLineGeometry(values),
-        }),
-        appearance: new MaterialAppearance({
-          material,
-          flat: true,
-          translucent: true,
-          materialSupport: MaterialAppearance.MaterialSupport.BASIC,
-          vertexShaderSource: flatLineVertexShader,
-        }),
-        asynchronous: false,
-        allowPicking: false,
-      }),
-    );
+    this.stemsPrimitive = this.addFlatLines(values, material);
     this.stemMaterial = material;
     this.stemSegments = count;
     this.stemGeometryBuilds++;
@@ -2166,16 +2139,8 @@ export class SpaceTimeView {
         );
       }
   }
-  private addFadeLines(
-    values: Float64Array,
-    color: Color,
-    ids: Set<string>,
-    started: number,
-    kind: "stems" | "tracks" | "trails",
-  ) {
-    if (!values.length || !this.resourceLimits.fadeSegments) return;
-    const material = Material.fromType("Color", { color });
-    const primitive = this.scene.primitives.add(
+  private addFlatLines(values: Float64Array, material: Material): Primitive {
+    return this.scene.primitives.add(
       new Primitive({
         geometryInstances: new GeometryInstance({
           geometry: flatLineGeometry(values),
@@ -2191,6 +2156,17 @@ export class SpaceTimeView {
         allowPicking: false,
       }),
     );
+  }
+  private addFadeLines(
+    values: Float64Array,
+    color: Color,
+    ids: Set<string>,
+    started: number,
+    kind: "stems" | "tracks" | "trails",
+  ) {
+    if (!values.length || !this.resourceLimits.fadeSegments) return;
+    const material = Material.fromType("Color", { color });
+    const primitive = this.addFlatLines(values, material);
     // One uniform per departure packet, rather than rebuilding line geometry
     // or updating every stem on every animation frame.
     this.fadeTrails.push({
@@ -2321,7 +2297,7 @@ export class SpaceTimeView {
     );
     // Size the floor in a fixed north-facing, 48-degree reference view. Using
     // the live view refits its aspect and extent on every orbit frame, making
-    // the map and grab handles breathe. Only focus, range and viewport size
+    // the map shift. Only focus, range and viewport size
     // affect this reference; rotation leaves the geographic rectangle intact.
     const tilt = CesiumMath.toRadians(48);
     const direction = new Cartesian3(-Math.cos(tilt), 0, Math.sin(tilt));
@@ -2397,16 +2373,14 @@ export class SpaceTimeView {
     return true;
   }
   setTimeControls(
-    shown: boolean,
+    _legacyShown: boolean,
     anchor: [number, number] | null = this.timeAxisAnchor,
   ) {
-    // Legacy workspace flags cannot restore the retired navigation spheres.
-    this.showGrabHandles = false;
     this.timeAxisAnchor = anchor ? [...anchor] : null;
     this.updateAxes();
     this.requestRender();
   }
-  private updateAxes(navigation = true) {
+  private updateAxes() {
     if (!this.axes) return;
     this.axes.removeAll();
     this.axisLabels.removeAll();
@@ -2418,14 +2392,11 @@ export class SpaceTimeView {
     if (this.mode !== "space-time" || !this.physicalAltitude) {
       this.handles.removeAll();
       this.axisFrame = undefined;
-      this.grabHandleView = undefined;
       this.setFocus(this.focusFraction);
       return;
     }
     const [w, , , n] = this.sceneBounds();
-    if (navigation || !this.axisAltitudeRange)
-      this.axisAltitudeRange = this.altitudeSummary();
-    const summary = this.axisAltitudeRange;
+    const summary = this.altitudeSummary();
     const base = Math.min(0, summary.minimum);
     const sourceTop = Math.max(base + 1, summary.maximum);
     // Crop the annotation to the visible elevation range when zoomed below
@@ -2528,124 +2499,7 @@ export class SpaceTimeView {
       );
 
     }
-    this.updateGrabHandles(navigation);
     this.setFocus(this.focusFraction);
-  }
-  /** Navigation handles belong to the expanded viewport, not the axis frame. */
-  private updateGrabHandles(force = false) {
-    if (
-      !this.handles ||
-      !this.showGrabHandles ||
-      this.mode !== "space-time" ||
-      this.scene.mode !== SceneMode.COLUMBUS_VIEW
-    )
-      return;
-    const width = this.host.clientWidth,
-      height = this.host.clientHeight;
-    const level = this.centerGroundHeight() + 2;
-    const size = `${width}/${height}/${level}`;
-    if (
-      !force &&
-      this.grabHandleView &&
-      Matrix4.equals(this.grabHandleView, this.camera.viewMatrix) &&
-      this.grabHandleSize === size
-    )
-      return;
-    this.grabHandleView = Matrix4.clone(
-      this.camera.viewMatrix,
-      this.grabHandleView,
-    );
-    this.grabHandleSize = size;
-    this.handles.removeAll();
-    const inset = 18;
-    const hostRect = this.host.getBoundingClientRect();
-    const blockers = [
-      ...this.host.querySelectorAll<HTMLElement>(
-        ".sphere-navigator,.scene-top-right,.legend",
-      ),
-    ]
-      .filter((element) => element.getClientRects().length)
-      .map((element) => element.getBoundingClientRect());
-    const blocked = (x: number, y: number) =>
-      blockers.some(
-        (rect) =>
-          hostRect.left + x > rect.left - 12 &&
-          hostRect.left + x < rect.right + 12 &&
-          hostRect.top + y > rect.top - 12 &&
-          hostRect.top + y < rect.bottom + 12,
-      );
-    for (const [side, x, y] of [
-      ["north", width / 2, inset],
-      ["south", width / 2, height - inset],
-      ["west", inset, height / 2],
-      ["east", width - inset, height / 2],
-    ] as [string, number, number][]) {
-      let edgeX = x,
-        edgeY = y;
-      const horizontal = side === "north" || side === "south";
-      // Stay on the same edge, but leave room for the compass/tool rail and
-      // legend. These are real drag targets, not decoration under a panel.
-      for (
-        let offset = 0;
-        offset <= (horizontal ? width : height);
-        offset += 24
-      ) {
-        let found = false;
-        for (const sign of [1, -1]) {
-          const candidateX = horizontal
-            ? Math.max(inset, Math.min(width - inset, x + sign * offset))
-            : x;
-          const candidateY = horizontal
-            ? y
-            : Math.max(inset, Math.min(height - inset, y + sign * offset));
-          if (!blocked(candidateX, candidateY)) {
-            edgeX = candidateX;
-            edgeY = candidateY;
-            found = true;
-            break;
-          }
-        }
-        if (found) break;
-      }
-      // At a geographic world edge or above the natural horizon, move inward
-      // only as far as needed to find real ground; never invent coordinates.
-      for (let step = 0; step <= 20; step++) {
-        const f = step / 20;
-        const pixel = new Cartesian2(
-          edgeX + (width / 2 - edgeX) * f,
-          edgeY + (height / 2 - edgeY) * f,
-        );
-        const ray = this.camera.getPickRay(pixel);
-        if (!ray || Math.abs(ray.direction.x) < 1e-12) continue;
-        const distance = (level - ray.origin.x) / ray.direction.x;
-        if (distance <= 0) continue;
-        const location = this.scene.mapProjection.unproject(
-          new Cartesian3(
-            ray.origin.y + ray.direction.y * distance,
-            ray.origin.z + ray.direction.z * distance,
-            level,
-          ),
-        );
-        if (
-          Math.abs(location.longitude) > Math.PI ||
-          Math.abs(location.latitude) > Math.PI / 2
-        )
-          continue;
-        const p = Cartographic.toCartesian(location);
-        this.handles.add({
-          position: p,
-          id: { kind: "orbit", side },
-          pixelSize: 13,
-          color: Color.fromCssColorString(
-            this.theme === "light" ? "#6889a2" : "#b9d9ee",
-          ).withAlpha(0.8),
-          outlineColor: Color.WHITE,
-          outlineWidth: 1,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        });
-        break;
-      }
-    }
   }
   label(
     text: string,
@@ -4352,27 +4206,6 @@ export class SpaceTimeView {
       this.onViewportChange();
     }, 160);
   }
-  /** The four on-top navigation handles need no scene-wide GPU pick. */
-  private orbitAt(x: number, y: number): PickId | undefined {
-    if (this.mode !== "space-time" || !this.handles?.show) return;
-    let closest = 11 ** 2;
-    let picked: PickId | undefined;
-    for (const collection of [this.axisHandle, this.handles]) {
-      if (!collection?.show) continue;
-      for (let i = 0; i < collection.length; i++) {
-        const handle = collection.get(i);
-        if (!handle.show) continue;
-        const p = this.project(handle.position);
-        if (!p) continue;
-        const distance = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (distance <= closest) {
-          closest = distance;
-          picked = handle.id as PickId;
-        }
-      }
-    }
-    return picked;
-  }
   private pickId(x: number, y: number): PickId | undefined {
     try {
       const pixel = new Cartesian2(x, y),
@@ -4405,8 +4238,7 @@ export class SpaceTimeView {
         (hit) =>
           hit.id?.kind === "event" ||
           hit.id?.kind === "geometry" ||
-          (hit.id?.kind === "cluster" && !isHex(hit.id)) ||
-          hit.id?.kind === "orbit",
+          (hit.id?.kind === "cluster" && !isHex(hit.id)),
       );
       if (item) return item.id as PickId;
     } catch {
@@ -4592,10 +4424,6 @@ export class SpaceTimeView {
           return;
         }
         const r = canvas.getBoundingClientRect();
-        const id =
-          e.button === 0
-            ? this.orbitAt(e.clientX - r.left, e.clientY - r.top)
-            : undefined;
         const navigation =
           e.button === 2
             ? "zoom"
@@ -4610,28 +4438,18 @@ export class SpaceTimeView {
           y: e.clientY,
           lastX: e.clientX,
           lastY: e.clientY,
-          box: e.button === 0 && this.boxMode && id?.kind !== "time-axis",
+          box: e.button === 0 && this.boxMode,
           add: e.shiftKey || e.ctrlKey || e.metaKey,
-          orbit: id?.kind === "orbit",
-          axisGrab:
-            id?.kind === "time-axis"
-              ? this.project(this.axisHandle.get(0).position)
-              : undefined,
           pointer: e.pointerId,
           button: e.button,
           navigation,
           anchor: new Cartesian2(e.clientX - r.left, e.clientY - r.top),
           rotation:
-            this.mode !== "map" && (navigation || id?.kind === "orbit")
+            this.mode !== "map" && navigation
               ? this.rotationAnchor()
               : undefined,
         };
-        if (
-          this.drag.box ||
-          this.drag.orbit ||
-          this.drag.axisGrab ||
-          navigation
-        ) {
+        if (this.drag.box || navigation) {
           this.scene.screenSpaceCameraController.enableInputs = false;
           canvas.setPointerCapture(e.pointerId);
           e.preventDefault();
@@ -4652,34 +4470,10 @@ export class SpaceTimeView {
           Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5
         ) {
           drag.moved = true;
-          if (!drag.box && !drag.axisGrab) this.flightPose = false;
+          if (!drag.box) this.flightPose = false;
           this.cancelPendingPick();
         }
-        if (drag?.axisGrab) {
-          if (!drag.moved) return;
-          const x = Math.max(
-            24,
-            Math.min(
-              this.host.clientWidth - 24,
-              drag.axisGrab.x + e.clientX - drag.x,
-            ),
-          );
-          const y = Math.max(
-            32,
-            Math.min(
-              this.host.clientHeight - 32,
-              drag.axisGrab.y + e.clientY - drag.y,
-            ),
-          );
-          this.timeAxisAnchor = [
-            x / this.host.clientWidth,
-            y / this.host.clientHeight,
-          ];
-          this.updateAxes(false);
-          this.requestRender();
-          return;
-        }
-        if (drag?.orbit || drag?.navigation) {
+        if (drag?.navigation) {
           const dx = e.clientX - drag.lastX,
             dy = e.clientY - drag.lastY;
           drag.lastX = e.clientX;
@@ -4726,8 +4520,7 @@ export class SpaceTimeView {
         this.hideTooltip();
         const x = e.clientX - r.left,
           y = e.clientY - r.top;
-        const orbit = this.orbitAt(x, y);
-        canvas.style.cursor = orbit ? "grab" : this.boxMode ? "crosshair" : "";
+        canvas.style.cursor = this.boxMode ? "crosshair" : "";
         const hoverKey = `${x}/${y}`;
         this.hoverHintKey = hoverKey;
         // Hover hints already wait a second. Do the expensive GPU pick once,
@@ -4740,7 +4533,7 @@ export class SpaceTimeView {
             this.hoverHintKey !== hoverKey
           )
             return;
-          const id = this.orbitAt(x, y) || this.pickId(x, y);
+          const id = this.pickId(x, y);
           const point =
             id && (id.kind === "event" || id.kind === "geometry")
               ? this.resident?.point(id.id) || this.pointById.get(id.id)
@@ -4749,15 +4542,8 @@ export class SpaceTimeView {
             this.tooltip.textContent = `${id.bin.count.toLocaleString()} events · click to zoom; Shift-click selects evidence`;
           else if (point)
             this.tooltip.textContent = `${(this.resident ? this.residentNames : this.names)[point.entity] || "Event"} · ${time(point.time)} UTC${point.inferred ? " · Location unknown · inferred display position" : point.centroid ? " · Polygon centroid (derived surface location)" : ""}`;
-          else if (id?.kind === "time-axis")
-            this.tooltip.textContent = "Drag to move the vertical axis";
-          else if (id?.kind === "orbit")
-            this.tooltip.textContent = `Drag ${id.side} handle to rotate`;
           else return;
-          canvas.style.cursor =
-            id?.kind === "orbit" || id?.kind === "time-axis"
-              ? "grab"
-              : "pointer";
+          canvas.style.cursor = "pointer";
           this.tooltip.style.left = `${Math.min(this.host.clientWidth - 240, x + 14)}px`;
           this.tooltip.style.top = `${y + 12}px`;
           this.tooltip.style.display = "block";
@@ -4776,18 +4562,14 @@ export class SpaceTimeView {
       }
       if (drag.pointer !== e.pointerId || drag.button !== e.button) return;
       this.drag = undefined;
-      if (!drag.axisGrab) this.settleNavigation();
+      this.settleNavigation();
       this.scene.screenSpaceCameraController.enableInputs = true;
       this.box.style.display = "none";
       const r = canvas.getBoundingClientRect(),
         distance = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
       if (canvas.hasPointerCapture(e.pointerId))
         canvas.releasePointerCapture(e.pointerId);
-      if (drag.axisGrab) {
-        this.onAxisMove();
-        return;
-      }
-      if (drag.orbit || drag.button === 1) return;
+      if (drag.button === 1) return;
       if (drag.button === 2) {
         if (!drag.moved && distance <= 5) {
           this.cancelPendingPick(true);
@@ -4886,8 +4668,7 @@ export class SpaceTimeView {
     canvas.addEventListener("pointerup", up, { signal });
     window.addEventListener("pointerup", up, { signal });
     const resetPointer = () => {
-      if (this.drag?.axisGrab) this.onAxisMove();
-      else if (this.drag) this.settleNavigation();
+      if (this.drag) this.settleNavigation();
       this.drag = undefined;
       this.inputSuspended = false;
       this.box.style.display = "none";

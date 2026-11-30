@@ -1,3 +1,4 @@
+mod support;
 use chronoscope::{
     coordinates::{self, Coordinate},
     engine::{Engine, Preferences},
@@ -473,11 +474,7 @@ fn new_install_has_streets_and_fractional_edits_keep_mgrs_accuracy() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("mgrs.csv");
     fs::write(&p, "time,mgrs\n2026-10-13T08:15:59Z,18T WL 8566 1131\n").unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     engine.invoke("import_preview", json!({"path":p})).unwrap();
     engine.invoke("import_commit", json!({})).unwrap();
     let row = engine.invoke("events", json!({"id":"1"})).unwrap()["events"][0].clone();
@@ -575,11 +572,7 @@ fn reopening_unchanged_bundles_reuses_extraction_and_json_keeps_external_terrain
 #[test]
 fn csv_reimport_uses_edited_coordinates_instead_of_original_mgrs_attributes() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
-        dir.path().into(),
-    )
-    .unwrap();
+    let engine = support::demo_engine(dir.path());
     let input = dir.path().join("mgrs.csv");
     fs::write(&input, "time,mgrs\n2026-10-13T08:15:59Z,18TWL85661131\n").unwrap();
     engine

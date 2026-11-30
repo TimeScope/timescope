@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { withLocalApp } from "./local-browser.mjs";
+import { chromium } from "./qa-runtime.mjs";
+
+const functionalOnly = process.env.CHRONOSCOPE_VFX_FUNCTIONAL_ONLY === "1";
+// Both modes share the same uncapped browser. A display refresh ceiling can
+// mask a difference in renderer throughput.
+const launch = () => functionalOnly
+  ? chromium.launch()
+  : chromium.launchHardware({ args: ["--disable-frame-rate-limit"] });
 
 await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
   page.on("console", (message) => {
@@ -11,6 +19,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
   const report = {
     scope:
       "Full Chronoscope application, imported 100k events, normal Play control and engine filters",
+    framePacing: functionalOnly ? "display-paced" : "uncapped",
     samples: [],
     passed: false,
   };
@@ -305,7 +314,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
     await api("save", { path: path.join(out, "full-app-vfx.chronoscope") });
     assert.equal((await api("snapshot", { compact: true })).count, 100000);
     pass("Experimental workspace saves through the normal Chronoscope engine");
-    if (process.env.CHRONOSCOPE_VFX_FUNCTIONAL_ONLY === "1") {
+    if (functionalOnly) {
       report.passed = true;
       return;
     }
@@ -367,11 +376,15 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
       smooth: fast.reduce((a, s) => a + s.fps, 0) / fast.length,
     };
     assert(
-      fast.every(
+      report.samples.every(
         (s) =>
           s.diagnostics.renderErrorCount === 0 &&
-          s.diagnostics.experimentalPlayback.active,
+          s.diagnostics.experimentalPlayback.active === s.smooth &&
+          s.diagnostics.resourceGovernor.profile === "full" &&
+          s.diagnostics.graphics.renderer &&
+          !/SwiftShader|llvmpipe|software/i.test(s.diagnostics.graphics.renderer),
       ),
+      "Each sample must use its expected playback mode at full hardware graphics quality",
     );
     assert(
       report.averageFps.smooth > report.averageFps.standard * 1.3,
@@ -396,4 +409,4 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
       .catch(() => {});
     publish();
   }
-});
+}, { launch });

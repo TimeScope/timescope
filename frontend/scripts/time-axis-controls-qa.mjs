@@ -1,3 +1,4 @@
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -209,35 +210,30 @@ await withLocalApp("time-axis-controls", async ({ page, api, out, root, pass }) 
     "Workspace reopening and legacy axis-position settings cannot restore the retired floating date axis",
   );
   await api("wmts_access", { settings: { offline: true } });
+  const resize = async (height) => {
+    await page.setViewportSize({ width: 1440, height });
+    // Allow the track's ResizeObserver to redraw the ruler before reading tick labels.
+    await page.evaluate(() => new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    ));
+  };
   for (const id of ["hurricanes", "hurricanes-short"]) {
     if (id === "hurricanes-short")
       await api("open", {
         path: path.join(root, "samples/atlantic-hurricanes-2021-2025-tracks.chronoscope"),
       });
     else await api("demo_open", { id });
-    const prefs = await api("preferences");
-    await api("preferences", {
-      preferences: {
-        ...prefs,
-        basemap: "none",
-        map: { ...prefs.map, enabled: false },
-        map_layers: [],
-        terrain_path: null,
-        terrain_builtin: false,
-      },
-    });
+    await useOfflineMaps(api, { flatTerrain: true });
     await setScene({ mode: "space-time", time_altitude: false });
     await ready();
-    await page.setViewportSize({ width: 1440, height: 960 });
-    await page.waitForTimeout(100);
+    await resize(960);
     const normal = await inspect();
     assert(normal.ticks.filter((t) => t.level === "year").length >= 3);
     if (id === "hurricanes-short")
       assert(
         normal.ticks.some((t) => t.level === "month" && t.text.includes("JUL")),
       );
-    await page.setViewportSize({ width: 1440, height: 1400 });
-    await page.waitForTimeout(100);
+    await resize(1400);
     const tall = await inspect();
     assert(tall.ticks.length > normal.ticks.length);
     assert(

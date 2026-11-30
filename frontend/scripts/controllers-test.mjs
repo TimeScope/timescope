@@ -1,28 +1,7 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
-async function load(name) {
-  const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL(`../src/${name}.ts`, import.meta.url))],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "node",
-  });
-  return import(
-    "data:text/javascript;base64," +
-      Buffer.from(outputFiles[0].text).toString("base64")
-  );
-}
-const { EditorController } = await load("editor-controller");
-const { WorkspaceController } = await load("workspace-controller");
-const deferred = () => {
-  let resolve;
-  const promise = new Promise((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
+import { bundleModule, deferred } from "./test-modules.mjs";
+const { EditorController } = await bundleModule("editor-controller");
+const { WorkspaceController } = await bundleModule("workspace-controller");
 const target = (workspace = "A", id = "1", revision = 1) => ({
   workspace,
   id,

@@ -1,21 +1,18 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 // Synthetic DTED + generated diagnostic tile; normal app transitions.
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { randomBytes, createHash } from "node:crypto";
-const root = path.resolve(import.meta.dirname, "../.."),
-  dir =
+import { createHash } from "node:crypto";
+const dir =
     process.env.CHRONOSCOPE_QA_DATA_DIR ||
     path.join(root, ".qa/cesium-terrain"),
   out = process.env.CHRONOSCOPE_QA_SCREENSHOTS || dir;
 fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+
 const tileFile =
   process.env.CHRONOSCOPE_QA_TERRAIN_RASTER ||
   path.join(root, "tests/fixtures/cesium/synthetic-grid-z13.json");
@@ -50,26 +47,13 @@ fixture = createServer((req, res) => {
   res.end();
 });
 await new Promise((r) => fixture.listen(0, "127.0.0.1", r));
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const lon = (tile.bounds[0] + tile.bounds[2]) / 2,
     lat = (tile.bounds[1] + tile.bounds[3]) / 2;
   const csv = path.join(dir, "hamilton-events.csv");

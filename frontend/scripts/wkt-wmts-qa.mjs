@@ -1,17 +1,11 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 // Offline integration: actual Rust bridge + browser renderer + local WMTS fixture.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
-const root = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../..",
-);
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/wkt-wmts/data");
 const out =
@@ -19,26 +13,10 @@ const out =
   path.join(root, ".qa/wkt-wmts/screenshots");
 fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex");
-fs.writeFileSync(path.join(dir, "token"), token, { mode: 0o600 });
-const cli =
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope");
-const server = spawn(
-  cli,
-  [
-    "--data-dir",
-    dir,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    path.join(dir, "token"),
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 let browser, mock;
 const deadline = setTimeout(
   () => {
@@ -50,8 +28,7 @@ const deadline = setTimeout(
   8 * 60 * 1000,
 );
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("preferences", {
     preferences: {
       basemap: "none",

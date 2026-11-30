@@ -20,12 +20,7 @@ pub fn validate(layers: &[MapLayer]) -> Result<(), String> {
     }
     let mut ids = BTreeSet::new();
     for layer in layers {
-        if layer.id.is_empty()
-            || layer.id.len() > 64
-            || !layer
-                .id
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+        if !crate::wmts::valid_catalog_id(&layer.id)
             || !ids.insert(&layer.id)
             || layer.name.trim().is_empty()
             || layer.name.chars().count() > 256
@@ -46,17 +41,7 @@ pub fn validate(layers: &[MapLayer]) -> Result<(), String> {
         {
             return Err("INVALID_ARGUMENT: enabled map layers need a layer and matrix set".into());
         }
-        if [
-            &layer.config.url,
-            &layer.config.layer,
-            &layer.config.matrix_set,
-            &layer.config.style,
-            &layer.config.format,
-            &layer.config.time,
-        ]
-        .iter()
-        .any(|s| s.len() > 16384)
-        {
+        if !layer.config.fields_within_budget() {
             return Err("RESOURCE_LIMIT: map layer field exceeds 16 KiB".into());
         }
     }

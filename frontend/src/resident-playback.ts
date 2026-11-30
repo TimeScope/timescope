@@ -1,6 +1,7 @@
 // Experimental playback renderer. The engine still owns all analytical filters.
 import {
   BoundingSphere,
+  Cartesian4,
   ComponentDatatype,
   Geometry,
   GeometryAttribute,
@@ -33,24 +34,50 @@ interface ResidentOptions {
   selection?: boolean;
 }
 
+const timeWindowShader = `
+uniform vec4 residentWindow;
+float timeDifference(vec2 time, vec2 bound) {
+  return (time.x - bound.x) + (time.y - bound.y);
+}`;
+
 const vertexShader = `
 in vec3 position3DHigh;
 in vec3 position3DLow;
 in float batchId;
-in float sampleTime;
-in float sampleTimeLow;
+#ifdef RESIDENT_POINTS
+in vec2 sampleTimes;
+#else
+in vec4 sampleTimes;
+out vec2 v_sampleTime;
+#endif
 in vec4 sampleColor;
+${timeWindowShader}
 out vec3 v_positionEC;
 out vec3 v_normalEC;
-out float v_sampleTime;
-out float v_sampleTimeLow;
 out vec4 v_sampleColor;
 void main() {
+#ifdef RESIDENT_POINTS
+  bool hidden = timeDifference(sampleTimes, residentWindow.xy) < 0.0 ||
+                timeDifference(sampleTimes, residentWindow.zw) > 0.0;
+#else
+  // Reject an entire segment only when both ends are outside on the same
+  // side. Leave room for float interpolation at the window boundary.
+  const float padding = 1.0e-7;
+  bool hidden =
+    (timeDifference(sampleTimes.xy, residentWindow.xy) < -padding &&
+     timeDifference(sampleTimes.zw, residentWindow.xy) < -padding) ||
+    (timeDifference(sampleTimes.xy, residentWindow.zw) > padding &&
+     timeDifference(sampleTimes.zw, residentWindow.zw) > padding);
+  v_sampleTime = sampleTimes.xy;
+#endif
+  if (hidden) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 1.0;
+    return;
+  }
   vec4 p = czm_computePosition();
   v_positionEC = (czm_modelViewRelativeToEye * p).xyz;
   v_normalEC = vec3(0.0, 0.0, 1.0);
-  v_sampleTime = sampleTime;
-  v_sampleTimeLow = sampleTimeLow;
   v_sampleColor = sampleColor;
   gl_Position = czm_modelViewProjectionRelativeToEye * p;
   gl_PointSize = 7.0 * czm_pixelRatio;
@@ -59,6 +86,7 @@ void main() {
 export class ResidentPlayback {
   private primitives: Primitive[] = [];
   private materials: Material[] = [];
+  private primitiveWindow = new Cartesian4(0, 0, 1, 0);
   private start = 0;
   private end = 1;
   readonly epoch: number;
@@ -275,19 +303,8 @@ export class ResidentPlayback {
     opacity = this.options.trackOpacity,
   ): Generator<void,number> {
     if (!indices.length) return 0;
-    const xyz = new Float64Array(indices.length * 3),
-      times = new Float32Array(indices.length), lowTimes = new Float32Array(indices.length),
-      colors = new Uint8Array(indices.length * 4);
-    for (let i=0;i<indices.length;i++) {
-      const index=indices[i], p=positions[index], c=color(points[index].entity);
-      xyz[i*3]=p.x;xyz[i*3+1]=p.y;xyz[i*3+2]=p.z;
-      const t=(points[index].time-this.epoch)/this.span, high=Math.fround(t);
-      times[i]=high;lowTimes[i]=t-high;
-      colors[i*4]=c.red*255;colors[i*4+1]=c.green*255;colors[i*4+2]=c.blue*255;
-      colors[i*4+3]=primitiveType===PrimitiveType.POINTS?230:opacity*255;
-      if(i%512===511)yield;
-    }
     const isPoint = primitiveType === PrimitiveType.POINTS;
+    const timeComponents = isPoint ? 2 : 4;
     const material = new Material({
       fabric: {
         type: this.options.selection
@@ -295,15 +312,11 @@ export class ResidentPlayback {
           : isPoint
             ? "ResidentPreviewPoints"
             : "ResidentPreviewTracks",
-        uniforms: {
-          windowStart: 0,
-          windowStartLow: 0,
-          windowEnd: 1,
-          windowEndLow: 0,
-        },
-        source: `in float v_sampleTime; in float v_sampleTimeLow; in vec4 v_sampleColor;
+        source: `in vec4 v_sampleColor;
+      ${isPoint ? "" : `${timeWindowShader}\nin vec2 v_sampleTime;`}
       czm_material czm_getMaterial(czm_materialInput materialInput) {
-        if ((v_sampleTime-windowStart)+(v_sampleTimeLow-windowStartLow)<0.0 || (v_sampleTime-windowEnd)+(v_sampleTimeLow-windowEndLow)>0.0) discard;
+        ${isPoint ? "" : `if (timeDifference(v_sampleTime, residentWindow.xy) < 0.0 ||
+                              timeDifference(v_sampleTime, residentWindow.zw) > 0.0) discard;`}
         czm_material m = czm_getDefaultMaterial(materialInput);
         m.diffuse = v_sampleColor.rgb;
         m.alpha = v_sampleColor.a;
@@ -313,23 +326,48 @@ export class ResidentPlayback {
       },
     });
     this.materials.push(material);
+    const vertexShaderSource = (isPoint ? "#define RESIDENT_POINTS\n" : "") +
+      vertexShader.replace("7.0 * czm_pixelRatio", `${(7 * this.options.pointScale + (this.options.selection ? 3 : 0)).toFixed(5)} * czm_pixelRatio`);
+    const appearance = Object.assign(new MaterialAppearance({
+      material, flat: true, translucent: true,
+      materialSupport: MaterialAppearance.MaterialSupport.BASIC,
+      vertexShaderSource,
+    }), { uniforms: { residentWindow: this.primitiveWindow } });
     const instances: {instance: GeometryInstance; count: number}[] = [];
+    let bytes = 0;
     const geometryFor = (members: number[], entity?: number) => {
-      const groupXyz=new Float64Array(members.length*3),groupTimes=new Float32Array(members.length),
-        groupLowTimes=new Float32Array(members.length),groupColors=new Uint8Array(members.length*4);
-      for(let j=0;j<members.length;j++) {
-        const i=members[j];
-        for(let k=0;k<3;k++)groupXyz[j*3+k]=xyz[i*3+k];
-        groupTimes[j]=times[i];groupLowTimes[j]=lowTimes[i];
-        for(let k=0;k<4;k++)groupColors[j*4+k]=colors[i*4+k];
+      const xyz = new Float64Array(members.length * 3);
+      const times = new Float32Array(members.length * timeComponents);
+      const colors = new Uint8Array(members.length * 4);
+      const storeTime = (offset: number, time: number) => {
+        const relative = (time - this.epoch) / this.span;
+        times[offset] = relative;
+        times[offset + 1] = relative - times[offset];
+      };
+      for (let i = 0; i < members.length; i++) {
+        const index = members[i];
+        const position = positions[index], point = points[index], tint = color(point.entity);
+        xyz[i * 3] = position.x;
+        xyz[i * 3 + 1] = position.y;
+        xyz[i * 3 + 2] = position.z;
+        const offset = i * timeComponents;
+        storeTime(offset, point.time);
+        if (!isPoint) {
+          const partner = i % 2 === 0 ? i + 1 : i - 1;
+          storeTime(offset + 2, points[members[partner]].time);
+        }
+        colors[i * 4] = tint.red * 255;
+        colors[i * 4 + 1] = tint.green * 255;
+        colors[i * 4 + 2] = tint.blue * 255;
+        colors[i * 4 + 3] = isPoint ? 230 : opacity * 255;
       }
+      bytes += xyz.byteLength + times.byteLength + colors.byteLength;
       const geometry=new Geometry({
         attributes:Object.assign(new GeometryAttributes(),{
-          position:new GeometryAttribute({componentDatatype:ComponentDatatype.DOUBLE,componentsPerAttribute:3,values:groupXyz}),
-          sampleTime:new GeometryAttribute({componentDatatype:ComponentDatatype.FLOAT,componentsPerAttribute:1,values:groupTimes}),
-          sampleTimeLow:new GeometryAttribute({componentDatatype:ComponentDatatype.FLOAT,componentsPerAttribute:1,values:groupLowTimes}),
-          sampleColor:new GeometryAttribute({componentDatatype:ComponentDatatype.UNSIGNED_BYTE,componentsPerAttribute:4,normalize:true,values:groupColors}),
-        }),primitiveType,boundingSphere:BoundingSphere.fromVertices(groupXyz),
+          position:new GeometryAttribute({componentDatatype:ComponentDatatype.DOUBLE,componentsPerAttribute:3,values:xyz}),
+          sampleTimes:new GeometryAttribute({componentDatatype:ComponentDatatype.FLOAT,componentsPerAttribute:timeComponents,values:times}),
+          sampleColor:new GeometryAttribute({componentDatatype:ComponentDatatype.UNSIGNED_BYTE,componentsPerAttribute:4,normalize:true,values:colors}),
+        }),primitiveType,boundingSphere:BoundingSphere.fromVertices(xyz),
       });
       // Cesium's raw LINES longitude splitter copies positions/applyOffset,
       // not our per-vertex time/color attributes. A broad Time-frame sphere
@@ -345,18 +383,15 @@ export class ResidentPlayback {
     // pages end on segment pairs so no segment is lost or joined to another.
     if(isPoint) {
       const grouped=new Map<number,number[]>();
-      for(let i=0;i<indices.length;i++){const e=points[indices[i]].entity,group=grouped.get(e)||[];group.push(i);grouped.set(e,group);if(i%512===511)yield;}
+      for(let i=0;i<indices.length;i++){const index=indices[i],e=points[index].entity,group=grouped.get(e)||[];group.push(index);grouped.set(e,group);if(i%512===511)yield;}
       for(const [entity,members] of grouped)for(let i=0;i<members.length;i+=8192){geometryFor(members.slice(i,i+8192),entity);yield;}
-    } else for(let i=0;i<indices.length;i+=8192){geometryFor(Array.from({length:Math.min(8192,indices.length-i)},(_,j)=>i+j));yield;}
+    } else for(let i=0;i<indices.length;i+=8192){geometryFor(indices.slice(i,i+8192));yield;}
     let page: GeometryInstance[]=[],count=0;
     const flush=()=>{
       if(!page.length)return;
       const geometryInstances=page,vertices=count;
       const upload=()=>this.primitives.push(this.scene.primitives.add(new Primitive({
-        geometryInstances,appearance:new MaterialAppearance({material,flat:true,translucent:true,
-          materialSupport:MaterialAppearance.MaterialSupport.BASIC,
-          vertexShaderSource:vertexShader.replace("7.0 * czm_pixelRatio",`${(7*this.options.pointScale+(this.options.selection?3:0)).toFixed(5)} * czm_pixelRatio`),
-        }),asynchronous:false,allowPicking:isPoint,compressVertices:false,
+        geometryInstances,appearance,asynchronous:false,allowPicking:isPoint,compressVertices:false,
       })));
       if(this.incremental)this.uploads.push(upload);else upload();
       this.uploadBatches++;this.largestUploadVertices=Math.max(this.largestUploadVertices,vertices);
@@ -364,24 +399,15 @@ export class ResidentPlayback {
     };
     for(const item of instances){if(count+item.count>8192)flush();page.push(item.instance);count+=item.count;}
     flush();
-    return (
-      xyz.byteLength +
-      times.byteLength +
-      lowTimes.byteLength +
-      colors.byteLength
-    );
+    return bytes;
   }
 
   setWindow(start: number, end: number) {
     this.start = start;
     this.end = end;
-    for (const material of this.materials) {
-      [material.uniforms.windowStart, material.uniforms.windowStartLow] =
-        timeParts((start - this.epoch) / this.span);
-      [material.uniforms.windowEnd, material.uniforms.windowEndLow] = timeParts(
-        (end - this.epoch) / this.span,
-      );
-    }
+    const bounds = this.primitiveWindow;
+    [bounds.x, bounds.y] = timeParts((start - this.epoch) / this.span);
+    [bounds.z, bounds.w] = timeParts((end - this.epoch) / this.span);
     this.lines?.setWindow(start, end);
     this.selection?.setWindow(start, end);
     this.scene.requestRender();

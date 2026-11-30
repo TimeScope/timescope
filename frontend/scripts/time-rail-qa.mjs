@@ -1,59 +1,31 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/time-rail");
 fs.mkdirSync(dir, { recursive: true });
 const profile = fs.mkdtempSync(path.join(dir, "profile-"));
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(profile, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI ||
+
+const { server, connect, token } = startLocalServer(profile, {
+  demo: true,
+  cli:
+    process.env.CHRONOSCOPE_CLI ||
     path.join(
       root,
       "target/debug/chronoscope" + (process.platform === "win32" ? ".exe" : ""),
     ),
-  [
-    "--data-dir",
-    profile,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = { passed: false, checks: [], errors: [], screenshots: [] };
 let browser;
-const check = (name, evidence) => {
-  report.checks.push({ name, evidence });
-  console.log("PASS", name);
-};
+const check = (name, evidence) => recordCheck(report, { name, evidence });
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   await api("demo_open", { id: "local-wildlife" });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-      theme: "dark",
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true, theme: "dark" });
   await api("wmts_access", { settings: { offline: true } });
   await api("view_set", {
     mode: "space-time",
@@ -73,15 +45,7 @@ try {
   });
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (route) =>
-    /^https?:/.test(route.request().url()) &&
-    !route
-      .request()
-      .url()
-      .startsWith(url + "/")
-      ? route.abort()
-      : route.continue(),
-  );
+  await blockExternalRequests(page, url);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     () =>
@@ -464,10 +428,7 @@ try {
   console.error(error);
   process.exitCode = 1;
 } finally {
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(dir, "report.json"), report);
   await browser?.close();
   if (server.exitCode === null) {
     const stopped = new Promise((resolve) => server.once("exit", resolve));

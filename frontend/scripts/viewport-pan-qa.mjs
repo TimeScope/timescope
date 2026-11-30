@@ -1,37 +1,21 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Local Rust + real pointer drag + delayed event responses and WMTS imagery.
 
 import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
 
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR || path.join(root, ".qa/viewport-pan");
 fs.mkdirSync(dir, { recursive: true });
 const profile = fs.mkdtempSync(path.join(dir, "profile-"));
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(profile, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    profile,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+
+const { server, connect, token, tokenFile } = startLocalServer(profile, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = {
   passed: false,
   checks: [],
@@ -44,8 +28,7 @@ const check = (name, evidence) => {
   console.log("PASS", name, JSON.stringify(evidence));
 };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
+  const { url, api } = await connect();
   const rows = ["entity,timestamp,latitude,longitude"];
   for (let lat = 10; lat <= 50; lat += 1)
     for (let lon = -130; lon <= -50; lon += 1)
@@ -330,8 +313,5 @@ try {
   tiles?.closeAllConnections();
   tiles?.close();
   fs.rmSync(tokenFile, { force: true });
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(dir, "report.json"), report);
 }

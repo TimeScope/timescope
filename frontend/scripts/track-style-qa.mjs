@@ -1,36 +1,16 @@
+import { trackRendererPage } from "./track-renderer-fixture.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
 // Track styling performance, visible correctness and bounded cache lifecycle.
 // Software-renderer timings are not native GPU FPS claims.
-import {
-  chromium,
-  spawn,
-  localServerUrl,
-  createApi,
-  qaPaths,
-} from "./qa-runtime.mjs";
-import { randomBytes } from "node:crypto";
+import { chromium, startLocalServer, qaPaths, writeJsonReport } from "./qa-runtime.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(qaPaths.data, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    qaPaths.data,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    process.env.CHRONOSCOPE_QA_FRONTEND || path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+
+const { server, connect, token } = startLocalServer(qaPaths.data, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const baseline = process.env.CHRONOSCOPE_TRACK_BASELINE === "1";
 const visualOnly = process.env.CHRONOSCOPE_TRACK_VISUAL_ONLY === "1";
 const report = {
@@ -44,86 +24,11 @@ const report = {
 };
 let browser;
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      auto_save_unsaved: false,
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { flatTerrain: true, auto_save_unsaved: false });
   browser = await chromium.launch();
-  const page = await browser.newPage({
-    viewport: { width: 1400, height: 900 },
-    deviceScaleFactor: 1,
-  });
-  page.setDefaultTimeout(120000);
-  page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", async (route) => {
-    const u = route.request().url();
-    if (/^https?:/.test(u) && !u.startsWith(url + "/")) {
-      report.publicRequests++;
-      await route.abort();
-    } else await route.continue();
-  });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () => window.__chronoscope?.snapshot && !window.__chronoscope.busy,
-  );
-  await page.evaluate(async () => {
-    const c = window.__chronoscope;
-    await c.ready;
-    // A separate real renderer keeps application refreshes from replacing the
-    // synthetic fixture while preserving the production Cesium/shader code.
-    c.view.viewer.useDefaultRenderLoop = false;
-    const host = document.createElement("div");
-    host.id = "renderer-reuse-scene";
-    Object.assign(host.style, {
-      position: "fixed",
-      inset: "0",
-      zIndex: "9999",
-    });
-    document.body.append(host);
-    const v = new c.view.constructor(host, () => {});
-    // Exercise the Mac-native position-sharing path in the isolated fixture.
-    v.trackPositionSharingEnabled = true;
-    window.__reuseView = v;
-    await v.ready;
-    v.onViewportChange = () => {};
-    v.onSceneChange = () => {};
-    v.setPlayback(false);
-    v.setSelection([]);
-    v.setMode("space-time");
-    v.setTheme("dark");
-    v.setDisplayOptions({
-      ...v.display,
-      mode: "points",
-      bloom: false,
-      show_points: true,
-      show_centroids: true,
-      show_tracks: true,
-      show_trails: true,
-      trail_gap_minutes: 0,
-    });
-    await v.displayLayer.set(null, v.display);
-    v.viewer.useDefaultRenderLoop = false;
-    window.__reuseRender = () => {
-      v.viewer.resize();
-      v.requestRender();
-      v.scene.render();
-    };
-  });
-  report.renderer = await page.evaluate(() => {
-    const gl = window.__reuseView.viewer.canvas.getContext("webgl2");
-    const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    return gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-  });
+  const page = await trackRendererPage(browser, url, token, report);
+
   await page.evaluate(() => {
     const v = window.__reuseView;
     v.scene.globe.show = false; // Stable isolated buffer/pixel measurements.
@@ -693,8 +598,5 @@ try {
 } finally {
   if (browser) await browser.close();
   server.kill();
-  fs.writeFileSync(
-    path.join(qaPaths.out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(qaPaths.out, "report.json"), report);
 }

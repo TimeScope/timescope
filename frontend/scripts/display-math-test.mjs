@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
-const source = ts.transpileModule(
-  fs.readFileSync(new URL("../src/display-math.ts", import.meta.url), "utf8"),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const { triangularBlur, heatColor, trailEdges } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-);
+import { loadModule } from "./test-modules.mjs";
+const { triangularBlur, heatColor, trailEdges } = await loadModule("display-math");
 // Independent direct 2-D convolution, including rectangular bandwidth and edges.
 for (const [w, h, rx, ry] of [
   [9, 7, 2, 3],

@@ -1,35 +1,18 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../.."),
-  dir = process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/subsecond");
+const dir = process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/subsecond");
 fs.mkdirSync(dir, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(dir, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+
 const csv = path.join(dir, "precision.csv");
 fs.writeFileSync(
   csv,
   "entity,timestamp,latitude,longitude,value\nA,2026-10-13T08:15:01.125Z,33.749,-84.388,10\nA,2026-10-13T08:15:01.375Z,33.750,-84.387,20\nA,2026-10-13T08:15:01.875Z,33.751,-84.386,30\n",
 );
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    dir,
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+const { server, connect, token } = startLocalServer(dir);
 let browser;
 const checks = [],
   errors = [];
@@ -38,19 +21,8 @@ const check = (name) => {
   console.log("PASS", name);
 };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const p = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...p,
-      basemap: "none",
-      map: { ...p.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  const { url, api } = await connect();
+  const p = await useOfflineMaps(api, { flatTerrain: true });
   const preview = await api("import_preview", { path: csv });
   await api("import_commit", { import_id: preview.import_id });
   await api("view_set", {

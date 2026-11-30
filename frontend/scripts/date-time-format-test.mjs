@@ -1,18 +1,6 @@
-import ts from "typescript";
-import fs from "node:fs";
 import assert from "node:assert/strict";
-const typesJs = ts.transpileModule(
-  fs.readFileSync(new URL("../src/types.ts", import.meta.url), "utf8"),
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  },
-).outputText;
-const typesUrl =
-  "data:text/javascript;base64," + Buffer.from(typesJs).toString("base64");
-const formats = await import(typesUrl);
+import { loadModule } from "./test-modules.mjs";
+const formats = await loadModule("types");
 const epoch = Date.parse("2026-10-15T13:04:05Z") / 1000;
 for (const [date_format, expected] of [
   ["iso", "2026-10-15"],

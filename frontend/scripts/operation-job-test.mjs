@@ -1,15 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { fileURLToPath } from "node:url";
-const bundled = await build({
-  entryPoints: [
-    fileURLToPath(new URL("../src/operation-job.ts", import.meta.url)),
-  ],
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "node",
+import { bundleModule } from "./test-modules.mjs";
+const { runJob, isCancellation } = await bundleModule("operation-job", {
   plugins: [
     {
       name: "job-fixture",
@@ -20,16 +12,12 @@ const bundled = await build({
         }));
         b.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
           contents: `export class CommandError extends Error {constructor(e){super(e.message);this.code=e.code;}}
-export const call=(...args)=>globalThis.__jobFixture(...args);`,
+  export const call=(...args)=>globalThis.__jobFixture(...args);`,
         }));
       },
     },
   ],
 });
-const { runJob, isCancellation } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(bundled.outputFiles[0].text).toString("base64")
-);
 function fixture(state, controller) {
   const calls = [];
   globalThis.__jobFixture = async (command) => {

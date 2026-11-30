@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
 import {
   Cartesian3,
   Cartographic,
@@ -8,35 +6,20 @@ import {
   PerspectiveFrustum,
   OrthographicOffCenterFrustum,
 } from "cesium";
-const code = ts
-  .transpileModule(
-    fs.readFileSync(
-      new URL("../src/cesium-geometry.ts", import.meta.url),
-      "utf8",
-    ),
-    {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
-      },
-    },
-  )
-  .outputText.replace(
-    'from "cesium"',
-    `from ${JSON.stringify(import.meta.resolve("cesium"))}`,
-  )
-  .replace(
-    'from "geographiclib-geodesic"',
-    `from ${JSON.stringify(import.meta.resolve("geographiclib-geodesic"))}`,
-  );
+import { loadModule } from "./test-modules.mjs";
 const {
   lineIntersectsBox,
   polygonIntersectsBox,
   geodesicPositions,
   projectedFrustumBounds,
   createArcBudget,
-} = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+} = await loadModule("cesium-geometry", (code) =>
+  code
+    .replace('from "cesium"', `from ${JSON.stringify(import.meta.resolve("cesium"))}`)
+    .replace(
+      'from "geographiclib-geodesic"',
+      `from ${JSON.stringify(import.meta.resolve("geographiclib-geodesic"))}`,
+    ),
 );
 const box = { left: 4, right: 6, top: 4, bottom: 6 };
 const ring = (a) => a.map(([x, y]) => ({ x, y }));

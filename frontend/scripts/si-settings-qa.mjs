@@ -1,34 +1,16 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, qaPaths } from "./qa-runtime.mjs";
 // One scrollable SI settings surface, real Rust MCP connections and explicit grants.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
 import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/si-settings"),
-);
+const out = qaPaths.out;
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    fs.mkdtempSync(path.join(out, "profile-")),
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token } = startLocalServer(
+  fs.mkdtempSync(path.join(out, "profile-")),
+  { demo: true, tokenFile: path.join(out, "token") },
 );
 const report = {
   passed: false,
@@ -40,10 +22,7 @@ const report = {
 };
 let browser;
 const save = () =>
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 const pass = (name) => {
   report.checks.push(name);
   save();
@@ -99,19 +78,8 @@ const remote = createServer(async (req, res) => {
   res.end(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
 });
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { flatTerrain: true });
   await new Promise((resolve) => remote.listen(0, "127.0.0.1", resolve));
   browser = await chromium.launch();
   const context = await browser.newContext({
@@ -134,12 +102,7 @@ try {
       await route.abort();
     } else await route.continue();
   });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 192 &&
-      !window.__chronoscope.busy,
-  );
+  await openWorkspacePage(page, url, token, { count: 192 });
   await page.click(':is(#inspector-chat, [data-pane-section="si"]):visible');
   await page.click("#si-settings");
   await page.waitForSelector("#client-list");

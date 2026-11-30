@@ -20,7 +20,7 @@ export class TimeRange {
   private band: HTMLElement;
   private handles: Record<"start" | "end", HTMLElement>;
   constructor(
-    private track: HTMLElement,
+    track: HTMLElement,
     private change: (start: number, end: number, final: boolean) => void,
     private interact: () => void,
     private orientation: "horizontal" | "vertical" = "horizontal",

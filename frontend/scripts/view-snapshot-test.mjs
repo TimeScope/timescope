@@ -1,70 +1,20 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-const transpile = (source) =>
-  ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText;
-const source = fs.readFileSync(
-  new URL("../src/main.ts", import.meta.url),
-  "utf8",
-);
-const ast = ts.createSourceFile(
-  "main.ts",
-  source,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TS,
-);
-function find(predicate, tree = ast) {
-  let found;
-  const visit = (n) => {
-    if (found) return;
-    if (predicate(n)) found = n;
-    else ts.forEachChild(n, visit);
-  };
-  visit(tree);
-  assert(found, "actual source node exists");
-  return found;
-}
+import { deferred, loadModule, parseSource, requireNode, transpile } from "./test-modules.mjs";
+const ast = parseSource("main");
+const source = ast.text;
 const fn = (name) =>
-  find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name).getText(
-    ast,
-  );
+  requireNode(ast, (n) => ts.isFunctionDeclaration(n) && n.name?.text === name).getText();
 const init = (name) =>
-  find(
+  requireNode(ast,
     (n) => ts.isVariableDeclaration(n) && n.name.getText(ast) === name,
   ).initializer.getText(ast);
-async function load(name) {
-  return import(
-    "data:text/javascript;base64," +
-      Buffer.from(
-        transpile(
-          fs.readFileSync(
-            new URL(`../src/${name}.ts`, import.meta.url),
-            "utf8",
-          ),
-        ),
-      ).toString("base64")
-  );
-}
-const { ViewportRefresh } = await load("viewport-refresh"),
-  { SceneTransitions } = await load("scene-transitions"),
-  { SnapshotRequests, buildSnapshotData } = await load("view-snapshot"),
-  { boundsOverlap } = await load("geographic");
-const deferred = () => {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-};
+const { ViewportRefresh } = await loadModule("viewport-refresh"),
+  { SceneTransitions } = await loadModule("scene-transitions"),
+  { SnapshotRequests, buildSnapshotData } = await loadModule("view-snapshot"),
+  { boundsOverlap } = await loadModule("geographic");
 const display = {
   mode: "points",
   bloom: false,
@@ -634,22 +584,9 @@ test("real camera-save ACK forces new evidence with no LOD/bounds and aggregate 
   assert.equal(h.requests.at(-1).args.include_render, true);
 });
 
-const classicSource = fs.readFileSync(
-    new URL("../src/view.ts", import.meta.url),
-    "utf8",
-  ),
-  classicAst = ts.createSourceFile(
-    "view.ts",
-    classicSource,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+const classicAst = parseSource("view");
 const classicMethod = (name) =>
-  find(
-    (n) => ts.isMethodDeclaration(n) && n.name.getText(classicAst) === name,
-    classicAst,
-  ).getText(classicAst);
+  requireNode(classicAst, (n) => ts.isMethodDeclaration(n) && n.name.getText() === name).getText(classicAst);
 test("classic wrapper preserves data/effects/selection order and uses original Engine request", async () => {
   const calls = [],
     context = vm.createContext({
@@ -918,7 +855,7 @@ test("actual Globe slider persists its frozen desired values after an old canoni
   };
   h.context.refresh = async () => {};
   h.context.refreshViewportData = async () => {};
-  const handler = find(
+  const handler = requireNode(ast,
     (n) =>
       ts.isCallExpression(n) &&
       n.expression.getText(ast) === '$("#globe-time-height").addEventListener',
@@ -974,7 +911,7 @@ test("Globe input retains originating workspace and genuine persistence conflict
       assert.equal(workspace, "store-a:1");
       throw Error("CONFLICT: real persistence conflict");
     };
-    const handler = find(
+    const handler = requireNode(ast,
       (n) =>
         ts.isCallExpression(n) &&
         n.expression.getText(ast) ===

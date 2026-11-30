@@ -1,33 +1,15 @@
-import { chromium, spawn, localServerUrl, createApi } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, qaPaths } from "./qa-runtime.mjs";
 // Layer table picker, full columns, ordering and selection against the real Rust bridge.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { randomBytes } from "node:crypto";
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.resolve(
-  process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/detachable-tables"),
-);
+const out = qaPaths.out;
 fs.mkdirSync(out, { recursive: true });
-const token = randomBytes(32).toString("hex");
-const tokenFile = path.join(out, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    fs.mkdtempSync(path.join(out, "profile-")),
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
+const { server, connect, token } = startLocalServer(
+  fs.mkdtempSync(path.join(out, "profile-")),
+  { demo: true, tokenFile: path.join(out, "token") },
 );
 const report = {
   passed: false,
@@ -39,42 +21,22 @@ const report = {
 let browser;
 const columnRequests = [];
 const save = () =>
-  fs.writeFileSync(
-    path.join(out, "report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  writeJsonReport(path.join(out, "report.json"), report);
 const pass = (name) => {
   report.checks.push(name);
   save();
   console.log("PASS " + name);
 };
 try {
-  const url = await localServerUrl(server);
-  const api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      map: { ...prefs.map, enabled: false },
-      basemap: "none",
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  const { url, api } = await connect();
+  await useOfflineMaps(api, { flatTerrain: true });
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1800, height: 1100 },
   });
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", async (r) => {
-    const u = r.request().url();
-    if (/^https?:/.test(u) && !u.startsWith(url + "/")) {
-      report.publicRequests++;
-      await r.abort();
-    } else await r.continue();
-  });
+  await blockExternalRequests(page, url, () => report.publicRequests++);
   page.on("request", (request) => {
     if (!request.url().endsWith("/api/invoke")) return;
     const packet = request.postDataJSON();

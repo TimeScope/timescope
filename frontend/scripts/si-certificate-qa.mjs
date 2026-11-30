@@ -1,74 +1,40 @@
-import { chromium, spawn, localServerUrl, createApi, removeServerProfile } from "./qa-runtime.mjs";
+import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import {
+  chromium,
+  startLocalServer,
+  localServerUrl,
+  createApi,
+  removeServerProfile,
+  recordCheck,
+  writeJsonReport,
+  root,
+} from "./qa-runtime.mjs";
 // Real AI settings and isolated dummy credential storage; no provider request or real user credential.
 
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const root = path.resolve(import.meta.dirname, "../..");
 const dir =
   process.env.CHRONOSCOPE_QA_OUT || path.join(root, ".qa/si-certificates/ui");
 fs.mkdirSync(dir, { recursive: true });
 const profile = fs.mkdtempSync(path.join(dir, "profile-"));
-const token = randomBytes(32).toString("hex"),
-  tokenFile = path.join(profile, "token");
-fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-const server = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
-  [
-    "--data-dir",
-    profile,
-    "--demo-data",
-    "serve",
-    "--listen",
-    "127.0.0.1:0",
-    "--token-file",
-    tokenFile,
-    "--frontend",
-    path.join(root, "frontend/dist"),
-  ],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
+
+const { server, token } = startLocalServer(profile, { demo: true });
 const report = { passed: false, checks: [], errors: [], publicRequests: 0 };
-const pass = (name) => {
-  report.checks.push(name);
-  console.log("PASS", name);
-};
+const pass = (name) => recordCheck(report, name);
 let browser, api;
 try {
   const url = await localServerUrl(server);
   api = createApi(url, token);
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      terrain_builtin: false,
-    },
-  });
+  await useOfflineMaps(api, { flatTerrain: true });
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1400, height: 950 },
   });
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => report.errors.push(e.message));
-  await page.route("**/*", (route) => {
-    const u = route.request().url();
-    if (/^https?:/.test(u) && !u.startsWith(url + "/")) {
-      report.publicRequests++;
-      return route.abort();
-    }
-    return route.continue();
-  });
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.snapshot?.count === 192 &&
-      !window.__chronoscope.busy,
-  );
+  await blockExternalRequests(page, url, () => report.publicRequests++);
+  await openWorkspacePage(page, url, token, { count: 192 });
   await page.click(':is(#inspector-chat, [data-pane-section="si"]):visible');
   const open = async () => {
     await page.click("#si-settings");
@@ -180,10 +146,7 @@ try {
   report.passed = true;
 } finally {
   if (api) await api("si_disconnect", {forget_key:true}).catch(() => {});
-  fs.writeFileSync(
-    path.join(dir, "report.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeJsonReport(path.join(dir, "report.json"), report, { newline: false });
   await browser?.close();
   await removeServerProfile(server, profile);
 }
