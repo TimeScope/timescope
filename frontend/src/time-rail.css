@@ -29,7 +29,7 @@
   width: 24px;
 }
 .time-rail-heading {
-  height: 36px;
+  min-height: var(--pane-heading-height);
   width: 100%;
   display: grid;
   place-items: center;

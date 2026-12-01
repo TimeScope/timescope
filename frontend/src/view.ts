@@ -676,6 +676,7 @@ export class SpaceTimeView {
   private lastRenderError = "";
   constructor(
     public host: HTMLElement,
+    public controlsHost: HTMLElement,
     public backend: (s: string) => void,
   ) {
     this.ready = this.initialize();

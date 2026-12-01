@@ -4,6 +4,8 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+- Remove the Local, UTC, and selectable city clocks from the top toolbar.
+
 ## 0.16.18 — Windows preview, 2026-11-29
 
 - Choose Square or Hexagon for exact event-count cells in 2D Map. The Events per cell legend and Lock scale control make counts comparable across time filters. Click a cell to open or select its matching records.

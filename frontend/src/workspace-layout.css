@@ -1,6 +1,7 @@
 /* Local desktop layout: pinned frequent controls and keyboard-accessible splits. */
 .workspace.workspace-resizable {
   position: relative;
+  --pane-heading-height: 36px;
   grid-template-columns:
     var(--sidebar-column, var(--sidebar-size, 248px))
     var(--sidebar-divider, 6px) var(--time-rail-size, 64px) minmax(0, 1fr)
@@ -70,7 +71,6 @@
   align-items: center;
   justify-content: space-between;
   flex: 0 0 auto;
-  min-height: 36px;
   gap: 8px;
   padding: 3px 7px 3px 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 20%, transparent);
@@ -89,16 +89,21 @@
 }
 .pane-popover-heading {
   display: none;
+  min-height: 36px;
 }
 .pane-rail {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  padding: 5px 4px;
+  padding: 0 4px 5px;
   height: 100%;
   overflow: auto;
   scrollbar-width: none;
+}
+.pane-heading,
+.pane-rail > button:first-child {
+  min-height: var(--pane-heading-height);
 }
 .pane-rail > button:first-child {
   margin-bottom: 8px;

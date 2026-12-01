@@ -214,20 +214,21 @@ export class NavigationSphere {
       { passive: false },
     );
     this.resizeObserver = new ResizeObserver(() => {
+      const height = view.controlsHost.clientHeight;
       host.style.setProperty(
         "--navigation-height",
-        `${view.host.clientHeight}px`,
+        `${height}px`,
       );
       host.classList.toggle(
         "compact-sphere-navigation",
-        view.host.clientHeight < 600,
+        height < 600,
       );
       host.classList.toggle(
         "short-sphere-navigation",
-        view.host.clientHeight < 400,
+        height < 400,
       );
     });
-    this.resizeObserver.observe(view.host);
+    this.resizeObserver.observe(view.controlsHost);
   }
   private openTime() {
     clearTimeout(this.closeTimer);

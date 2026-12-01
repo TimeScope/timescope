@@ -2,8 +2,6 @@ import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Real local Rust + Chromium workflows. No model, hosted runner or public map requests.
 
-import { createServer } from "node:http";
-import { PNG } from "pngjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -22,7 +20,7 @@ const { server, connect, token } = startLocalServer(
   },
 );
 const report = { passed: false, checks: [], publicRequests: [], errors: [] };
-let browser, page, mapFixture;
+let browser, page;
 try {
   const { url, api } = await connect();
   await useOfflineMaps(api, { auto_save_unsaved: true });
@@ -81,8 +79,16 @@ try {
   const verifyMaterial = async (enabled) => {
     await page.waitForFunction((expected) => {
       const welcome = document.querySelector("#welcome");
+      const scene = document.querySelector("#scene");
+      const style = getComputedStyle(scene);
+      const canvas = window.__chronoscope?.view?.viewer?.canvas.getBoundingClientRect();
+      const bounds = (expected ? document.querySelector("#app") : scene).getBoundingClientRect();
       return document.documentElement.hasAttribute("data-liquid-glass") === expected
-        && !!document.querySelector(".scene-backdrop") === expected
+        && !document.querySelector(".scene-backdrop")
+        && canvas && ["top", "right", "bottom", "left"].every(edge => Math.abs(canvas[edge] - bounds[edge]) < 1)
+        && style.borderRadius === "0px"
+        && style.boxShadow === "none"
+        && style.backdropFilter === "none"
         && getComputedStyle(document.querySelector(".view-switch")).display === (expected ? "flex" : "contents")
         && getComputedStyle(welcome).backgroundImage.includes(expected ? "crystal-meridian" : "meridian-dial");
     }, enabled);
@@ -221,6 +227,13 @@ try {
     () => window.__chronoscope.snapshot.count === 3568,
   );
   assert.equal(await page.locator("#welcome").isVisible(), false);
+  await glassButton.click();
+  await page.waitForFunction(() =>
+    document.elementFromPoint(innerWidth / 2, 2) === window.__chronoscope.view.viewer.canvas,
+  );
+  await glassButton.click();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-liquid-glass"));
+  report.checks.push("The exposed workspace above the floating toolbar receives map input");
   const saved = path.join(data, "My saved study.chronoscope");
   page.once("dialog", (d) => d.accept(saved));
   await page.evaluate(() => window.__chronoscope.saveWorkspace(true));

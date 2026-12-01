@@ -90,6 +90,11 @@ try {
       return {
         rail: rect("#time-rail"),
         left: rect(".sidebar"),
+        railDivider: rect(".time-rail-heading").bottom,
+        leftDivider: rect(
+          ".sidebar:not(.pane-collapsed) > .pane-heading, " +
+          ".sidebar.pane-collapsed > .pane-rail > button:first-child",
+        ).bottom,
         scene: rect("#scene"),
         workspace: rect(".workspace"),
         right: rect(".inspector"),
@@ -98,6 +103,7 @@ try {
   const original = await api("snapshot");
   let g = await geometry();
   assert.equal(g.rail.width, 64);
+  assert.equal(g.railDivider, g.leftDivider);
   assert(Math.abs(g.rail.right - g.scene.x) < 1);
   assert(g.rail.x >= g.left.right && g.rail.x - g.left.right <= 7);
   assert(Math.abs(g.scene.height - g.workspace.height) < 1);
@@ -113,8 +119,10 @@ try {
   assert.equal((await geometry()).rail.width, 24);
   assert.equal((await geometry()).left.width, g.left.width);
   await page.click("#collapse-left-pane");
-  assert.equal((await geometry()).left.width, 44);
-  assert.equal((await geometry()).rail.width, 24);
+  g = await geometry();
+  assert.equal(g.left.width, 44);
+  assert.equal(g.rail.width, 24);
+  assert.equal(g.railDivider, g.leftDivider);
   await page
     .getByRole("button", { name: "Expand left pane", exact: true })
     .click();
@@ -417,6 +425,13 @@ try {
   check(
     "Local collapse persists across reload; portable workspace roundtrip retains real filters",
   );
+  await page.click("#toggle-liquid-glass");
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-liquid-glass"));
+  g = await geometry();
+  assert.equal(g.rail.y, g.left.y);
+  assert.equal(g.rail.bottom, g.left.bottom);
+  assert.equal(g.railDivider, g.leftDivider);
+  check("The Liquid Glass time rail and Data & filters panel align at the top, header divider, and bottom");
   const diagnostics = await page.evaluate(() =>
     window.__chronoscope.view.diagnostics(),
   );

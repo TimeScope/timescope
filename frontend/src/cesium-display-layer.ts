@@ -39,6 +39,7 @@ import { CanvasAtlasProvider } from "./canvas-atlas-provider";
 export interface CesiumDisplayContext {
   viewer: Viewer;
   host: HTMLElement;
+  controlsHost: HTMLElement;
   mode: string;
   bounds: number[];
   lo: number;
@@ -164,7 +165,7 @@ export class DisplayLayer {
     this.densityLegend.hidden = true;
     this.densityLegendTicks.className = "density-legend-ticks";
     this.densityLegend.append(title, ramp, this.densityLegendTicks);
-    this.view.host.append(this.densityLegend);
+    this.view.controlsHost.append(this.densityLegend);
   }
 
   private updateDensityLegend(maximum: number | null, fixed = false) {

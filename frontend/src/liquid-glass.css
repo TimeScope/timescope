@@ -6,8 +6,6 @@
     --glass-edge: #c6e5ff66;
     --glass-glint: #eefbffbf;
     --glass-wash: #deefff29;
-    --glass-bed: #16212e;
-    --glass-glow: #516580;
     --glass-shadow: 0 7px 20px #07102342, 0 2px 4px #02081340;
     --glass-filter: blur(21px) saturate(158%);
     --glass-fill: linear-gradient(132deg, var(--glass-wash), transparent 58%),
@@ -19,13 +17,7 @@
     --glass-edge: #53758a70;
     --glass-glint: #fffffffa;
     --glass-wash: #ffffff80;
-    --glass-bed: #d7e3ef;
-    --glass-glow: #a6bbce;
     --glass-shadow: 0 8px 24px #324b6630, 0 1px 4px #182d4628;
-  }
-  #app {
-    background: radial-gradient(ellipse at 0 2%, var(--glass-glow), transparent 54%),
-      radial-gradient(ellipse at 102% 82%, var(--glass-glow), transparent 42%), var(--glass-bed);
   }
   .topbar, .statusbar, .workspace .sidebar, .workspace .inspector,
   .workspace-resizable .timeline.time-rail {
@@ -77,7 +69,6 @@
   .view-switch button.active svg, .pane-heading .pane-icon, .pane-rail .pane-icon {
     color: var(--accent);
   }
-  .toolbar-clocks { border-left: 1px solid var(--glass-edge); }
   .workspace .sidebar-pinned, .inspector-top > .inspector-tabs,
   .workspace .pane-resizer:not(:hover, :focus-visible, .dragging) { background: transparent; }
   .workspace .pane-heading, .workspace .pane-popover-heading {
@@ -93,11 +84,12 @@
     background-color: color-mix(in srgb, var(--panel) 81%, transparent);
   }
   .workspace .inspector-tabs button { border-radius: 9px; }
-  .workspace .pane-heading, .workspace .sidebar-pinned, .inspector-top > .inspector-tabs {
+  .workspace :is(.pane-heading, .time-rail-heading, .sidebar-pinned),
+  .workspace .pane-rail > button:first-child, .inspector-top > .inspector-tabs {
     border-bottom-color: var(--glass-edge);
   }
   .navigation-toolbar, .scene-container .legend-panel, .time-elevation-popup, .modal, .workflow-dialog, .popover,
-  .notifications-panel, #toolbar-clock-picker, .pane-collapsed .pane-content {
+  .notifications-panel, .pane-collapsed .pane-content {
     background: var(--glass-fill);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
@@ -149,21 +141,31 @@
     .modal.demo-picker { padding: 14px; }
     .topbar { padding-inline: 6px; }
   }
-  /* Floating instruments retain their grid hit areas and camera framing. */
+  /* The live map fills the window. Its tools stay in the space between panes. */
   #app {
     --bar-height: 68px;
     position: relative;
     isolation: isolate;
     overflow: hidden;
+    background: var(--canvas);
     grid-template-rows: var(--bar-height) minmax(0, 1fr) 28px;
   }
-  .scene-backdrop {
-    position: absolute;
-    inset: -4%;
-    width: 108%;
-    height: 108%;
+  #app .workspace-resizable .center {
+    container-type: normal;
+    background: transparent;
+  }
+  #app .scene-container { overflow: visible; }
+  #app .map-surface {
+    position: fixed;
+    z-index: -1;
+    pointer-events: auto;
+  }
+  #app > .topbar, .workspace-resizable, .workspace-resizable .center, .scene-container {
     pointer-events: none;
-    filter: blur(30px) saturate(155%);
+  }
+  #app > .topbar > *, .workspace-resizable > :not(.center), .center > :not(.scene-container),
+  .sphere-navigator, #spectate-status {
+    pointer-events: auto;
   }
   #app > .topbar {
     position: relative;
@@ -181,7 +183,7 @@
     border: 0;
     background: color-mix(in srgb, var(--glass-tint) 92%, var(--panel));
   }
-  #app .topbar > .toolbar-main, #app .toolbar-clocks, #app .notification-trigger,
+  #app .topbar > .toolbar-main, #app .notification-trigger,
   #app .workspace-resizable > :is(.sidebar, .inspector, .time-rail),
   #scene :is(.navigation-toolbar, .legend-panel, .time-elevation-popup, .measurement-legend) {
     background: var(--glass-fill);
@@ -197,7 +199,6 @@
     padding: 3px 9px 3px 6px;
     border-radius: 24px;
   }
-  #app .toolbar-clocks { padding: 5px 16px; border-radius: 22px; }
   #app .notification-trigger { width: 40px; height: 40px; border-radius: 50%; }
   #app .brand-mark {
     width: 34px;
@@ -215,7 +216,7 @@
     border-color: var(--glass-edge);
     box-shadow: var(--glass-rim), 0 2px 4px #00112733;
   }
-  #app .workspace-resizable > :is(.sidebar, .inspector) {
+  #app .workspace-resizable > :is(.sidebar, .inspector, .time-rail) {
     border-radius: 19px;
     margin-bottom: 8px;
   }
@@ -224,22 +225,15 @@
   #app .workspace > .pane-collapsed { align-self: start; max-height: calc(100% - 8px); }
   #app .pane-rail { max-height: calc(100dvh - var(--bar-height) - 42px); }
   #app .workspace > .pane-collapsed:has(.pane-content:not([hidden])) { align-self: stretch; }
-  /* The rail owns viewport-positioned popups. The scene colour behind it is
-     already diffused; a filter here would change their containing block. */
+  /* A filter on the rail would change the containing block of its popups. */
   #app .workspace-resizable > .time-rail {
     border-radius: 17px;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  #app .center {
-    background: transparent;
-  }
-  #app .scene-container {
-    border-radius: 18px;
-    box-shadow: 0 0 0 1px var(--glass-edge), var(--glass-shadow);
-  }
   #app .sidebar-pinned, #app .inspector-tabs { background: transparent; }
-  #app .pane-heading, #app .inspector-tabs { min-height: 42px; }
+  #app .workspace-resizable { --pane-heading-height: 42px; }
+  #app .inspector-tabs { min-height: var(--pane-heading-height); }
   #app .pane-resizer.vertical:not(:hover, :focus-visible, .dragging) { background: transparent; }
   #app .workspace .sidebar-scroll details, #app .workspace .sidebar-scroll .divider {
     border-color: color-mix(in srgb, var(--text) 18%, transparent);
@@ -265,7 +259,6 @@
   @media (max-width: 900px) {
     #app { --bar-height: 56px; }
     #app > .topbar { gap: 4px; padding: 4px; }
-    #app .toolbar-clocks { padding: 3px 7px; }
     #app .topbar > .toolbar-main { min-height: 40px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -279,7 +272,5 @@
       --glass-filter: none;
       --glass-rim: inset 0 0 0 1px var(--line);
     }
-    #app { background: var(--bg); }
-    .scene-backdrop { display: none; }
   }
 }
