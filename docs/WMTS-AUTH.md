@@ -45,7 +45,7 @@ chronoscope call wmts_auth_remove --args '{"origin":"https://maps.example.org"}'
 chronoscope call wmts_auth_set --args '{"profile":{"origin":"https://maps.example.org","kind":"disabled","identity":""}}'
 ```
 
-Use `--attach` with the desktop's CLI connection to change its live authentication settings/session. Available MCP tools are `chronoscope_wmts_auth_status`, `chronoscope_wmts_auth_set`, `chronoscope_wmts_auth_remove` and `chronoscope_wmts_auth_reset`. Schemas reject PIN/password/key-file/module-path fields. Status reports the platform/backend and configured local references, not key material. Overrides can authorize client-certificate use for a host: configure only intended services.
+Use `--attach` with the desktop's CLI connection to change its live authentication settings/session. Available MCP tools are `timescope_wmts_auth_status`, `timescope_wmts_auth_set`, `timescope_wmts_auth_remove` and `timescope_wmts_auth_reset`. Schemas reject PIN/password/key-file/module-path fields. Status reports the platform/backend and configured local references, not key material. Overrides can authorize client-certificate use for a host: configure only intended services.
 
 ## Verification
 

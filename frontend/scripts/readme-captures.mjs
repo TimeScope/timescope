@@ -298,7 +298,7 @@ try {
               id: "readme-" + calls,
               type: "function",
               function: {
-                name: "chronoscope_" + name,
+                name: "timescope_" + name,
                 arguments: JSON.stringify(args),
               },
             },

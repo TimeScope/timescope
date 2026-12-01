@@ -66,7 +66,7 @@ class NativeMcp:
         raise TimeoutError(method)
 
     def call(self, name, arguments=None):
-        result = self.rpc('tools/call', {'name': 'chronoscope_'+name, 'arguments': arguments or {}})
+        result = self.rpc('tools/call', {'name': 'timescope_'+name, 'arguments': arguments or {}})
         if result.get('isError'):
             raise RuntimeError(result)
         value = result['structuredContent']

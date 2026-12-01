@@ -27,7 +27,7 @@ fn capture_defaults_to_app_and_mcp_returns_image_with_authoritative_scope() {
         (json!({"target":"map"}), "map", "main"),
         (json!({"window":"si-chat"}), "app", "si-chat"),
     ] {
-        let response = chronoscope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_view_capture","arguments":args}})).unwrap();
+        let response = chronoscope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_capture","arguments":args}})).unwrap();
         let result = &response["result"];
         assert_eq!(result["isError"], false, "{response}");
         let metadata = &result["structuredContent"];
@@ -92,7 +92,7 @@ fn discover_live_tools_and_explicit_headless_limits() {
     for name in ["view_status", "view_navigate", "view_capture"] {
         assert!(tools
             .iter()
-            .any(|t| t["name"] == format!("chronoscope_{name}")));
+            .any(|t| t["name"] == format!("timescope_{name}")));
         assert!(e
             .invoke(
                 name,
@@ -298,7 +298,7 @@ fn recording_discovery_scope_defaults_and_video_resource_do_not_block_workspace(
     let (dir, engine) = setup();
     let tool = chronoscope::mcp::tools()
         .into_iter()
-        .find(|t| t["name"] == "chronoscope_view_recording")
+        .find(|t| t["name"] == "timescope_view_recording")
         .unwrap();
     assert_eq!(tool["annotations"]["readOnlyHint"], false);
     let weak = Arc::downgrade(&engine);
@@ -318,7 +318,7 @@ fn recording_discovery_scope_defaults_and_video_resource_do_not_block_workspace(
         }})).unwrap();
     })).unwrap();
     for action in ["start", "status", "stop", "stop"] {
-        let response = chronoscope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_view_recording","arguments":{"action":action,"path":"video recording.mp4"}}})).unwrap();
+        let response = chronoscope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_recording","arguments":{"action":action,"path":"video recording.mp4"}}})).unwrap();
         assert_eq!(response["result"]["isError"], false, "{response}");
         if action == "stop" {
             let resource = response["result"]["content"]
@@ -339,7 +339,7 @@ fn recording_discovery_scope_defaults_and_video_resource_do_not_block_workspace(
                 .is_none());
         }
     }
-    let response = chronoscope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_view_recording","arguments":{"action":"start","path":"../outside.mp4"}}})).unwrap();
+    let response = chronoscope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_recording","arguments":{"action":"start","path":"../outside.mp4"}}})).unwrap();
     assert_eq!(response["result"]["isError"], true);
 }
 
@@ -506,7 +506,7 @@ fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery(
         dir.path(),
         request(
             "tools/call",
-            json!({"name":"chronoscope_query","arguments":{"limit":1,"fields":["id","label"]}}),
+            json!({"name":"timescope_query","arguments":{"limit":1,"fields":["id","label"]}}),
         ),
     )
     .unwrap();
@@ -514,7 +514,7 @@ fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery(
     assert!(result["result"]["structuredContent"]["workspace_id"]
         .as_str()
         .is_some());
-    let chart=chronoscope::mcp::handle(&engine,dir.path(),request("tools/call",json!({"name":"chronoscope_chart_data","arguments":{"config":{"kind":"bar","x":"entity","aggregate":"count","limit":8}}}))).unwrap();
+    let chart=chronoscope::mcp::handle(&engine,dir.path(),request("tools/call",json!({"name":"timescope_chart_data","arguments":{"config":{"kind":"bar","x":"entity","aggregate":"count","limit":8}}}))).unwrap();
     assert_eq!(chart["result"]["isError"], false, "{chart}");
     assert!(chart["result"]["structuredContent"]["workspace_id"]
         .as_str()

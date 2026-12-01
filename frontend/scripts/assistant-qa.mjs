@@ -380,7 +380,7 @@ try {
     siRequests++;
     assert.equal(req.headers.authorization, "Bearer qa-only-key");
     assert.ok(
-      !JSON.stringify(input.tools).includes("chronoscope_si_configure"),
+      !JSON.stringify(input.tools).includes("timescope_si_configure"),
     );
     const hasTool = input.messages.some((m) => m.role === "tool");
     const followup = input.messages.at(-1).content === "What did you just do?";
@@ -435,7 +435,7 @@ try {
         assert.ok(tool, "Granted external tool should be offered to SI");
         assert.ok(
           !input.tools.some(
-            (t) => t.function.name === "chronoscope_client_connect",
+            (t) => t.function.name === "timescope_client_connect",
           ),
         );
         if (!write)
@@ -484,7 +484,7 @@ try {
                   id: "pick",
                   type: "function",
                   function: {
-                    name: "chronoscope_select",
+                    name: "timescope_select",
                     arguments: JSON.stringify({ ids: [target.id] }),
                   },
                 },
@@ -492,7 +492,7 @@ try {
                   id: "map",
                   type: "function",
                   function: {
-                    name: "chronoscope_view_set",
+                    name: "timescope_view_set",
                     arguments: JSON.stringify({ mode: "map", fit: true }),
                   },
                 },

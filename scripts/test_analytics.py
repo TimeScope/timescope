@@ -58,8 +58,8 @@ with tempfile.TemporaryDirectory(prefix='chronoscope-analytics-') as profile:
 
     requests = [
         {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-11-25', 'clientInfo': {'name': 'local-analytics-qa', 'version': '1'}, 'capabilities': {}}},
-        {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'chronoscope_statistics', 'arguments': {'apply_filter': False, 'field': 'attribute:max_wind_kt', 'other_field': 'attribute:min_pressure_mb'}}},
-        {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'chronoscope_aggregate', 'arguments': {'apply_filter': False, 'group_by': 'year'}}},
+        {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'timescope_statistics', 'arguments': {'apply_filter': False, 'field': 'attribute:max_wind_kt', 'other_field': 'attribute:min_pressure_mb'}}},
+        {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'timescope_aggregate', 'arguments': {'apply_filter': False, 'group_by': 'year'}}},
     ]
     process = subprocess.run(base + ['mcp', '--root', str(ROOT)], input=''.join(json.dumps(v) + '\n' for v in requests), text=True, capture_output=True, timeout=60, check=True)
     responses = {v['id']: v for line in process.stdout.splitlines() if (v := json.loads(line)).get('id') is not None}

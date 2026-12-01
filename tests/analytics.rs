@@ -262,7 +262,7 @@ fn cli_mcp_and_background_jobs_discover_the_same_analytics_contracts() {
         assert!(chronoscope::schema::command_schema(command).is_some());
         assert!(chronoscope::mcp::tools()
             .iter()
-            .any(|t| t["name"] == format!("chronoscope_{command}")));
+            .any(|t| t["name"] == format!("timescope_{command}")));
     }
     assert!(chronoscope::jobs::COMMANDS.contains(&"statistics"));
 }

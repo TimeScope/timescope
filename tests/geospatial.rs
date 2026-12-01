@@ -154,9 +154,9 @@ fn mcp_negotiates_lists_tools_and_enforces_root() {
     let init=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})).unwrap();
     assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
     assert!(mcp::tools().len() > 20);
-    let r=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"chronoscope_open","arguments":{"path":"/etc/passwd"}}})).unwrap();
+    let r=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"timescope_open","arguments":{"path":"/etc/passwd"}}})).unwrap();
     assert_eq!(r["result"]["isError"], true);
-    let r=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"chronoscope_snapshot","arguments":{}}})).unwrap();
+    let r=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"timescope_snapshot","arguments":{}}})).unwrap();
     assert_eq!(r["result"]["structuredContent"]["count"], 192);
 }
 
@@ -298,8 +298,8 @@ fn real_mcp_stdio_has_protocol_only_stdout_and_persistent_state() {
     for req in [
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}),
         json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
-        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"chronoscope_select_visible","arguments":{"entity":"Atlas"}}}),
-        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"chronoscope_snapshot","arguments":{}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"timescope_select_visible","arguments":{"entity":"Atlas"}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"timescope_snapshot","arguments":{}}}),
     ] {
         writeln!(input, "{req}").unwrap();
     }

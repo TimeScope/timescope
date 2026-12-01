@@ -54,7 +54,7 @@ chronoscope --attach call demo_open --args '{"id":"stork-migration"}'
 chronoscope --attach call demo_open --args '{"id":"elephant-seals"}'
 ```
 
-The same IDs work with `chronoscope_demo_open`; `chronoscope_demo_catalog` lists all bundled examples. Opening a demo replaces the current workspace, and Save creates your own copy.
+The same IDs work with `timescope_demo_open`; `timescope_demo_catalog` lists all bundled examples. Opening a demo replaces the current workspace, and Save creates your own copy.
 
 
 Existing bundled `.chronoscope` examples were authored with the earlier minute-resolution clock. To explore their full source timing now, open the corresponding `samples/public/*.csv` through import. The demo preparation scripts preserve fractional timestamps in newly generated bundles. Previously lost detail is never guessed from a saved minute-only Event.

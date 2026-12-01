@@ -89,14 +89,18 @@ fn derived(command: &str) -> Option<Value> {
         schema["properties"]["result"] = json!({});
     }
     required_outputs(&mut schema);
-    if command == "display_data" {
-        // Square cells omit the H3-only members during serialization.
-        for (definition, field) in [("Bin", "boundary"), ("Cell", "hex_id")] {
-            schema["$defs"][definition]["required"]
-                .as_array_mut()
-                .expect("display DTO properties")
-                .retain(|key| key != field);
-        }
+    // Square cells omit H3 metadata, and unstyled Events omit symbol data.
+    let omitted: &[(&str, &str)] = match command {
+        "display_data" => &[("/$defs/Bin", "boundary"), ("/$defs/Cell", "hex_id")],
+        "render_data" => &[("", "symbols")],
+        "render_geometries" => &[("/$defs/GeometryFeature", "symbol")],
+        _ => &[],
+    };
+    for &(path, field) in omitted {
+        schema.pointer_mut(path).expect("render DTO")["required"]
+            .as_array_mut()
+            .expect("render DTO properties")
+            .retain(|key| key != field);
     }
     Some(schema)
 }

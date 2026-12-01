@@ -159,6 +159,8 @@ pub struct SceneState {
     pub display: Option<crate::display::DisplayOptions>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub entity_colors: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub layer_styles: crate::symbology::LayerStyles,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub measurement: Option<MeasurementStyle>,
     pub table_source: Option<String>,
@@ -179,6 +181,11 @@ pub struct SceneState {
 }
 impl SceneState {
     pub fn validate(&self) -> Result<(), String> {
+        if self.layer_styles.len() > 128
+            || self.layer_styles.iter().any(|(source, style)| source.len() > 8192 || !style.validate())
+        {
+            return Err("Invalid event layer symbology".into());
+        }
         if self.globe_time && self.globe_altitude {
             return Err("Time Height and Altitude cannot both be enabled".into());
         }

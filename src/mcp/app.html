@@ -32,7 +32,7 @@
     try {
       $('refresh').disabled=true;
       const common={mode:'replace',expected_revision:data.revision,expected_workspace:data.workspace_id};
-      const result=chart()?await call('chronoscope_select_query',{...common,config:data.config,chart_marks:[{x:row.x,series:row.series,value:row.y??row.value??null,axis:row.axis??0}]}):await call('chronoscope_select',{...common,ids:[String(row.id)]});
+      const result=chart()?await call('timescope_select_query',{...common,config:data.config,chart_marks:[{x:row.x,series:row.series,value:row.y??row.value??null,axis:row.axis??0}]}):await call('timescope_select',{...common,ids:[String(row.id)]});
       status(`Selected ${result.selected} Events in TimeScope. Refresh to select again from current evidence.`);
       data=null;
       document.querySelectorAll('[data-select]').forEach(button=>button.disabled=true);
@@ -67,7 +67,7 @@
   $('search').oninput=render;
   $('refresh').onclick=async()=>{
     $('refresh').disabled=true;
-    try{data=await call(chartInput()?'chronoscope_chart_data':'chronoscope_query',args);render();}
+    try{data=await call(chartInput()?'timescope_chart_data':'timescope_query',args);render();}
     catch(error){status(String(error));}finally{$('refresh').disabled=!connected;}
   };
   const chartInput=()=>!!args.config;

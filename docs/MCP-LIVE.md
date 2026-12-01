@@ -14,7 +14,7 @@ afterimages under pressure. Recovery requires 45 seconds of healthy headroom per
 step. There is no new tuning control; existing render-budget choices remain upper
 bounds, and original records, query scope, selection and saved settings persist.
 
-Use `chronoscope_system_resources` (CLI `timescope call system_resources`) for
+Use `timescope_system_resources` (CLI `timescope call system_resources`) for
 cached OS memory bytes and sample age. This is not a process or GPU-allocation
 measurement. Attached `view_status` / `timescope --attach view status` exposes
 `diagnostics.resourceGovernor`: current profile, reason, effective caps, memory
@@ -24,15 +24,15 @@ measured work remains an independent throttling signal. See
 
 ## Height selection and map reset
 
-Use `chronoscope_view_set` with `mode:"globe", globe_altitude:true` for physical altitude, or `globe_time:true` and optional `globe_time_scale` for timestamp elevation. Each selection turns the other off; both false gives ground placement. Altitude leaves the Time Height slider visible but disabled and retains its scale. The CLI equivalents are `timescope --attach view height altitude`, `view height time --scale 2`, and `view height ground`.
+Use `timescope_view_set` with `mode:"globe", globe_altitude:true` for physical altitude, or `globe_time:true` and optional `globe_time_scale` for timestamp elevation. Each selection turns the other off; both false gives ground placement. Altitude leaves the Time Height slider visible but disabled and retains its scale. The CLI equivalents are `timescope --attach view height altitude`, `view height time --scale 2`, and `view height ground`.
 
-`chronoscope_view_reset` requires `{"confirm":true}` and recreates map graphics while preserving Events, filters, selection, camera and saved workspace. The CLI equivalent is `timescope --attach view reset --confirm`. Missing/false confirmation is rejected, and no graphical modal appears after explicit API confirmation. Success returns `reset:true` and live status; failed recovery returns an error. Reloads may contact configured imagery providers. After a timeout inspect `view_status` before retrying; reset is intentionally excluded from saved recipes and atomic batches.
+`timescope_view_reset` requires `{"confirm":true}` and recreates map graphics while preserving Events, filters, selection, camera and saved workspace. The CLI equivalent is `timescope --attach view reset --confirm`. Missing/false confirmation is rejected, and no graphical modal appears after explicit API confirmation. Success returns `reset:true` and live status; failed recovery returns an error. Reloads may contact configured imagery providers. After a timeout inspect `view_status` before retrying; reset is intentionally excluded from saved recipes and atomic batches.
 
 Altitude units/references, inspection fields, example demos and import/export contracts are described in the [CLI/MCP guide](CLI-MCP.md#globe-height-selection-and-altitude-0161). The tools/list contracts and generated frontend types share the Rust registry. Reconnect an existing MCP client after updating the executable to refresh its tool list.
 
 ## Globe flight
 
-In Globe, call `chronoscope_view_navigate` with `{"action":"flight_mode","enabled":true}`.
+In Globe, call `timescope_view_navigate` with `{"action":"flight_mode","enabled":true}`.
 Then call `{"action":"flight_step","forward_m":100,"right_m":-20,"up_m":10,"yaw_degrees":15}`
 to move relative to the current heading and turn right. Positive `pitch_degrees`
 looks up. All step fields default to zero. Movement is immediate and stops at
@@ -45,7 +45,7 @@ and `timescope --attach view flight off`.
 
 ## Performance traces
 
-Start `chronoscope_view_profile` with `{"action":"start","max_seconds":30}`,
+Start `timescope_view_profile` with `{"action":"start","max_seconds":30}`,
 then use `{"action":"status","id":"…"}` or `{"action":"stop","id":"…"}`.
 At most two traces run concurrently; eight sessions and 6,000 samples per trace
 are retained. Completion removes the render listener. Samples include frame
@@ -69,12 +69,12 @@ identified by `timestamp_basis`; it is not a hardware frame timestamp.
 
 ## Readiness and playback
 
-`chronoscope_view_wait` waits for imagery, terrain, effects and enabled GIS layers
+`timescope_view_wait` waits for imagery, terrain, effects and enabled GIS layers
 to settle. Defaults are a 10,000 ms deadline and 200 ms stable interval. Pass
 `imagery:false`, `terrain:false`, `effects:false` or `gis:false` to exclude a
 condition. Failure to settle is an error, not a successful visual assertion.
 
-`chronoscope_view_playback` controls the actual UI clock. Actions are `status`,
+`timescope_view_playback` controls the actual UI clock. Actions are `status`,
 `play`, `pause`, `configure` (speed and/or `increment_seconds`), `seek` (`time` in
 UTC Unix seconds) and `step` (signed `steps`, from -100 to 100). Configure accepts
 the same speed/increment choices as the visible menus. Seek/step pause first,
@@ -84,7 +84,7 @@ not edit Event values.
 
 ## Saved navigation recipes
 
-`chronoscope_view_scenario` saves named recipes in the current app profile,
+`timescope_view_scenario` saves named recipes in the current app profile,
 independently of datasets and data Undo. Example calls:
 
 ```json

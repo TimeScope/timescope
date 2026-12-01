@@ -58,6 +58,7 @@ pub mod command;
 pub mod error;
 
 pub mod api;
+mod symbology;
 
 mod persistence;
 

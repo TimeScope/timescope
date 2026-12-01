@@ -391,7 +391,7 @@ impl Assistant {
 /// Small read-only previews of existing tools. Full numerical work stays in the
 /// engine; no service-provided table values or chart options are accepted here.
 pub(super) fn tool_preview(name: &str, value: &Value) -> Option<Value> {
-    let name = name.trim_start_matches("chronoscope_");
+    let name = crate::mcp::command_from_tool(name).unwrap_or(name);
     let mut field_summary =
         json!({"Matching records":value["input_count"],"Scope":value["scope"]["mode"]});
     if name == "field_profile" {

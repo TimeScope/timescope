@@ -225,7 +225,7 @@ fn mcp_errors_are_structured_and_requests_are_validated() {
             -32600
         )
     }
-    let response=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_delete","arguments":{"dry_run":"true"}}})).unwrap();
+    let response=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_delete","arguments":{"dry_run":"true"}}})).unwrap();
     assert_eq!(response["result"]["isError"], true);
     assert_eq!(
         response["result"]["structuredContent"]["error"]["code"],
@@ -452,7 +452,7 @@ fn real_stdio_progress_cancellation_interrupts_import_and_ping_recovers() {
         .unwrap()
         .get("result")
         .is_some());
-    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"chronoscope_import_preview","arguments":{"path":csv},"_meta":{"progressToken":"import-progress"}}})).unwrap();
+    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"timescope_import_preview","arguments":{"path":csv},"_meta":{"progressToken":"import-progress"}}})).unwrap();
     input.flush().unwrap();
     loop {
         line.clear();
@@ -590,7 +590,7 @@ fn nested_job_arguments_cannot_escape_mcp_scope() {
     let outside = tempfile::tempdir().unwrap();
     let file = outside.path().join("outside.csv");
     std::fs::write(&file, "entity,timestamp\nA,2025-01-01\n").unwrap();
-    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_job_start","arguments":{"command":"import_preview","arguments":{"path":file}}}});
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_job_start","arguments":{"command":"import_preview","arguments":{"path":file}}}});
     let response = mcp::handle(&e, &root, request).unwrap();
     assert_eq!(
         response["result"]["structuredContent"]["error"]["code"],
@@ -708,8 +708,8 @@ fn misplaced_mutation_controls_are_rejected_instead_of_ignored() {
     e.invoke("select", json!({"ids":["1"]})).unwrap();
     let root = dir.path().canonicalize().unwrap();
     for request in [
-        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_delete","arguments":{},"dry_run":true}}),
-        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","dry_run":true,"params":{"name":"chronoscope_delete","arguments":{}}}),
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_delete","arguments":{},"dry_run":true}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","dry_run":true,"params":{"name":"timescope_delete","arguments":{}}}),
     ] {
         assert!(mcp::handle(&e, &root, request)
             .unwrap()
@@ -841,7 +841,7 @@ fn scoped_domain_writes_cannot_overwrite_unrelated_control_files() {
     let root = dir.path().canonicalize().unwrap();
     let path = root.join("startup.sh");
     std::fs::write(&path, "keep this file intact").unwrap();
-    let response=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_save","arguments":{"path":path,"overwrite":true}}})).unwrap();
+    let response=mcp::handle(&e,&root,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_save","arguments":{"path":path,"overwrite":true}}})).unwrap();
     assert_eq!(response["result"]["isError"], true);
     assert_eq!(
         std::fs::read_to_string(path).unwrap(),

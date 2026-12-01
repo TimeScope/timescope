@@ -54,14 +54,14 @@ fn multiple_servers_are_validated_local_persistent_and_available_to_agents() {
     );
     assert!(chronoscope::mcp::tools()
         .iter()
-        .any(|t| t["name"] == "chronoscope_wmts_servers"));
+        .any(|t| t["name"] == "timescope_wmts_servers"));
 }
 
 #[test]
 fn server_tool_advertises_that_it_can_change_local_settings() {
     let tool = chronoscope::mcp::tools()
         .into_iter()
-        .find(|t| t["name"] == "chronoscope_wmts_servers")
+        .find(|t| t["name"] == "timescope_wmts_servers")
         .unwrap();
     assert_eq!(tool["annotations"]["readOnlyHint"], false);
 }

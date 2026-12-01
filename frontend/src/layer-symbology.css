@@ -1,0 +1,45 @@
+.symbol-category {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px 90px;
+  align-items: center;
+  gap: 8px;
+  margin-block: 4px;
+}
+.symbol-category > span {
+  overflow-wrap: anywhere;
+}
+.symbol-category input[type="color"] {
+  width: 36px;
+  min-width: 0;
+  padding: 2px;
+}
+#symbolize-preview, .layer-symbol-legend {
+  display: grid;
+  gap: 4px;
+}
+#symbolize-preview:not(:empty) {
+  margin-block: 12px;
+}
+.layer-symbol-legend strong {
+  overflow-wrap: anywhere;
+}
+.symbol-swatch.symbol-circle {
+  border-radius: 50%;
+}
+.symbol-swatch.symbol-square {
+  border-radius: 0;
+}
+.symbol-swatch.symbol-diamond {
+  border-radius: 0;
+  transform: rotate(45deg) scale(.8);
+}
+.symbol-ramp {
+  height: 12px;
+  border: 1px solid currentColor;
+}
+.symbol-ramp-range {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}

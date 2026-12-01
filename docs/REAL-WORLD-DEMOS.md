@@ -55,7 +55,7 @@ chronoscope --attach call demo_open --args '{"id":"noaa-ais"}'
 chronoscope --attach call demo_open --args '{"id":"animal-gps"}'
 ```
 
-MCP tools are `chronoscope_demo_catalog` and `chronoscope_demo_open`, with the same IDs (`hurricanes`, `noaa-ais`, `animal-gps`). Opening replaces the current document, so save current work first. The bundled demos do not require filesystem access outside the configured MCP root.
+MCP tools are `timescope_demo_catalog` and `timescope_demo_open`, with the same IDs (`hurricanes`, `noaa-ais`, `animal-gps`). Opening replaces the current document, so save current work first. The bundled demos do not require filesystem access outside the configured MCP root.
 
 ## Additional wildlife
 

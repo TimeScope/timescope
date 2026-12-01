@@ -136,7 +136,21 @@ for (const [id, count] of [
           .getByRole("button", { name: "Expand right pane", exact: true })
           .click();
         await page.locator('[data-tab="views"]').click();
-        await page.locator('[data-views-action="measurement"]').click();
+        assert.equal(
+          await page.getByRole("button", { name: "Color by value…" }).count(),
+          0,
+        );
+        await page.getByRole("button", { name: "Hide color legend" }).click();
+        await page.locator(".measurement-legend").waitFor({ state: "hidden" });
+        await page.locator("#legend > .legend-toggle").click();
+        const savedScale = page.getByRole("button", { name: "Saved color scale…" });
+        await savedScale.click();
+        const showLegend = page.locator("#measurement-show-legend");
+        assert.equal(await showLegend.isChecked(), false);
+        await showLegend.check();
+        await page.locator('#measurement-form button[type="submit"]').click();
+        await page.locator(".measurement-legend").waitFor({ state: "visible" });
+        await savedScale.click();
         await page.locator("#measurement-minimum").fill("100");
         await page.locator("#measurement-maximum").fill("0");
         await page.locator('#measurement-form button[type="submit"]').click();
@@ -149,7 +163,7 @@ for (const [id, count] of [
           s.scene.measurement,
         );
         pass(
-          "electricity: 1990 comparison preserves scale; invalid user scale cannot change the scene",
+          "electricity: the saved scale survives a year change, its legend can be restored, and invalid edits leave it intact",
         );
       }
     },

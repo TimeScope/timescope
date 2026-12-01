@@ -2083,6 +2083,41 @@ impl DataStore {
     pub fn render(&self, filter: &Filter, budget: usize) -> Result<(Vec<Event>, usize), String> {
         self.render_viewport(filter, budget, None)
     }
+    /// Resolve only the styled members of a bounded render packet. Original
+    /// attribute values come from the same indexes used by the attribute table.
+    pub(crate) fn render_symbols(
+        &self,
+        ids: &[String],
+        styles: &crate::symbology::LayerStyles,
+    ) -> Result<std::collections::HashMap<String, u32>, String> {
+        if ids.is_empty() || styles.is_empty() {
+            return Ok(Default::default());
+        }
+        let fields: BTreeMap<_, _> = styles.iter().map(|(source, style)| (source, style.field())).collect();
+        let mut statement = self.connection.prepare_cached(
+            "WITH layers AS MATERIALIZED (SELECT key AS source,value AS field FROM json_each(?2))
+             SELECT e.id,e.source,
+               CASE l.field WHEN 'entity' THEN e.entity WHEN 'category' THEN e.category ELSE a.text END,
+               CASE l.field WHEN 'value' THEN e.value WHEN 'lat' THEN e.lat WHEN 'lon' THEN e.lon
+                 WHEN 'altitude_m' THEN json_extract(e.payload,'$.altitude.meters') ELSE a.num END
+             FROM json_each(?1) ids JOIN events e ON e.id=ids.value
+             JOIN layers l ON l.source=e.source
+             LEFT JOIN attributes a ON a.r=e.r AND a.key=substr(l.field,11)
+               AND substr(l.field,1,10)='attribute:'",
+        ).map_err(err)?;
+        let id_json = serde_json::to_string(ids).map_err(err)?;
+        let field_json = serde_json::to_string(&fields).map_err(err)?;
+        let mut rows = statement.query(params![id_json, field_json]).map_err(err)?;
+        let mut symbols = std::collections::HashMap::new();
+        while let Some(row) = rows.next().map_err(err)? {
+            crate::operation::check()?;
+            let source: String = row.get(1).map_err(err)?;
+            let text: Option<String> = row.get(2).map_err(err)?;
+            let number: Option<f64> = row.get(3).map_err(err)?;
+            symbols.insert(row.get(0).map_err(err)?, styles[&source].code(text.as_deref(), number));
+        }
+        Ok(symbols)
+    }
     pub fn render_viewport(
         &self,
         filter: &Filter,

@@ -111,7 +111,7 @@ fn protocol_discovery_includes_native_and_analysis_commands() {
     ] {
         assert!(tools
             .iter()
-            .any(|t| t["name"] == format!("chronoscope_{name}")));
+            .any(|t| t["name"] == format!("timescope_{name}")));
     }
     for name in ["analysis_context", "analysis_prepare"] {
         let schema = chronoscope::schema::output_schema(name);

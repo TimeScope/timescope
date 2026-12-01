@@ -139,6 +139,7 @@ fn geometry_filter_uses_exact_intersection_including_holes_not_just_envelopes() 
     let shapes = e
         .invoke("render_geometries", json!({"max_vertices":100}))
         .unwrap();
+    chronoscope::schema::validate_output("render_geometries", &shapes).unwrap();
     assert_eq!(shapes["count"], 2);
     assert_eq!(
         shapes["features"][0]["shape"]["polygons"][0]

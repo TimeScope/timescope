@@ -22,8 +22,8 @@ impl Session {
             if let Some(tools) = response["result"]["tools"].as_array_mut() {
                 for tool in tools {
                     if matches!(
-                        tool["name"].as_str(),
-                        Some("chronoscope_query" | "chronoscope_chart_data")
+                        tool["name"].as_str().and_then(super::command_from_tool),
+                        Some("query" | "chart_data")
                     ) {
                         tool["_meta"] =
                             json!({"ui":{"resourceUri":URI,"visibility":["model","app"]}});

@@ -66,12 +66,12 @@ def main():
                 assert not (current['globeTime'] and current['globeAltitude'])
             if name == 'starlink-128-predicted-orbits-2024':
                 client.call('view_navigate', {'action': 'fit'})
-                capture = client.rpc('tools/call', {'name': 'chronoscope_view_capture',
+                capture = client.rpc('tools/call', {'name': 'timescope_view_capture',
                                                    'arguments': {'target': 'app'}})
                 pixels = next(item for item in capture['content'] if item['type'] == 'image')
                 (out/'starlink-native.png').write_bytes(base64.b64decode(pixels['data']))
         tools = client.rpc('tools/list', {})['tools']
-        reset_tool = next(tool for tool in tools if tool['name'] == 'chronoscope_view_reset')
+        reset_tool = next(tool for tool in tools if tool['name'] == 'timescope_view_reset')
         assert reset_tool['inputSchema']['properties']['confirm']['const'] is True
         assert not reset_tool['annotations']['readOnlyHint']
         def cli_view(*arguments):

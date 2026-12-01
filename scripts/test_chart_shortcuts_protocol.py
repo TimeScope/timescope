@@ -36,14 +36,14 @@ def main():
             return response['result']
 
         def tool(name, arguments):
-            result = request('tools/call', {'name': 'chronoscope_' + name, 'arguments': arguments})
+            result = request('tools/call', {'name': 'timescope_' + name, 'arguments': arguments})
             assert not result.get('isError'), result
             return result['structuredContent']
 
         try:
             request('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
                                    'clientInfo': {'name': 'eight-charts-test', 'version': '1'}})
-            chart = next(t for t in request('tools/list', {})['tools'] if t['name'] == 'chronoscope_chart_data')
+            chart = next(t for t in request('tools/list', {})['tools'] if t['name'] == 'timescope_chart_data')
             kinds = chart['inputSchema']['properties']['config']['properties']['kind']['enum']
             assert 'heatmap' in kinds and 'period' in kinds, kinds
             assert 'period-comparison' in chart['description'], chart['description']

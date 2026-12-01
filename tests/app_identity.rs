@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, process::Command, sync::Arc};
 
 #[test]
-fn canonical_identity_uses_chronoscope_profile_documents_and_client_registration() {
+fn timescope_registration_preserves_the_legacy_profile_and_documents() {
     let expected = directories::ProjectDirs::from("org", "Chronoscope", "Chronoscope")
         .map(|d| PathBuf::from(d.data_local_dir()))
         .unwrap_or_else(|| PathBuf::from(".chronoscope"));
@@ -28,7 +28,7 @@ fn canonical_identity_uses_chronoscope_profile_documents_and_client_registration
         Some(&profile),
     );
     assert_eq!(
-        config["mcpServers"]["chronoscope"]["args"],
+        config["mcpServers"]["timescope"]["args"],
         json!(["--data-dir", profile, "mcp", "--attach"])
     );
     assert!(config["mcpServers"].get("chronoscope-cesium").is_none());

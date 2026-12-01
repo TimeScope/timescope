@@ -12,7 +12,7 @@ fn scoped_tool(e: &Engine, root: &std::path::Path, command: &str, args: Value) -
         root,
         json!({
             "jsonrpc":"2.0","id":1,"method":"tools/call",
-            "params":{"name":format!("chronoscope_{command}"),"arguments":args}
+            "params":{"name":format!("timescope_{command}"),"arguments":args}
         }),
     )
     .unwrap()["result"]

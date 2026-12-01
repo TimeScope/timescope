@@ -21,8 +21,9 @@ Time image now opens its saved space-time view instead of a second flat map.
 
 ## Measurement colors
 
-Views → Color by value configures a fixed minimum, maximum, title and unit suffix.
-It colors individual event points and source polygons, with a persistent legend.
+For a view with an existing color scale, Legend → Saved color scale… manages its
+fixed minimum, maximum, title and unit suffix. The scale colors individual event
+points and source polygons, with a persistent legend.
 The scale supports negative values and does not rescale when filtering. Gray means
 no numeric observation, not zero. The scale and legend survive saved views and
 portable workspace saves. Entity colors remain available from the same dialog.

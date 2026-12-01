@@ -237,12 +237,12 @@ def mcp_smoke(binary, profile, env):
         {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'final-package-check', 'version': '1'}}},
         {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
         {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
-        {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'chronoscope_snapshot', 'arguments': {'compact': True}}},
+        {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'timescope_snapshot', 'arguments': {'compact': True}}},
     ]
     output = command([binary, '--data-dir', profile, 'mcp', '--attach'],
                      stdin=''.join(json.dumps(r) + '\n' for r in requests), env=env, timeout=25)
     replies = {m.get('id'): m for m in (json.loads(line) for line in output.splitlines()) if 'id' in m}
-    require(replies[1]['result']['serverInfo']['name'] == 'chronoscope' and
+    require(replies[1]['result']['serverInfo']['name'] == 'timescope' and
             bool(replies[2]['result']['tools']) and
             replies[3]['result']['structuredContent']['count'] == 0,
             'Attached packaged GUI MCP readiness/query failed')

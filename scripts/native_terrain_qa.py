@@ -42,7 +42,7 @@ def idle_scene(label, mode, bounds):
         if before['mode'] == after['mode'] == mode and before['diagnostics']['terrain']['terrainActive'] and after['diagnostics']['terrain']['terrainActive'] and 0 <= delta <= 2:
             assert after['diagnostics']['renderErrorCount'] == 0, after
             report['scenes'].append({'label': label, 'idle_frames_1_3s': delta, 'status': after})
-            result = rpc('tools/call', {'name': 'chronoscope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
+            result = rpc('tools/call', {'name': 'timescope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
             assert not result.get('isError'), result
             (OUT / (label + '.png')).write_bytes(base64.b64decode(next(c['data'] for c in result['content'] if c['type'] == 'image')))
             check(label + ': active terrain, no render errors, settled native scene')

@@ -125,7 +125,7 @@ def main():
         client.call('demo_open',{'id':'local-wildlife'})
         tools=client.rpc('tools/list',{})['tools']
         for name in ['query','chart_data']:
-            tool=next(t for t in tools if t['name']=='chronoscope_'+name)
+            tool=next(t for t in tools if t['name']=='timescope_'+name)
             assert tool['_meta']['ui']['resourceUri']=='ui://chronoscope/explorer'
         resource=client.rpc('resources/read',{'uri':'ui://chronoscope/explorer'})['contents'][0]
         assert resource['mimeType']=='text/html;profile=mcp-app' and 'ui/initialize' in resource['text']

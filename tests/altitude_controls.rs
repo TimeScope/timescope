@@ -22,7 +22,7 @@ fn mcp_discovers_altitude_mapping_height_flags_demos_and_confirmed_reset() {
     let find = |name: &str| {
         tools
             .iter()
-            .find(|t| t["name"] == format!("chronoscope_{name}"))
+            .find(|t| t["name"] == format!("timescope_{name}"))
             .unwrap()
     };
     let reset = find("view_reset");
@@ -85,7 +85,7 @@ fn reset_requires_confirmation_and_typed_live_success_without_workspace_mutation
         assert!(e.invoke("view_reset", args).is_err());
     }
     assert_eq!(requests.load(Ordering::SeqCst), 0);
-    let response=chronoscope::mcp::handle(&e,d.path(),json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"chronoscope_view_reset","arguments":{"confirm":true}}})).unwrap();
+    let response=chronoscope::mcp::handle(&e,d.path(),json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"timescope_view_reset","arguments":{"confirm":true}}})).unwrap();
     assert_eq!(response["result"]["isError"], false, "{response}");
     assert_eq!(response["result"]["structuredContent"]["reset"], true);
     assert_eq!(requests.load(Ordering::SeqCst), 1);

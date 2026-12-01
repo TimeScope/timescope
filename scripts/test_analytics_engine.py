@@ -82,11 +82,11 @@ with tempfile.TemporaryDirectory(prefix='chronoscope-analytics-oracle-') as prof
             if reply.get('id')==i:return reply
     try:
         rpc(1,'initialize',{'protocolVersion':'2025-11-25','clientInfo':{'name':'analytics-oracle','version':'1'},'capabilities':{}})
-        reply=rpc(2,'tools/call',{'name':'chronoscope_analytics_run','arguments':{'plan':{'capability':'quantiles','scope':'all','parameters':{'field':wind,'probabilities':[.5]}}}})
+        reply=rpc(2,'tools/call',{'name':'timescope_analytics_run','arguments':{'plan':{'capability':'quantiles','scope':'all','parameters':{'field':wind,'probabilities':[.5]}}}})
         assert not reply['result'].get('isError'),reply
-        result=reply['result']['structuredContent'];reply=rpc(3,'tools/call',{'name':'chronoscope_analytics_result','arguments':{'result_id':result['result_id'],'section':'rows'}})
+        result=reply['result']['structuredContent'];reply=rpc(3,'tools/call',{'name':'timescope_analytics_result','arguments':{'result_id':result['result_id'],'section':'rows'}})
         near(reply['result']['structuredContent']['rows'][0]['value'],np.median(x))
-        tools=rpc(4,'tools/list',{})['result']['tools'];run_tool=next(v for v in tools if v['name']=='chronoscope_analytics_run');assert not run_tool['annotations']['readOnlyHint']
+        tools=rpc(4,'tools/list',{})['result']['tools'];run_tool=next(v for v in tools if v['name']=='timescope_analytics_run');assert not run_tool['annotations']['readOnlyHint']
         report['checks'].append('Actual stdio MCP discovery/run/result roundtrip matches CLI; persistence is correctly advertised as an effect')
     finally:
         mcp.stdin.close();mcp.wait(timeout=30)

@@ -71,14 +71,14 @@ fn attached_cli_manages_a_real_child_without_exposing_host_controls_to_mcp() {
         engine.invoke("client_status", json!({})).unwrap()["connections"][0]["connected"],
         true
     );
-    let query = tool(&engine, "chronoscope_query");
+    let query = tool(&engine, "timescope_query");
     success(cli(
         &running.descriptor,
         "client_grants",
         json!({"id":"child","grants":[{
-        "tool":"chronoscope_query","fingerprint":query["fingerprint"],"access":"read"}]}),
+        "tool":"timescope_query","fingerprint":query["fingerprint"],"access":"read"}]}),
     ));
-    let call = json!({"id":"child","tool":"chronoscope_query","fingerprint":query["fingerprint"],
+    let call = json!({"id":"child","tool":"timescope_query","fingerprint":query["fingerprint"],
         "arguments":{"limit":1,"fields":["id","entity"]}});
     let result = success(cli(&running.descriptor, "client_call", call.clone()));
     assert_eq!(result["structuredContent"]["count"], 192);
@@ -95,9 +95,9 @@ fn attached_cli_manages_a_real_child_without_exposing_host_controls_to_mcp() {
         .map(|t| t["name"].clone())
         .collect();
     for command in ["client_connect", "client_grants", "client_disconnect"] {
-        assert!(!names.contains(&json!(format!("chronoscope_{command}"))));
+        assert!(!names.contains(&json!(format!("timescope_{command}"))));
         let response = agent::request_remote(&running.info, &json!({"jsonrpc":"2.0","id":command,
-            "method":"tools/call","params":{"name":format!("chronoscope_{command}"),"arguments":configuration}}))
+            "method":"tools/call","params":{"name":format!("timescope_{command}"),"arguments":configuration}}))
             .unwrap().unwrap();
         assert_eq!(response["error"]["code"], -32602);
     }
@@ -331,7 +331,7 @@ fn attached_timescope_cli_and_mcp_route_spectate_actions_to_the_desktop() {
             &running.info,
             &json!({
                 "jsonrpc":"2.0","id":1,"method":"tools/call",
-                "params":{"name":"chronoscope_view_navigate","arguments":received}
+                "params":{"name":"timescope_view_navigate","arguments":received}
             }),
         )
         .unwrap()
@@ -368,7 +368,7 @@ fn stdio_proxy_cannot_dispatch_host_management_requests() {
     let mut input = proxy.stdin.take().unwrap();
     for request in [
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
-        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"chronoscope_client_connect","arguments":{}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"timescope_client_connect","arguments":{}}}),
         json!({"jsonrpc":"2.0","id":3,"method":"host/call","params":{"command":"client_disconnect","args":{"id":"missing"}}}),
         json!({"jsonrpc":"2.0","id":4,"method":"ping"}),
     ] {

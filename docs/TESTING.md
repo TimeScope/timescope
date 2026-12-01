@@ -247,7 +247,7 @@ They are not silently counted as passing by a normal local gate.
 ## Native video checks
 
 `--native-video` includes the normal native GUI checks, then uses
-`chronoscope_view_recording` to record pan/zoom sequences in Map, Globe and Time.
+`timescope_view_recording` to record pan/zoom sequences in Map, Globe and Time.
 Install `av` (PyAV), NumPy and Pillow in the local QA Python environment first.
 The runner decodes every recorded frame, saves timestamps/ground-region metrics,
 and creates contact sheets plus neighboring images for suspicious frames.

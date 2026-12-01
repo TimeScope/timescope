@@ -56,6 +56,7 @@
       "cesium-globe-time-qa.mjs",
       "cesium-terrain-qa.mjs",
       "cluster-identity-qa.mjs",
+      "layer-symbology-qa.mjs",
       "display-recovery-qa.mjs",
       "hex-density-qa.mjs",
       "empty-workspace-qa.mjs",
@@ -237,6 +238,7 @@
     },
     "rendering": {
       "browser": [
+        "layer-symbology-qa.mjs",
         "cesium-parity-qa.mjs",
         "cesium-context-qa.mjs",
         "cesium-effects-pixels-qa.mjs",

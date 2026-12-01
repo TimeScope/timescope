@@ -88,7 +88,7 @@ fn invalid_demo_id_preserves_current_workspace_and_scoped_mcp_can_open_known_dem
         .invoke("demo_open", json!({"id":"../../private"}))
         .is_err());
     assert_eq!(engine.invoke("snapshot", json!({})).unwrap()["count"], 0);
-    let result = chronoscope::mcp::handle(&engine, root.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_demo_open","arguments":{"id":"noaa-ais"}}})).unwrap();
+    let result = chronoscope::mcp::handle(&engine, root.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_demo_open","arguments":{"id":"noaa-ais"}}})).unwrap();
     assert_eq!(result["result"]["isError"], false, "{result}");
     assert_eq!(engine.invoke("snapshot", json!({})).unwrap()["count"], 8473);
     let before = engine.invoke("snapshot", json!({})).unwrap();

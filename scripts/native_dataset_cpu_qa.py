@@ -110,7 +110,7 @@ def main():
             publish()
             print(json.dumps({k: row[k] for k in ['id', 'engineOpenMs', 'settledOpenMs', 'openCpuMs', 'idleSeconds', 'idleCpuMs']}), flush=True)
             if id == 'starlink-orbits':
-                response = client.rpc('tools/call', {'name': 'chronoscope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
+                response = client.rpc('tools/call', {'name': 'timescope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
                 if not response.get('isError'):
                     content = next((c for c in response['content'] if c['type'] == 'image'))
                     (out / 'starlink-system-theme.png').write_bytes(base64.b64decode(content['data']))

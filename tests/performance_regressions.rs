@@ -251,7 +251,7 @@ fn c06_internal_view_sections_share_one_revision_and_exact_membership() {
     assert_eq!(result["selected"], json!(["1"]));
     assert!(!chronoscope::mcp::tools()
         .iter()
-        .any(|tool| tool["name"] == "chronoscope_view_snapshot_v1"));
+        .any(|tool| tool["name"] == "timescope_view_snapshot_v1"));
     assert!(engine
         .invoke("view_snapshot_v1", json!({"version":2,"generation":"x"}))
         .is_err());

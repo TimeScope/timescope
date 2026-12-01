@@ -1624,8 +1624,16 @@ impl Engine {
                         entity: row.get(1).map_err(|e| e.to_string())?,
                         time: row.get(2).map_err(|e| e.to_string())?,
                         value: row.get(4).map_err(|e| e.to_string())?,
+                        symbol: None,
                         shape,
                     });
+                }
+                if !s.project.scene.layer_styles.is_empty() {
+                    let ids = features.iter().map(|feature| feature.id.clone()).collect::<Vec<_>>();
+                    let symbols = s.store.render_symbols(&ids, &s.project.scene.layer_styles)?;
+                    for feature in &mut features {
+                        feature.symbol = symbols.get(&feature.id).copied();
+                    }
                 }
                 serde_json::to_value(crate::api::GeometryPacket{limited:offset+features.len()<count,features,count,offset,vertex_count:vertices,bounds,revision:s.revision,semantics:"WGS84 X/Y geometry; Z/M preserved in source WKT, not used as altitude/time. Polygon rings include holes.".into()}).map_err(|e|e.to_string())
             }
@@ -1823,10 +1831,18 @@ impl Engine {
                     ids.push(e.id.to_string())
                 }
                 use base64::Engine;
+                let symbols = s.store.render_symbols(&ids, &s.project.scene.layer_styles)?;
+                let symbols = (!symbols.is_empty()).then(|| {
+                    let packed: Vec<_> = ids.iter()
+                        .flat_map(|id| symbols.get(id).copied().unwrap_or(0).to_le_bytes())
+                        .collect();
+                    base64::engine::general_purpose::STANDARD.encode(packed)
+                });
                 serde_json::to_value(crate::api::PackedRender {
                     revision: s.revision,
                     stride,
                     data: base64::engine::general_purpose::STANDARD.encode(bytes),
+                    symbols,
                     rendered_count: ids.len(),
                     ids,
                     entities: names,
@@ -2377,6 +2393,22 @@ impl Engine {
                                 scene.entity_colors =
                                     serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
                             }
+                            "layer_styles" => {
+                                let styles: Option<BTreeMap<_, _>> = arg(&args, "layer_styles")?;
+                                match styles {
+                                    Some(styles) => {
+                                        for (source, style) in styles {
+                                            if let Some(style) = style {
+                                                scene.layer_styles.insert(source, style);
+                                            } else {
+                                                scene.layer_styles.remove(&source);
+                                            }
+                                        }
+                                    }
+                                    None => scene.layer_styles.clear(),
+                                }
+                            }
+                            "measurement" => scene.measurement = arg(&args, "measurement")?,
                             "chart" => patch_scene_option(&mut scene.chart, v)?,
                             "chart_presets" => {
                                 scene.chart_presets =

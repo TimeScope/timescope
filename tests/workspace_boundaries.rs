@@ -447,7 +447,7 @@ fn in_flight_si_cannot_edit_newly_opened_workspace() {
                 release_rx.recv_timeout(Duration::from_secs(15)).unwrap();
             }
             let message = if turn == 0 {
-                json!({"role":"assistant","content":null,"tool_calls":[{"id":"edit-1","type":"function","function":{"name":"chronoscope_edit","arguments":json!({"id":"1","changes":{"note":"Edit intended for original workspace"}}).to_string()}}]})
+                json!({"role":"assistant","content":null,"tool_calls":[{"id":"edit-1","type":"function","function":{"name":"timescope_edit","arguments":json!({"id":"1","changes":{"note":"Edit intended for original workspace"}}).to_string()}}]})
             } else {
                 json!({"role":"assistant","content":"Done"})
             };

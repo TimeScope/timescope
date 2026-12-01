@@ -74,10 +74,12 @@ export interface Packed {
   revision: number;
   stride: number;
   data: string;
+  symbols?: string | null;
   ids: string[];
   entities: string[];
 }
 export interface Point {
+  symbol?: number;
   altitude?: {
     meters: number;
     reference: "ellipsoid" | "egm96" | "reported" | "unspecified";
@@ -173,6 +175,15 @@ export function decode(p: Packed): Point[] {
   for (const id of centroids) if (!ids.has(id)) return invalid();
   for (const id of inferred) if (!ids.has(id)) return invalid();
   const result: Point[] = [];
+  let symbols: string | undefined;
+  if (p.symbols != null) {
+    try {
+      symbols = atob(p.symbols);
+    } catch {
+      return invalid();
+    }
+    if (symbols.length !== p.ids.length * 4) return invalid();
+  }
   for (let i = 0; i < p.ids.length; i++) {
     const o = i * p.stride,
       lon = view.getFloat64(o, true),
@@ -216,7 +227,15 @@ export function decode(p: Packed): Point[] {
         };
       }
     }
+    const symbol = symbols
+      ? (symbols.charCodeAt(i * 4) |
+        (symbols.charCodeAt(i * 4 + 1) << 8) |
+        (symbols.charCodeAt(i * 4 + 2) << 16) |
+        (symbols.charCodeAt(i * 4 + 3) << 24)) >>> 0
+      : 0;
+    if (symbol && ((symbol >>> 24) < 1 || (symbol >>> 24) > 3)) return invalid();
     result.push({
+      ...(symbol ? { symbol } : {}),
       ...(altitude ? { altitude } : {}),
       id: p.ids[i],
       inferred: inferred.has(p.ids[i]),
@@ -406,6 +425,7 @@ export function entityColor(
 }
 
 export interface GeometryFeature {
+  symbol?: number | null;
   value?: number | null;
   id: string;
   entity: string;

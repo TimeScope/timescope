@@ -7,7 +7,7 @@ use std::{
 pub const PRODUCT_NAME: &str = "TimeScope";
 // Keep existing profiles, autosaves and saved references under their original paths.
 const PROFILE_PRODUCT: &str = "Chronoscope";
-pub const MCP_SERVER_NAME: &str = "chronoscope";
+pub const MCP_SERVER_NAME: &str = "timescope";
 const LEGACY_PRODUCT: &str = "Chronoscope Cesium";
 const MIGRATION_MARKER: &str = ".chronoscope-branding-v1";
 

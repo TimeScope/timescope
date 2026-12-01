@@ -1,6 +1,6 @@
 # CLI and MCP — TimeScope
 
-TimeScope’s desktop, CLI and MCP share the Rust engine and enforced command schemas. The CLI command is `timescope`; existing scripts can still use the `chronoscope` compatibility command. The generated MCP registration and server name remain `chronoscope` so existing integrations continue to work. Tool names (`chronoscope_*`), resource URIs and portable workspace files retain their contracts. See [Mac installation and profile migration](MAC_HANDOFF.md).
+TimeScope’s desktop, CLI and MCP share the Rust engine and enforced command schemas. The CLI command is `timescope`; existing scripts can still use the `chronoscope` compatibility command. The server and generated registration use `timescope`. Use the `timescope_*` names returned by tool discovery. Reconnect to refresh the tool list and update any saved tool names or grants. See [Mac installation and profile migration](MAC_HANDOFF.md).
 
 Automatic memory/graphics throttling needs no new settings. `timescope call system_resources` reads cached OS RAM/swap bytes; attached `timescope --attach view status` reports current automatic limits under `diagnostics.resourceGovernor`. [Policy and limits](performance/AUTOMATIC_RESOURCE_BUDGETS_2026-10-29.md).
 
@@ -26,7 +26,7 @@ timescope --attach --json call field_profile --args '{"fields":["label","time_ut
 timescope --attach --json call field_profile --args '{"fields":["attribute:Temperature"],"scope":"all","example_limit":3}'
 ```
 
-Replace imported names with columns from your project. `chronoscope_field_profile` is the equivalent read-only MCP tool and is also available to hosted SI. It returns exact scoped present/null/empty/distinct/finite-numeric counts and bounded examples with exact Event IDs. Imported display names resolve when unambiguous; explicit `attribute:<name>` resolves collisions. `scope` is `visible` (default), `all`, or `selected`; selected respects current filters. Optional `source` and `expected_revision` constrain the read. `example_limit` is 0–5 per field, with at most four fields per call. `sampled:false` refers to counts; examples do not establish frequencies. Long values are explicitly omitted. Unknown fields fail; they are not reported as empty. No analysis artifact or source edit is created. Large inspections can use `job_start` with progress and cancellation.
+Replace imported names with columns from your project. `timescope_field_profile` is the equivalent read-only MCP tool and is also available to hosted SI. It returns exact scoped present/null/empty/distinct/finite-numeric counts and bounded examples with exact Event IDs. Imported display names resolve when unambiguous; explicit `attribute:<name>` resolves collisions. `scope` is `visible` (default), `all`, or `selected`; selected respects current filters. Optional `source` and `expected_revision` constrain the read. `example_limit` is 0–5 per field, with at most four fields per call. `sampled:false` refers to counts; examples do not establish frequencies. Long values are explicitly omitted. Unknown fields fail; they are not reported as empty. No analysis artifact or source edit is created. Large inspections can use `job_start` with progress and cancellation.
 
 ## Live Cesium view (0.14.1)
 
@@ -44,7 +44,7 @@ timescope --attach view capture --target map --output map.png
 timescope --attach view capture --window si-chat --output chat.png
 ```
 
-Use `view_set` to choose space-time/map/globe before navigating. Geographic look-at uses WGS84 longitude/latitude and ellipsoid height in metres. Distance is eye-to-target range, except 2D Map where it sets map width in metres; 2D heading/tilt must be zero. Heading is clockwise from north; tilt zero looks straight down. `fit_layer` requires an enabled native GIS layer. Fit can request `whole_globe:true` in Globe mode. The matching MCP tool is `chronoscope_view_navigate` with actions `fit`, `fit_layer`, `look_at`, `zoom` and `north_up`; it returns live state after camera persistence, while assets may still be loading. Poll `view_status.loading` and each enabled layer's readiness rather than assuming an accepted command rendered all content.
+Use `view_set` to choose space-time/map/globe before navigating. Geographic look-at uses WGS84 longitude/latitude and ellipsoid height in metres. Distance is eye-to-target range, except 2D Map where it sets map width in metres; 2D heading/tilt must be zero. Heading is clockwise from north; tilt zero looks straight down. `fit_layer` requires an enabled native GIS layer. Fit can request `whole_globe:true` in Globe mode. The matching MCP tool is `timescope_view_navigate` with actions `fit`, `fit_layer`, `look_at`, `zoom` and `north_up`; it returns live state after camera persistence, while assets may still be loading. Poll `view_status.loading` and each enabled layer's readiness rather than assuming an accepted command rendered all content.
 
 These live tools require a responsive attached GUI; headless engines return UNAVAILABLE. Navigation is outside data undo/atomic batches and accepts no dry-run/idempotency/revision controls. After timeout/cancellation inspect live status before repeating relative zoom. PNG capture uses MCP image content; the dedicated CLI command saves it atomically and requires `--overwrite` to replace an existing file. Generic `call --output` still means saving a workspace, not saving a screenshot.
 
@@ -57,20 +57,20 @@ timescope --attach view status
 timescope --attach view spectate-stop
 ```
 
-For MCP, call `chronoscope_view_navigate` with
+For MCP, call `timescope_view_navigate` with
 `{"action":"spectate","entity":"Survey vessel"}`,
 `{"action":"spectate_direction","direction":"reverse"}`, or
 `{"action":"spectate_stop"}`. The direction can be `forward` or `reverse`.
 Spectating follows the exact entity name within the selected time window in
 Globe or Time. Starting in Map switches to Globe. Configure the rate with
-`chronoscope_view_playback` or `timescope --attach call view_playback` using
+`timescope_view_playback` or `timescope --attach call view_playback` using
 `{"action":"configure","speed":0.5,"increment_seconds":60}`.
 Check `diagnostics.spectatingEntity` and `diagnostics.spectatingDirection`
-in `chronoscope_view_status`.
+in `timescope_view_status`.
 
 ### Whole-app screenshots
 
-`chronoscope_view_capture {}` now captures the **whole visible main app content**, including the map, sidebars, Charts, attribute table, timeline, docked SI chat and any visible app dialog. `{"target":"map"}` retains the previous attributed canvas-only export. `{"window":"si-chat"}` captures the open detached SI chat window. The default is `{"target":"app","window":"main"}`; map capture is valid only for the main window. Returned metadata identifies `target` and `window`; MCP returns the PNG as image content without duplicating base64 in structured metadata.
+`timescope_view_capture {}` now captures the **whole visible main app content**, including the map, sidebars, Charts, attribute table, timeline, docked SI chat and any visible app dialog. `{"target":"map"}` retains the previous attributed canvas-only export. `{"window":"si-chat"}` captures the open detached SI chat window. The default is `{"target":"app","window":"main"}`; map capture is valid only for the main window. Returned metadata identifies `target` and `window`; MCP returns the PNG as image content without duplicating base64 in structured metadata.
 
 App captures use native WKWebView, WebKitGTK or WebView2 snapshots of the visible viewport, not a reconstructed HTML image or an operating-system screen capture. Native window decorations, the macOS menu bar, system file pickers and other windows are outside that viewport. Scrolled-off content is not expanded; a detached chat requires a separate capture. Captures do not focus, unminimize or otherwise navigate the window. A closed, hidden or minimized target returns UNAVAILABLE. Browser preview and standalone engines cannot provide native app snapshots; there is no silent map-only fallback.
 
@@ -78,7 +78,7 @@ App snapshots preserve the entire visible layout and proportionally reduce high-
 
 ### Native window video recording
 
-`chronoscope_view_recording` records the displayed TimeScope window through
+`timescope_view_recording` records the displayed TimeScope window through
 ScreenCaptureKit on **macOS 15 or later**. It captures real compositor frames,
 including the app's panels and window chrome, rather than polling screenshots.
 Only this process's `main` or `si-chat` window is eligible; audio and microphone
@@ -113,6 +113,40 @@ performance traces, readiness, playback controls, saved navigation recipes,
 resource subscriptions and the external MCP Apps result viewer.
 
 `view_set.display` patches current display fields rather than resetting unrelated options; null resets overrides. Repeating the current mode preserves the camera. Changing mode or `fit:true` requests a new fit. Globe's `globe_time` and `globe_time_scale`, polygon `display.show_centroids`, native `gis_table` and `table_open` are shared CLI/MCP options.
+
+### Event layer styling and appearance
+
+Get exact Event source names from `snapshot.layers[].source` with `compact:false`. Use `attribute_table` with that source to discover columns, `aggregate` to count category values, and `statistics` to check numeric bounds. Set `apply_filter:false` to inspect the whole layer. An empty source name identifies unattributed Events.
+
+Call `timescope_view_set` in MCP or `timescope --attach call view_set` in the CLI. For a standalone workspace, use `timescope --project study.timescope call view_set --args-file styles.json --output styled.timescope`. The same arguments work in either interface:
+
+```json
+{
+  "display": {"mode": "points", "show_points": true, "bloom": false},
+  "layer_styles": {
+    "survey.csv": {"mode": "single", "symbol": {"color": "#258461", "shape": "diamond"}},
+    "stations.csv": {
+      "mode": "categories", "field": "attribute:Status",
+      "classes": {"Active": {"color": "#3071b7", "shape": "circle"}},
+      "other": {"color": "#c65727", "shape": "square"}
+    },
+    "readings.csv": {
+      "mode": "ramp", "field": "value", "minimum": 0, "maximum": 100,
+      "colors": ["#253494", "#21918c", "#fde725"], "shape": "circle"
+    }
+  }
+}
+```
+
+Each supplied style replaces the rule for its source. Set a source to `null` to restore its workspace colors, or set `layer_styles:null` to clear every custom layer rule. Other scene settings and omitted sources keep their values. Category fields accept `entity`, `category`, or `attribute:<name>`. Numeric ramps accept `value`, `lat`, `lon`, `altitude_m`, or a numeric `attribute:<name>`. The result and `snapshot.scene` expose the saved rules. Set Points display explicitly to see the symbols, and use `save` or CLI `--output` to retain them in a standalone workspace.
+
+For layers using workspace colors, set `view_set.measurement` to `{"title":"Temperature","unit":"°C","minimum":0,"maximum":40}` to fix the nominal Event value color scale. Add `"latest_per_entity":true` to show the latest polygon per entity in the time window. Use `measurement:null` to clear the scale.
+
+To show hexagonal density cells with a fixed count scale, use `view_set` with `{"mode":"map","display":{"mode":"density","density_shape":"hexagon","density_maximum":{"fixed":120}}}`. Set `density_shape:"square"` for square cells and `density_maximum:"auto"` to recalculate the top of the scale. Use `display_data` with `flat:true` and `density_shape:"hexagon"` to retrieve exact H3 cells and their boundaries.
+
+Liquid Glass is a local preference and defaults off. Use `timescope_preferences` with `{"preferences":{"liquid_glass":true}}` or run `timescope --attach call preferences --args '{"preferences":{"liquid_glass":true}}'`. An empty arguments object reads the current preference.
+
+### Playback and time height
 
 `view_set {"playback_fade_amount":75}` stores a Fade percentage from 0 to 100. During attached playback, `view_playback {"action":"configure","fade_amount":75}` changes the same slider; CLI `timescope --attach view fade 75` is the shortcut. Higher values shorten both history and departure lifetime. At 100, roughly the latest three distinct time slices remain (concurrent entities are preserved), with a 0.12-second departure fade. Lower values retain more history and can linger for about 4.4 seconds. At 50, the chosen moving-window width and former 0.8-second departure fade are preserved. Zero retains growing history until looping. Entering markers still fade over 0.18 seconds. The percentage persists in scenes, named views and portable workspaces. Visible Events stay in the exact filtered scope and rendering budgets; afterimages are visual only and bounded. Neither configuration command starts playback. Legacy `playback_fade`/`fade` false and true map to 0 and 50; an explicit percentage takes precedence. Older scenes without a percentage keep that legacy behavior. `time_height:0` flattens Space-time and persists as zero. The Globe UI also uses slider zero for Off, while the compatible agent contract remains `globe_time:false` and a separate positive `globe_time_scale` (0.05–20).
 
@@ -224,6 +258,8 @@ Responses include exact count, offset/limit, rows and `next_cursor`. Pass the cu
 
 Start `job_start` with `{command,arguments}`, then poll `job_status`, fetch `job_result`, and release it with `job_release`. Long-job commands include open, import_preview/validate/commit, gis_load, gis_import_preview, query, aggregate, analyze, save and export. Nested command schemas, file scopes and mutation controls still apply. `job_cancel` signals cooperative interruption. Status/result/cancel are available while an operation owns the workspace gate.
 
+Read `progress_event` for the current phase, unit, completed count, optional total and sequence. Before retrying a cancelled or failed write, check any returned `commit_receipt` for `committed` and the revision before and after the operation.
+
 There are at most 16 queued/running jobs, 64 retained handles, 4 MiB per result and 8 MiB retained results. Completed handles are evicted when the registry fills; release results promptly. Jobs and results are session-local. Workspace operations serialize for revision safety; the canvas can still orbit/zoom using its existing packet while a worker runs.
 
 For synchronous stdio calls, put `_meta.progressToken` in tools/call params. Cancel with `notifications/cancelled` and the original `requestId`. CSV/SQLite/analysis loops check cancellation; WMTS checks between requests. A currently blocked OS/network operation may finish before interruption is noticed. Workspace savepoints roll back interrupted edits. An already completed atomic file write is not reversed; inspect the file/revision after interrupted external I/O. Cancellation does not mean an operation never started.
@@ -318,9 +354,9 @@ timescope --attach view height time --scale 2
 timescope --attach view height ground
 ```
 
-`--scale` is valid only with `time`, between 0.05 and 20. The shortcuts select Globe mode explicitly. They configure the saved scene; inspect actual presentation with `view status` or `chronoscope_view_status`. Space-time keeps its independent `view_set.time_height` (0–5).
+`--scale` is valid only with `time`, between 0.05 and 20. The shortcuts select Globe mode explicitly. They configure the saved scene; inspect actual presentation with `view status` or `timescope_view_status`. Space-time keeps its independent `view_set.time_height` (0–5).
 
-MCP uses `chronoscope_view_set`, also available as `timescope --attach call view_set --args '…'`:
+MCP uses `timescope_view_set`, also available as `timescope --attach call view_set --args '…'`:
 
 | Selection | Arguments | UI behavior |
 | --- | --- | --- |
@@ -348,7 +384,7 @@ timescope --attach call edit --args '{"id":"1","changes":{"altitude":{"meters":1
 
 ## Globe time elevation (CesiumJS)
 
-`view_set` accepts `globe_time` (boolean, default false) and `globe_time_scale` (0.05–20, default 1; independent of Space-time `time_height`). For example, `timescope --attach call view_set --args '{"mode":"globe","globe_time":true,"globe_time_scale":1,"fit":true}'` enables it and fits the view. In stdio MCP, call `chronoscope_view_set` with the same arguments. These fields also persist through `scene_sync`, named views and portable workspaces. Older workspaces default to surface events.
+`view_set` accepts `globe_time` (boolean, default false) and `globe_time_scale` (0.05–20, default 1; independent of Space-time `time_height`). For example, `timescope --attach call view_set --args '{"mode":"globe","globe_time":true,"globe_time_scale":1,"fit":true}'` enables it and fits the view. In stdio MCP, call `timescope_view_set` with the same arguments. These fields also persist through `scene_sync`, named views and portable workspaces. Older workspaces default to surface events.
 
 The default maximum time offset is 12% of study extent, capped at 50 km. The logarithmic Globe slider multiplies this by `globe_time_scale` and displays the resulting maximum offset in metres/kilometres. Smaller studies get a proportionally smaller default. UTC time maps to display elevation along the WGS84 surface normal above local terrain. This does not change source coordinates, timestamps or physical heights. Heat/bloom/density rasters stay on the ground. Globe time clusters retain UTC slabs; event/cell budgets remain bounded. Ground-footprint culling is disabled for elevated Globe events so an event visible above the horizon is not dropped because its ground location is off screen. The legend now defaults to a 210-pixel panel, wraps long entity labels and remains collapsible/resizable within a narrow width.
 
@@ -362,7 +398,7 @@ GIS `gis_table` responses include `returned_count`, `next_offset` and `revision`
 
 ## Focused analysis assistance and Apple Intelligence
 
-All platforms expose the following shared operations through `call` and matching `chronoscope_*` MCP tools:
+All platforms expose the following shared operations through `call` and matching `timescope_*` MCP tools:
 
 - `analysis_context {scope:"visible"|"selected"}` computes exact compact eligibility for Gaps, Speed, Stationary, Proximity and Clusters. It reads all matches, without sending raw records to an LLM. Selected scope intersects current filters. Eligibility is a prerequisite check, not a guarantee of findings.
 - `analysis_prepare {pattern,scope,parameters}` validates explicit thresholds and returns `{revision,pattern,scope,parameters}` for review. It does not execute the analysis. Units are seconds, metres and track speed in km/h.
@@ -404,7 +440,7 @@ Time elevation places the newest events at ground level and the oldest events at
 
 Heat map and bloom both overlay the Events layer in every map view. `display.show_points` independently controls event markers. New display defaults use `track_opacity:0.25` and `trail_opacity:0.25`; existing saved strengths are retained. Views sliders preview during input and persist the final value after a gesture. Effect generation coalesces pending input, retaining the preceding ground image while its replacement renders.
 
-The Reset map icon follows Preferences and uses a confirmation dialog with Cancel focused by default. CLI `timescope --attach view reset --confirm` and MCP `chronoscope_view_reset {"confirm":true}` expose the same graphics reload. Omitted/false confirmation is rejected before graphics are touched; explicit API confirmation does not open another modal. Data, filters, selection, camera and resources are retained. A successful result has `reset:true` plus the live `view_status` fields. A failed recovery returns an error. The command requires an attached responsive desktop and is excluded from batches, saved navigation recipes, dry runs and idempotency controls. After a timeout inspect `view_status` before retrying. Map-layer reloads may contact the configured imagery providers. An unexpected render failure still triggers one automatic recovery. `view_status.diagnostics.lastRenderError` retains the most recent renderer stack for diagnosis, while `renderErrorCount` counts errors in the current graphics session. A warning remaining after automatic recovery can be retried by explicitly confirming Reset map.
+The Reset map icon follows Preferences and uses a confirmation dialog with Cancel focused by default. CLI `timescope --attach view reset --confirm` and MCP `timescope_view_reset {"confirm":true}` expose the same graphics reload. Omitted/false confirmation is rejected before graphics are touched; explicit API confirmation does not open another modal. Data, filters, selection, camera and resources are retained. A successful result has `reset:true` plus the live `view_status` fields. A failed recovery returns an error. The command requires an attached responsive desktop and is excluded from batches, saved navigation recipes, dry runs and idempotency controls. After a timeout inspect `view_status` before retrying. Map-layer reloads may contact the configured imagery providers. An unexpected render failure still triggers one automatic recovery. `view_status.diagnostics.lastRenderError` retains the most recent renderer stack for diagnosis, while `renderErrorCount` counts errors in the current graphics session. A warning remaining after automatic recovery can be retried by explicitly confirming Reset map.
 
 ## Entity-preserving visual clusters
 
@@ -414,7 +450,7 @@ The GUI no longer exposes mixed-entity cluster partitions. The public `display_d
 
 ## Rich result presentation
 
-`chronoscope_present_result` presents an existing analytic result as an inline card/chart/table, or captures the live map into a bounded inline image. It returns a typed reference while the data/image stays in Rust. SI chat session-management endpoints are private UI commands and are not advertised to models. See [rich chat and presentation contracts](SI-RICH-CHAT.md).
+`timescope_present_result` presents an existing analytic result as an inline card/chart/table, or captures the live map into a bounded inline image. It returns a typed reference while the data/image stays in Rust. SI chat session-management endpoints are private UI commands and are not advertised to models. See [rich chat and presentation contracts](SI-RICH-CHAT.md).
 
 ### Statistical pattern screening
 

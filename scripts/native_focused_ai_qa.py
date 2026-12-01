@@ -37,7 +37,7 @@ def rpc(method, params):
     raise TimeoutError(method)
 
 def call(name, args=None):
-    r = rpc('tools/call', {'name': 'chronoscope_' + name, 'arguments': args or {}})
+    r = rpc('tools/call', {'name': 'timescope_' + name, 'arguments': args or {}})
     if r.get('isError'):
         raise RuntimeError(json.dumps(r))
     return r['structuredContent']
@@ -48,7 +48,7 @@ def check(name):
     (OUT / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
 
 def capture(name):
-    r = rpc('tools/call', {'name': 'chronoscope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
+    r = rpc('tools/call', {'name': 'timescope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
     if r.get('isError'):
         raise RuntimeError(json.dumps(r))
     (OUT / name).write_bytes(base64.b64decode(next((c['data'] for c in r['content'] if c['type'] == 'image'))))
@@ -65,7 +65,7 @@ try:
     rpc('initialize', {'protocolVersion': '2025-11-25', 'clientInfo': {'name': 'focused-ai-native-qa', 'version': '1'}, 'capabilities': {}})
     tools = rpc('tools/list', {})['tools']
     names = {t['name'] for t in tools}
-    assert all(('chronoscope_' + n in names for n in ['assist_ui', 'assist_status', 'assist_explain', 'assist_tags', 'assist_tags_apply', 'job_start', 'job_status', 'job_cancel']))
+    assert all(('timescope_' + n in names for n in ['assist_ui', 'assist_status', 'assist_explain', 'assist_tags', 'assist_tags_apply', 'job_start', 'job_status', 'job_cancel']))
     call('assist_ui', {'action': 'close'})
     call('demo_open', {'id': 'hurricanes'})
     prefs = call('preferences')

@@ -109,7 +109,7 @@ def main():
     call=client.call
     try:
         tools=client.rpc('tools/list',{})['tools']
-        assert any(t['name']=='chronoscope_view_recording' for t in tools)
+        assert any(t['name']=='timescope_view_recording' for t in tools)
         call('demo_open',{'id':'local-wildlife'})
         prefs=call('preferences')
         call('preferences',{'preferences':{**prefs,'basemap':'streets','terrain_builtin':True,'terrain_path':None,'terrain_vertical_datum':'egm96','map_layers':[],'map':{**prefs['map'],'enabled':False}}})
@@ -117,7 +117,7 @@ def main():
         # Automatic stop and repeated stop exercise the watchdog/finalizer.
         auto=destination/f'auto-{time.time_ns()}.mp4'
         call('view_recording',{'action':'start','path':str(auto),'max_seconds':3})
-        overlap=client.rpc('tools/call',{'name':'chronoscope_view_recording','arguments':{'action':'start','path':str(destination/'overlap.mp4')}})
+        overlap=client.rpc('tools/call',{'name':'timescope_view_recording','arguments':{'action':'start','path':str(destination/'overlap.mp4')}})
         assert overlap.get('isError') and overlap['structuredContent']['error']['code']=='RESOURCE_LIMIT',overlap
         deadline=time.monotonic()+12
         while True:
@@ -127,7 +127,7 @@ def main():
             time.sleep(.3)
         assert state['state']=='complete' and state['bytes']>0,state
         assert call('view_recording',{'action':'stop','path':str(auto)})['state']=='complete'
-        again=client.rpc('tools/call',{'name':'chronoscope_view_recording','arguments':{'action':'start','path':str(auto)}})
+        again=client.rpc('tools/call',{'name':'timescope_view_recording','arguments':{'action':'start','path':str(auto)}})
         assert again.get('isError'), 'Existing video was overwritten'
         report['checks'].append('MCP discovery, automatic stop, repeatable stop and no overwrite')
         for mode in ['map','globe','space-time']:

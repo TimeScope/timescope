@@ -105,6 +105,34 @@ type PickId =
 type Glyph = PointPrimitive | Billboard;
 const safeColor = (name: string, theme: string) =>
   Color.fromCssColorString(entityColor(name, theme)) || Color.CYAN;
+const symbolColor = (code: number) =>
+  Color.fromBytes((code >>> 16) & 255, (code >>> 8) & 255, code & 255);
+function markerShape(point: Point) {
+  return point.inferred ? "triangle" : (point.symbol ?? 0) >>> 24;
+}
+function billboardMarker(point: Point) {
+  return !!point.inferred || ((point.symbol ?? 0) >>> 24) > 1;
+}
+function styledMarkerImage(shape: "square" | "diamond") {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext("2d")!;
+  context.beginPath();
+  if (shape === "square") context.rect(3, 3, 26, 26);
+  else {
+    context.moveTo(16, 2);
+    context.lineTo(30, 16);
+    context.lineTo(16, 30);
+    context.lineTo(2, 16);
+    context.closePath();
+  }
+  context.fillStyle = "white";
+  context.fill();
+  context.strokeStyle = "#424a52";
+  context.lineWidth = 3;
+  context.stroke();
+  return canvas.toDataURL();
+}
 const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
 
@@ -249,7 +277,7 @@ export class SpaceTimeView {
   private smoothHeatmap = false;
   private residentTerrainSamples = 0;
   private residentRepresentationDirty = false;
-  private geometryStyles=new Map<string,{color:Color;points:PointPrimitive[];lines:Polyline[];fills:PickId[]}>();
+  private geometryStyles=new Map<string,{color:Color;points:Glyph[];lines:Polyline[];fills:PickId[]}>();
   private geometryFill?:Primitive;
   private geometryBuilds=0;
   private geometryStyleUpdates=0;
@@ -290,6 +318,7 @@ export class SpaceTimeView {
   }
   residentPlaybackReason() {
     if (this.canSmoothHeatmap()) return "";
+    if (this.layerSymbologyActive) return "Layer symbology uses standard playback";
     if (this.measurement) return "Value colors use standard rendering";
     if (!this.canResidentGroundEffects() && (this.displayLayer.active || !["points", "auto"].includes(this.display.mode))) return "Choose Points in Views for smooth playback";
     if (this.geometryFeatures.length) return "Geometry scenes use standard playback";
@@ -578,6 +607,17 @@ export class SpaceTimeView {
       !drag.box && !drag.navigation;
   }
   private triangleImage = "";
+  private squareImage?: string;
+  private diamondImage?: string;
+  layerSymbologyActive = false;
+  private styledImage(shape: number) {
+    return shape === 2
+      ? (this.squareImage ??= styledMarkerImage("square"))
+      : (this.diamondImage ??= styledMarkerImage("diamond"));
+  }
+  private markerImage(point: Point) {
+    return point.inferred ? this.triangleImage : this.styledImage((point.symbol ?? 0) >>> 24);
+  }
   private renderErrors = 0;
   private idleTimer?: ReturnType<typeof setTimeout>;
   private idleUpdates?: ReturnType<typeof idleSceneUpdates>;
@@ -590,7 +630,7 @@ export class SpaceTimeView {
     alpha: number;
     started: number;
     id: string;
-    triangle: boolean;
+    billboard: boolean;
   }[] = [];
   private fadeTrails: {
     primitive: Primitive;
@@ -1203,6 +1243,7 @@ export class SpaceTimeView {
           p.time === q.time &&
           p.entity === q.entity &&
           p.value === q.value &&
+          p.symbol === q.symbol &&
           p.altitude?.meters === q.altitude?.meters &&
           p.altitude?.reference === q.altitude?.reference &&
           p.inferred === q.inferred &&
@@ -1355,15 +1396,16 @@ export class SpaceTimeView {
           )
             continue;
           newAfterimages++;
-          const color = this.measurement
+          const color = p.symbol ? symbolColor(p.symbol) : this.measurement
             ? Color.fromCssColorString(
                 measurementColor(p.value, this.measurement),
               )
             : colorFor(p.entity);
-          const glyph: Glyph = p.inferred
+          const billboard = billboardMarker(p);
+          const glyph: Glyph = billboard
             ? this.fadingTriangles.add({
                 position: this.pos(p),
-                image: this.triangleImage,
+                image: this.markerImage(p),
                 color,
                 width: 11 * this.display.point_scale,
                 height: 11 * this.display.point_scale,
@@ -1381,7 +1423,7 @@ export class SpaceTimeView {
             alpha: color.alpha,
             started: now,
             id: p.id,
-            triangle: !!p.inferred,
+            billboard,
           });
         }
     this.addFadeTrails(departed, now);
@@ -1412,7 +1454,7 @@ export class SpaceTimeView {
       this.renderPoints.length === renderPoints.length &&
       renderPoints.every((p, i) => {
         const old = this.renderPoints[i];
-        return p.id === old.id && !!p.inferred === !!old.inferred;
+        return p.id === old.id && billboardMarker(p) === billboardMarker(old);
       });
     // With fades off, unchanged membership already has a cheap resident path.
     // Avoid planning a delta or copying the old packet for those time-only edits.
@@ -1460,7 +1502,7 @@ export class SpaceTimeView {
     this.projectionOmitted = 0;
     let glyphIndex = 0;
     for (const p of this.renderPoints) {
-      const color = this.measurement
+      const color = p.symbol ? symbolColor(p.symbol) : this.measurement
         ? Color.fromCssColorString(measurementColor(p.value, this.measurement))
         : colorFor(p.entity);
       const show =
@@ -1493,20 +1535,23 @@ export class SpaceTimeView {
         if (patchPlayback) this.playbackMarkerReuses++;
         glyph.color = color;
         glyph.show = show;
-        if (p.inferred) {
-          (glyph as Billboard).width = 11 * this.display.point_scale;
-          (glyph as Billboard).height = 11 * this.display.point_scale;
+        if (billboardMarker(p)) {
+          const marker = glyph as Billboard;
+          if (!old || markerShape(p) !== markerShape(old))
+            marker.image = this.markerImage(p);
+          marker.width = 11 * this.display.point_scale;
+          marker.height = 11 * this.display.point_scale;
         } else {
           const point = glyph as PointPrimitive;
           point.pixelSize = 8 * this.display.point_scale;
           point.outlineColor = outlineColor;
           point.outlineWidth = 1;
         }
-      } else if (p.inferred)
+      } else if (billboardMarker(p))
         glyph = (arriving ? this.arrivingTriangles : this.triangles).add({
           position: this.pos(p),
           id: { kind: "event", id: p.id } satisfies PickId,
-          image: this.triangleImage,
+          image: this.markerImage(p),
           color,
           width: 11 * this.display.point_scale,
           height: 11 * this.display.point_scale,
@@ -1561,7 +1606,7 @@ export class SpaceTimeView {
   private markerBucket(point: Point, now: number) {
     const started = this.incomingAt.get(point.id);
     return (
-      Number(!!point.inferred) +
+      Number(billboardMarker(point)) +
       (started !== undefined && now - started < 180 ? 2 : 0)
     );
   }
@@ -1629,13 +1674,16 @@ export class SpaceTimeView {
     const polygonInstances: GeometryInstance[] = [];
     const lines = this.shapes.add(new PolylineCollection());
     const vertices = this.shapes.add(new PointPrimitiveCollection());
+    let geometryMarkers: BillboardCollection | undefined;
     this.geometrySelectionKey = this.geometryFeatures
       .filter((f) => this.selected.has(f.id))
       .map((f) => f.id)
       .join("|");
     for (const feature of this.geometryFeatures) {
-      const baseColor=this.measurement ? Color.fromCssColorString(measurementColor(feature.value,this.measurement)) : safeColor(feature.entity,this.theme);
-      const style={color:baseColor,points:[] as PointPrimitive[],lines:[] as Polyline[],fills:[] as PickId[]};
+      const baseColor = feature.symbol ? symbolColor(feature.symbol) : this.measurement
+        ? Color.fromCssColorString(measurementColor(feature.value, this.measurement))
+        : safeColor(feature.entity, this.theme);
+      const style={color:baseColor,points:[] as Glyph[],lines:[] as Polyline[],fills:[] as PickId[]};
       this.geometryStyles.set(feature.id,style);
       const color = this.selected.has(feature.id)
           ? this.theme === "light"
@@ -1645,15 +1693,22 @@ export class SpaceTimeView {
         id: PickId = { kind: "geometry", id: feature.id };
       const position = ([lon, lat]: [number, number]) =>
         this.position(lat, lon, feature.time);
-      for (const p of feature.shape.points)
-        style.points.push(vertices.add({
-          position: position(p),
-          id,
-          color,
-          pixelSize: 7,
-          outlineColor: this.theme === "light" ? Color.TRANSPARENT : Color.WHITE,
-          outlineWidth: this.theme === "light" ? 0 : 1,
-        }));
+      const shape = (feature.symbol ?? 0) >>> 24;
+      for (const p of feature.shape.points) {
+        if (shape > 1) {
+          geometryMarkers ??= this.shapes.add(new BillboardCollection());
+          style.points.push(geometryMarkers.add({
+            position: position(p), id, color, width: 10, height: 10,
+            image: this.styledImage(shape),
+          }));
+        } else {
+          style.points.push(vertices.add({
+            position: position(p), id, color, pixelSize: 7,
+            outlineColor: this.theme === "light" ? Color.TRANSPARENT : Color.WHITE,
+            outlineWidth: this.theme === "light" ? 0 : 1,
+          }));
+        }
+      }
       for (const line of feature.shape.lines)
         if (line.length > 1)
           style.lines.push(lines.add({
@@ -1811,12 +1866,13 @@ export class SpaceTimeView {
     );
     for (const id of selectedIds) {
       const glyph = this.glyphById.get(id)!;
+      const point = this.pointById.get(id);
       this.selections.add({
         position: glyph.position,
         id: { kind: "event", id },
         // A one-pixel edge hugs the marker instead of a large halo.
         pixelSize:
-          (this.pointById.get(id)?.inferred ? 11 : 8) *
+          (point && billboardMarker(point) ? 11 : 8) *
             this.display.point_scale +
           2,
         color: Color.TRANSPARENT,
@@ -2184,7 +2240,7 @@ export class SpaceTimeView {
         !current?.has(entry.id)
       )
         return true;
-      if (entry.triangle) this.fadingTriangles.remove(entry.glyph as Billboard);
+      if (entry.billboard) this.fadingTriangles.remove(entry.glyph as Billboard);
       else this.fading.remove(entry.glyph as PointPrimitive);
       return false;
     });

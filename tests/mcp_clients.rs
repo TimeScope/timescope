@@ -25,7 +25,7 @@ fn actual_stdio_server_discovery_grants_arguments_call_revocation_and_disconnect
         e.invoke("client_status", json!({})).unwrap()["connections"][0]["connected"],
         true
     );
-    let query = tool(&e, "chronoscope_query");
+    let query = tool(&e, "timescope_query");
     let name = query["definition"]["name"].as_str().unwrap();
     let fingerprint = query["fingerprint"].as_str().unwrap();
     let args = json!({"id":"child","tool":name,"fingerprint":fingerprint,"arguments":{"limit":1,"fields":["id","entity"]}});
@@ -62,11 +62,11 @@ fn actual_stdio_server_discovery_grants_arguments_call_revocation_and_disconnect
         .invoke("client_call", stale)
         .unwrap_err()
         .contains("CONFLICT"));
-    let select = tool(&e, "chronoscope_select");
-    e.invoke("client_grants",json!({"id":"child","grants":[{"tool":"chronoscope_select","fingerprint":select["fingerprint"],"access":"action"}]})).unwrap();
+    let select = tool(&e, "timescope_select");
+    e.invoke("client_grants",json!({"id":"child","grants":[{"tool":"timescope_select","fingerprint":select["fingerprint"],"access":"action"}]})).unwrap();
     assert!(e.mcp_client.exposed(false).unwrap().is_empty());
     assert_eq!(e.mcp_client.exposed(true).unwrap().len(), 1);
-    let mut action = json!({"id":"child","tool":"chronoscope_select","fingerprint":select["fingerprint"],"arguments":{"ids":["1"]}});
+    let mut action = json!({"id":"child","tool":"timescope_select","fingerprint":select["fingerprint"],"arguments":{"ids":["1"]}});
     assert!(e
         .invoke("client_call", action.clone())
         .unwrap_err()
@@ -102,8 +102,8 @@ fn inbound_mcp_and_si_cannot_configure_connections_or_execute_ungranted_programs
     for name in ["client_connect", "client_grants", "client_disconnect"] {
         assert!(!tools
             .iter()
-            .any(|t| t["name"] == format!("chronoscope_{name}")));
-        let reply=chronoscope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":format!("chronoscope_{name}"),"arguments":{}}})).unwrap();
+            .any(|t| t["name"] == format!("timescope_{name}")));
+        let reply=chronoscope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":format!("timescope_{name}"),"arguments":{}}})).unwrap();
         assert!(reply.get("error").is_some());
     }
     assert!(e

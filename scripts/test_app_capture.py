@@ -56,7 +56,7 @@ def cli(args, expect=True):
 
 def mcp(args, expect=True):
     request = [{'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'capture-qa', 'version': '1'}}},
-               {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'chronoscope_view_capture', 'arguments': args}}]
+               {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'timescope_view_capture', 'arguments': args}}]
     r = subprocess.run([str(binary), 'mcp', '--attach'], env=env, cwd=root, input='\n'.join(json.dumps(v) for v in request)+'\n', capture_output=True, text=True, timeout=35)
     if r.returncode:
         raise RuntimeError(r.stderr[-2500:])

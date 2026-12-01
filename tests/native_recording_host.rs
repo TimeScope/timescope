@@ -161,10 +161,10 @@ fn complete_mcp_discovery_and_capability_resource_use_the_live_provider() {
     assert_eq!(tools.len(), 119);
     assert!(tools
         .iter()
-        .any(|tool| tool["name"] == "chronoscope_system_resources"));
+        .any(|tool| tool["name"] == "timescope_system_resources"));
     let recording = tools
         .iter()
-        .find(|tool| tool["name"] == "chronoscope_view_recording")
+        .find(|tool| tool["name"] == "timescope_view_recording")
         .unwrap();
     let description = recording["description"].as_str().unwrap();
     assert!(description.contains("renderer.capture.video"));
@@ -190,7 +190,7 @@ fn complete_mcp_discovery_and_capability_resource_use_the_live_provider() {
     assert_eq!(read_video()["encoder_available"], true);
     let tool_result = rpc(
         "tools/call",
-        json!({"name":"chronoscope_capabilities","arguments":{}}),
+        json!({"name":"timescope_capabilities","arguments":{}}),
     );
     assert_eq!(tool_result["result"]["isError"], false);
     assert_eq!(

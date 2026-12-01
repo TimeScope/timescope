@@ -43,6 +43,8 @@ export class MeasurementLegend {
   readonly element = document.createElement("aside");
   private signature = "";
   private style: MeasurementStyle | null | undefined;
+  private appliesToLayer = true;
+  private mixedStyles = false;
   private dismissed = new Set<string>();
   constructor(host: HTMLElement) {
     try {
@@ -62,14 +64,17 @@ export class MeasurementLegend {
     try {
       localStorage.setItem("chronoscope-hidden-color-legends", JSON.stringify([...this.dismissed].slice(-100)));
     } catch { /* Keep the choice for this session. */ }
-    this.element.hidden = !this.visible;
+    this.element.hidden = !this.appliesToLayer || !this.visible;
   }
-  update(style: MeasurementStyle | null | undefined) {
+  update(style: MeasurementStyle | null | undefined, appliesToLayer: boolean, mixedStyles: boolean) {
     const signature = JSON.stringify(style ?? null);
-    if (signature === this.signature) return;
+    const redraw = signature !== this.signature || mixedStyles !== this.mixedStyles;
     this.signature = signature;
     this.style = style;
-    this.element.hidden = !this.visible;
+    this.appliesToLayer = appliesToLayer;
+    this.mixedStyles = mixedStyles;
+    this.element.hidden = !appliesToLayer || !this.visible;
+    if (!redraw) return;
     this.element.replaceChildren();
     if (!style) return;
     const title = document.createElement("strong");
@@ -78,7 +83,7 @@ export class MeasurementLegend {
     close.type = "button";
     close.className = "measurement-legend-close";
     close.setAttribute("aria-label", "Hide color legend");
-    close.title = "Hide legend · restore in Views → Color by value";
+    close.title = "Hide legend · restore in Legend → Saved color scale";
     close.textContent = "×";
     close.addEventListener("click", event => {
       event.stopPropagation();
@@ -97,6 +102,7 @@ export class MeasurementLegend {
     note.textContent = style.latest_per_entity
       ? "Latest year in window · gray = no observation"
       : "Fixed scale · gray = no observation";
+    if (mixedStyles) note.append(" · Layers using workspace colors");
     this.element.append(title, close, ramp, ticks, note);
   }
 }

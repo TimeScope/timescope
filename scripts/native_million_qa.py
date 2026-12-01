@@ -98,7 +98,7 @@ def main():
         for i,factor in enumerate([1.2,1/1.2]):mutation('zoom-'+str(i),'view_navigate',{'action':'zoom','factor':factor})
         mutation('overview-after-navigation','filter',{'filter':{}})
         report['interaction_trace']=client.call('view_profile',{'action':'stop','id':trace['id']})
-        capture=client.rpc('tools/call',{'name':'chronoscope_view_capture','arguments':{'target':'app','window':'main'}})
+        capture=client.rpc('tools/call',{'name':'timescope_view_capture','arguments':{'target':'app','window':'main'}})
         if capture.get('isError'):report['capture_error']=capture
         else:
             item=next(c for c in capture['content'] if c['type']=='image');(out/'native.png').write_bytes(base64.b64decode(item['data']))

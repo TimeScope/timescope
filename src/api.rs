@@ -12,6 +12,8 @@ pub struct GeometryFeature {
     pub entity: String,
     pub time: f64,
     pub value: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<u32>,
     pub shape: crate::geometry::Shape,
 }
 #[derive(Serialize, JsonSchema)]
@@ -40,6 +42,8 @@ pub struct PackedRender {
     pub revision: u64,
     pub stride: usize,
     pub data: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<String>,
     pub ids: Vec<String>,
     pub entities: Vec<String>,
     pub located_count: usize,

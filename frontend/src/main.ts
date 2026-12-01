@@ -53,6 +53,7 @@ import {
   PlaybackIncrement,
 } from "./playback-speed";
 import { LegendPanel } from "./legend-panel";
+import { editLayerSymbology, layerSymbolLegend, type LayerStyles } from "./layer-symbology";
 import { brandMark } from "./brand";
 import { NavigationSphere, navigationTools } from "./navigation-sphere";
 import { ChartsPanel } from "./charts-panel";
@@ -65,7 +66,7 @@ import { installSceneBackdrop } from "./scene-backdrop";
 import { guide, shortcutGroups } from "./help";
 import type { TrackPoint } from "./spectate-track";
 import { installTooltips } from "./tooltips";
-import { call, chooseFile, native } from "./bridge";
+import { call, chooseFile, CommandError, native } from "./bridge";
 import { SpaceTimeView } from "./view";
 import type { TerrainTileSource } from "./cesium-resources";
 import { mapLayers, layerVisible, MapStack } from "./map-stack";
@@ -146,6 +147,7 @@ let snapshot: Snapshot,
 const entitySelectionIntents = new Map<string, { selected: boolean }>();
 let displayOptions: DisplayOptions = { ...defaultDisplay };
 let customEntityColors: Record<string, string> = {};
+let layerStyles: LayerStyles = {};
 let displayPreserveFrame = false;
 let layerMenu: HTMLElement | null = null;
 let spectateRequest = 0;
@@ -179,8 +181,8 @@ function playbackIdentity(state: Snapshot) {
   const { start: _start, end: _end, ...filter } = state.filter;
   // Camera navigation is allowed; changes to evidence, styling or selection
   // return to the canonical renderer before the next snapshot is published.
-  const { mode, display, measurement, globe_time, globe_altitude, time_altitude, globe_time_scale, time_height, entity_colors, bounds } = state.scene;
-  const scene = { mode, display, measurement, globe_time, globe_altitude, time_altitude, globe_time_scale, time_height, entity_colors, bounds };
+  const { mode, display, measurement, globe_time, globe_altitude, time_altitude, globe_time_scale, time_height, entity_colors, layer_styles, bounds } = state.scene;
+  const scene = { mode, display, measurement, globe_time, globe_altitude, time_altitude, globe_time_scale, time_height, entity_colors, layer_styles, bounds };
   return JSON.stringify([state.workspace_id, state.count, filter, scene,
     state.filter.selected_only || state.selection_limited ? [state.selected,state.selected_count] : null,
     state.layers.map(({ visible: _visible, ...layer }) => layer), state.preferences]);
@@ -502,7 +504,6 @@ void view.ready.then(() => {
   view.controls.addEventListener("change", () => navigation.update());
 });
 const viewsPanel = new ViewsPanel($("#inspector-content"), {
-  measurement: measurementSettings,
   densityMaximum: () => view.displayLayer?.visibleDensityMaximum ?? null,
   display: applyDisplay,
   preview: (options) => {
@@ -565,6 +566,10 @@ const sidebarFields = new SidebarFields(
 );
 const entityLegend = new LegendPanel($("#legend"), "Legend");
 const measurementLegend = new MeasurementLegend($("#scene"));
+entityLegend.content.addEventListener("click", (event) => {
+  if ((event.target as Element).closest("#saved-color-scale"))
+    measurementSettings();
+});
 const timeRange = new TimeRange(
   $("#time-range-track"),
   (start, end, final) => {
@@ -883,8 +888,15 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     JSON.stringify(s.scene.entity_colors || {});
   customEntityColors = { ...s.scene.entity_colors };
   setEntityColors(customEntityColors);
-  measurementLegend.update(s.scene.measurement);
-  entityLegend.element.hidden = !!s.scene.measurement;
+  layerStyles = { ...s.scene.layer_styles };
+  view.layerSymbologyActive = s.layers.some(
+    layer => layer.enabled && Object.hasOwn(layerStyles, layer.source),
+  );
+  measurementLegend.update(
+    s.scene.measurement,
+    s.layers.some(layer => layer.enabled && !Object.hasOwn(layerStyles, layer.source)),
+    view.layerSymbologyActive,
+  );
   displayOptions = viewsPanel.liveOptions || {
     ...defaultDisplay,
     ...s.scene.display,
@@ -1007,15 +1019,21 @@ async function runRefresh(render = true, resources = true,canonical=false) {
 
   if (!current()) return;
   updateNavigationControls();
+  const layerLegends = (s.layers ?? [])
+    .filter(layer => layer.enabled && Object.hasOwn(layerStyles, layer.source))
+    .map(layer => layerSymbolLegend(layer.source, layerStyles[layer.source]))
+    .join("");
   entityLegend.content.innerHTML =
-    Object.keys(s.entities)
-      .slice(0, 150)
-      .map(
-        (name) =>
-          `<span class="legend-item"><i style="background:${entityColor(name)}"></i><span class="legend-label">${esc(name)}</span></span>`,
-      )
-      .join("") +
-    '<span class="legend-item" title="Triangles have no observed coordinates. Their trail position is estimated between visible located events of the same entity and source."><span class="legend-label">● Source location · △ Time only (estimated position)</span></span>';
+    layerLegends + (s.scene.measurement
+      ? '<button type="button" class="secondary" id="saved-color-scale">Saved color scale…</button>'
+      : Object.keys(s.entities)
+          .slice(0, 150)
+          .map(
+            (name) =>
+              `<span class="legend-item"><i style="background:${entityColor(name)}"></i><span class="legend-label">${esc(name)}</span></span>`,
+          )
+          .join("") +
+        '<span class="legend-item" title="Triangles have no observed coordinates. Their trail position is estimated between visible located events of the same entity and source."><span class="legend-label">● Source location · △ Time only (estimated position)</span></span>');
   status(
     `${s.visible.toLocaleString()} matching events · ${view.displayLayer.active ? `${view.displayLayer.packet!.bins.length} display cells + selected evidence` : renderedCount.toLocaleString() + " markers"} · budget ${renderBudget.toLocaleString()}${view.geometryLimited ? " · geometry budget reached; refine filters" : ""}${renderLOD ? ` · ${renderedCount.toLocaleString()} representative markers · backend queries and Select visible remain exact` : view.trailsLimited ? " · stem/track geometry limited; refine filters" : ""}`,
   );
@@ -1328,7 +1346,7 @@ function showLayerMenu(layer: HTMLElement, x: number, y: number) {
   layerMenu.setAttribute("role", "menu");
   layerMenu.innerHTML =
     source !== undefined
-      ? '<button role="menuitem" id="open-attributes">Open attribute table</button><button role="menuitem" id="show-only-layer">Show only this layer</button>'
+      ? '<button role="menuitem" id="open-attributes">Open attribute table</button><button role="menuitem" id="symbolize-layer">Symbolize…</button><button role="menuitem" id="show-only-layer">Show only this layer</button>'
       : '<button role="menuitem" disabled>Attribute table unavailable · geographic layer</button>';
   document.body.append(layerMenu);
   layerMenu.style.left = `${Math.max(8, Math.min(innerWidth - layerMenu.offsetWidth - 8, x))}px`;
@@ -1342,6 +1360,41 @@ function showLayerMenu(layer: HTMLElement, x: number, y: number) {
   layerMenu.querySelector("#show-only-layer")?.addEventListener("click", () => {
     closeLayerMenu();
     void showOnlyLayer(source).catch((error) => toast(String(error), true));
+  });
+  layerMenu.querySelector("#symbolize-layer")?.addEventListener("click", () => {
+    closeLayerMenu();
+    const workspace = snapshot.workspace_id;
+    void editLayerSymbology({
+      source: source!,
+      current: Object.hasOwn(layerStyles, source!) ? layerStyles[source!] : undefined,
+      modal: (html) => {
+        if (snapshot.workspace_id !== workspace) throw Error("The workspace changed. Open the layer again.");
+        return modal(html);
+      },
+      head,
+      close: closeModal,
+      apply: async (style) => {
+        if (playTimer !== undefined || playbackPreparing) await togglePlayback();
+        await sceneIdle();
+        if (snapshot.workspace_id !== workspace) throw Error("The workspace changed. Open the layer again.");
+        const styles = style ? { ...layerStyles, [source!]: style } : { ...layerStyles };
+        if (!style) delete styles[source!];
+        try {
+          await syncScene({
+            ...captureScene(),
+            layer_styles: styles,
+            display: style
+              ? { ...displayOptions, mode: "points", show_points: true, bloom: false }
+              : displayOptions,
+          }, snapshot.revision, workspace);
+        } catch (error) {
+          if (!(error instanceof CommandError) || error.code !== "CONFLICT") throw error;
+          await refresh(true, false);
+          throw Error("The workspace changed while applying this style. Review your draft and apply again.");
+        }
+        await refresh(true, false);
+      },
+    }).catch((error) => toast(String(error), true));
   });
   layerMenu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
 }
@@ -3487,12 +3540,13 @@ async function applyDisplay(next: DisplayOptions) {
 }
 function measurementSettings() {
   const current = view.measurement;
-  modal(`${head("Color by value")}<p class="description">Color event points and polygons using their numeric Value. The scale stays fixed while filtering; missing values appear gray.</p>
-    <form id="measurement-form"><label class="field">Legend title<input id="measurement-title" required maxlength="128" value="${esc(current?.title || "Event value")}"></label>
-    <div class="modal-grid"><label class="field">Minimum<input id="measurement-minimum" type="number" required step="any" value="${current?.minimum ?? 0}"></label><label class="field">Maximum<input id="measurement-maximum" type="number" required step="any" value="${current?.maximum ?? 100}"></label></div>
-    <label class="field">Unit suffix<input id="measurement-unit" maxlength="32" value="${esc(current?.unit || "")}"></label>
-    <label class="check-row"><input id="measurement-latest" type="checkbox" ${current?.latest_per_entity ? "checked" : ""}> Show the latest polygon per entity within the time window</label>
-    <label class="check-row"><input id="measurement-show-legend" type="checkbox" ${!current || measurementLegend.visible ? "checked" : ""}> Show color legend on map</label>
+  if (!current) return;
+  modal(`${head("Saved color scale")}<p class="description">The scale stays fixed while filtering. Missing values appear gray.</p>
+    <form id="measurement-form"><label class="field">Legend title<input id="measurement-title" required maxlength="128" value="${esc(current.title)}"></label>
+    <div class="modal-grid"><label class="field">Minimum<input id="measurement-minimum" type="number" required step="any" value="${current.minimum}"></label><label class="field">Maximum<input id="measurement-maximum" type="number" required step="any" value="${current.maximum}"></label></div>
+    <label class="field">Unit suffix<input id="measurement-unit" maxlength="32" value="${esc(current.unit)}"></label>
+    <label class="check-row"><input id="measurement-latest" type="checkbox" ${current.latest_per_entity ? "checked" : ""}> Show the latest polygon per entity within the time window</label>
+    <label class="check-row"><input id="measurement-show-legend" type="checkbox" ${measurementLegend.visible ? "checked" : ""}> Show color legend on map</label>
     <p id="measurement-error" role="alert"></p><footer><button type="button" id="measurement-clear">Use entity colors</button><span class="spacer"></span><button class="primary" type="submit">Apply scale</button></footer></form>`);
   const save = async (measurement: SceneState["measurement"]) => {
     const showLegend = check("#measurement-show-legend");
@@ -3543,6 +3597,7 @@ function captureScene(): Scene {
     render_budget: renderBudget,
     display: displayOptions,
     entity_colors: customEntityColors,
+    layer_styles: layerStyles,
     measurement: view.measurement,
     table_source: tables.tableSource,
     gis_table: gisTable.layerId,
@@ -3605,6 +3660,8 @@ async function applyRestoredScene(scene: SceneState) {
     chartsPanel.restore(scene);
     customEntityColors = { ...scene.entity_colors };
     setEntityColors(customEntityColors);
+    layerStyles = { ...scene.layer_styles };
+    view.layerSymbologyActive = Object.keys(layerStyles).length > 0;
     displayOptions = { ...defaultDisplay, ...scene.display };
     view.setDisplayOptions(displayOptions);
     tables.beginRestore();

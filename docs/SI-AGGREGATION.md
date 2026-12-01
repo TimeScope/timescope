@@ -32,7 +32,7 @@ Requests have one active slot per engine, default 8 model steps (CLI maximum 16)
 
 ## Automation
 
-These commands are discoverable with `chronoscope schema`, CLI `call`/`session`, and MCP `chronoscope_<name>` tools:
+These commands are discoverable with `chronoscope schema`, CLI `call`/`session`, and MCP `timescope_<name>` tools:
 
 - `si_status`: nonsecret configuration, whether a session key is present, and running state.
 - `si_configure`: `url`, `model`, optional `api_key`, optional `remember_key` (default false for CLI/MCP; true in the app), optional filesystem `root`, optional `client_certificate` (`null` for automatic/default; otherwise `{origin, kind, identity}` with the same identity kinds as WMTS).

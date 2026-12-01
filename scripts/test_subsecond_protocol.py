@@ -43,7 +43,7 @@ def main():
             return response['result']
 
         def tool(name, arguments):
-            response = request('tools/call', {'name': 'chronoscope_' + name, 'arguments': arguments})
+            response = request('tools/call', {'name': 'timescope_' + name, 'arguments': arguments})
             assert not response.get('isError'), response
             return response['structuredContent']
 
@@ -51,7 +51,7 @@ def main():
             request('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
                                    'clientInfo': {'name': 'fractional-clock-test', 'version': '1'}})
             tools = request('tools/list', {})['tools']
-            parse_tool = next(t for t in tools if t['name'] == 'chronoscope_time_parse')
+            parse_tool = next(t for t in tools if t['name'] == 'timescope_time_parse')
             assert 'discarded' not in parse_tool['description'], parse_tool
             parsed = tool('time_parse', {'value': '2026-10-13T08:15:01.123456Z'})
             assert parsed['epoch'] == BASE + .123456, parsed

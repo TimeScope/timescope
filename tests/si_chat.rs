@@ -79,7 +79,7 @@ fn settled(e: &Engine) -> Value {
 fn shared_chat_finishes_without_a_window_and_deduplicates_submissions() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
-    let tool = json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"one","type":"function","function":{"name":"chronoscope_analytics_run","arguments":json!({"plan":{"capability":"histogram","scope":"all","parameters":{"field":"value","bins":8}}}).to_string()}}]}}]});
+    let tool = json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"one","type":"function","function":{"name":"timescope_analytics_run","arguments":json!({"plan":{"capability":"histogram","scope":"all","parameters":{"field":"value","bins":8}}}).to_string()}}]}}]});
     let(url,worker)=mock(vec![tool,answer("## Distribution\n\nRust calculated **every matching Event**.\n\n| Method | Input |\n|---|---|\n| Histogram | full scope |")]);
     e.invoke("si_configure", json!({"url":url,"model":"test"}))
         .unwrap();
@@ -290,7 +290,7 @@ fn finished_engine_cards_survive_a_failed_model_explanation() {
             json!({"plan":{"capability":"histogram","parameters":{"field":"value"}}}),
         )
         .unwrap();
-    let present = json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"present","type":"function","function":{"name":"chronoscope_present_result","arguments":json!({"kind":"analysis","result_id":artifact["result_id"]}).to_string()}}]}}]});
+    let present = json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"present","type":"function","function":{"name":"timescope_present_result","arguments":json!({"kind":"analysis","result_id":artifact["result_id"]}).to_string()}}]}}]});
     let (url, worker) = mock(vec![
         present,
         json!({"choices":[{"message":{"role":"invalid","content":"Invalid service response"}}]}),

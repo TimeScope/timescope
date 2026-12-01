@@ -92,7 +92,7 @@ fn answer(text: &str) -> Value {
     json!({"choices":[{"message":{"role":"assistant","content":text}}]})
 }
 fn calls(name: &str, args: Value) -> Value {
-    json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"tool-1","type":"function","function":{"name":format!("chronoscope_{name}"),"arguments":args.to_string()}}]}}]})
+    json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"tool-1","type":"function","function":{"name":format!("timescope_{name}"),"arguments":args.to_string()}}]}}]})
 }
 #[test]
 fn assistant_uses_real_tools_and_never_serializes_key_or_self_management_tools() {
@@ -111,10 +111,10 @@ fn assistant_uses_real_tools_and_never_serializes_key_or_self_management_tools()
             let tools = r["tools"].as_array().unwrap();
             assert!(tools
                 .iter()
-                .any(|t| t["function"]["name"] == "chronoscope_filter"));
+                .any(|t| t["function"]["name"] == "timescope_filter"));
             assert!(!tools
                 .iter()
-                .any(|t| t["function"]["name"] == "chronoscope_delete"));
+                .any(|t| t["function"]["name"] == "timescope_delete"));
             assert!(!tools
                 .iter()
                 .any(|t| t["function"]["name"].as_str().unwrap().contains("si_")));
@@ -215,7 +215,7 @@ fn assistant_edit_permission_and_cancellation_work() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|t| t["function"]["name"] == "chronoscope_edit"));
+                .any(|t| t["function"]["name"] == "timescope_edit"));
         },
     );
     e.invoke("si_configure", json!({"url":url,"model":"test"}))
@@ -449,7 +449,7 @@ fn assistant_file_scope_and_mcp_job_contracts_are_enforced() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|t| t["function"]["name"] == "chronoscope_open"));
+                .any(|t| t["function"]["name"] == "timescope_open"));
         },
     );
     e.invoke(
@@ -472,7 +472,7 @@ fn assistant_file_scope_and_mcp_job_contracts_are_enforced() {
     let tools = chronoscope::mcp::tools();
     let job = tools
         .iter()
-        .find(|t| t["name"] == "chronoscope_job_start")
+        .find(|t| t["name"] == "timescope_job_start")
         .unwrap();
     let validator = jsonschema::validator_for(&job["inputSchema"]).unwrap();
     assert!(validator
@@ -572,7 +572,7 @@ fn mcp_cannot_widen_the_assistants_configured_file_root() {
         json!({"url":url,"model":"fixture","root":narrow}),
     )
     .unwrap();
-    let result=chronoscope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_si_run","arguments":{"prompt":"Export outside","allow_edits":true}}})).unwrap();
+    let result=chronoscope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_si_run","arguments":{"prompt":"Export outside","allow_edits":true}}})).unwrap();
     assert_ne!(result["result"]["isError"], true, "{result}");
     thread.join().unwrap();
     assert_eq!(
@@ -610,7 +610,7 @@ fn si_chat_remembers_followups_clears_and_keeps_permissions_separate() {
                 .any(|t| t["function"]["name"]
                     .as_str()
                     .unwrap()
-                    .starts_with("chronoscope_si_")));
+                    .starts_with("timescope_si_")));
         },
     );
     e.invoke(
@@ -691,9 +691,9 @@ fn legacy_assistant_names_work_without_being_advertised() {
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_owned())
         .collect();
-    assert!(names.contains(&"chronoscope_si_run".into()));
-    assert!(!names.iter().any(|n| n.starts_with("chronoscope_ai_")));
-    let reply = chronoscope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chronoscope_ai_status","arguments":{}}})).unwrap();
+    assert!(names.contains(&"timescope_si_run".into()));
+    assert!(!names.iter().any(|n| n.starts_with("timescope_ai_")));
+    let reply = chronoscope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_ai_status","arguments":{}}})).unwrap();
     assert_ne!(reply["result"]["isError"], true);
     assert!(reply.get("error").is_none());
 }

@@ -145,9 +145,9 @@ fn saving_failure_retains_crash_protection_and_active_sessions_are_excluded() {
     assert!(defaults.show_tracks && defaults.show_trails);
     let tools = chronoscope::mcp::tools();
     for (name, readonly) in [
-        ("chronoscope_workspace_status", true),
-        ("chronoscope_recovery_checkpoint", false),
-        ("chronoscope_preferences", false),
+        ("timescope_workspace_status", true),
+        ("timescope_recovery_checkpoint", false),
+        ("timescope_preferences", false),
     ] {
         let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
         assert_eq!(tool["annotations"]["readOnlyHint"], readonly);
@@ -159,5 +159,5 @@ fn saving_failure_retains_crash_protection_and_active_sessions_are_excluded() {
         .collect::<Vec<_>>();
     assert!(!names
         .iter()
-        .any(|n| n == "chronoscope_autosave_unsaved" || n == "chronoscope_recovery_archive"));
+        .any(|n| n == "timescope_autosave_unsaved" || n == "timescope_recovery_archive"));
 }

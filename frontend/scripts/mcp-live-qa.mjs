@@ -234,7 +234,7 @@ await withLocalApp("mcp-live", async ({ page, api, out, pass }) => {
           if (m.method === "tools/call") {
             window.mcpCalls.push(m.params);
             try {
-              const name = m.params.name.replace("chronoscope_", ""),
+              const name = m.params.name.replace("timescope_", ""),
                 result = await c.call(name, m.params.arguments);
               if (name === "query") {
                 await c.refresh();
@@ -279,7 +279,7 @@ await withLocalApp("mcp-live", async ({ page, api, out, pass }) => {
     .filter({ hasText: "Selected 1 Events" })
     .waitFor();
   const call = (await page.evaluate(() => window.mcpCalls)).at(-1);
-  assert.equal(call.name, "chronoscope_select");
+  assert.equal(call.name, "timescope_select");
   assert(call.arguments.expected_workspace);
   assert(Number.isInteger(call.arguments.expected_revision));
   await frame.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -311,7 +311,7 @@ await withLocalApp("mcp-live", async ({ page, api, out, pass }) => {
     .filter({ hasText: /Selected \d+ Events/ })
     .waitFor();
   const linked = (await page.evaluate(() => window.mcpCalls)).at(-1);
-  assert.equal(linked.name, "chronoscope_select_query");
+  assert.equal(linked.name, "timescope_select_query");
   assert(linked.arguments.config && linked.arguments.chart_marks.length === 1);
   pass(
     "MCP App renders a bar chart and selects its exact source Events; imported markup stays inert",

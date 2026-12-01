@@ -16,7 +16,7 @@ Pixels are stored in Rust, outside the model's conversation context. Showing a p
 
 ## Agent interface
 
-`present_result` (`chronoscope_present_result` in MCP) is a public presentation operation, distinct from SI connection/session management. It accepts either an existing analytic result or a live map capture:
+`present_result` (`timescope_present_result` in MCP) is a public presentation operation, distinct from SI connection/session management. It accepts either an existing analytic result or a live map capture:
 
 ```json
 {"kind":"analysis","result_id":"<64-character result ID>","chart":"bar","x":"group_0","y":"mean","title":"Annual measurements"}

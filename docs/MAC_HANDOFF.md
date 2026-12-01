@@ -80,10 +80,9 @@ admin installation or shell PATH change is required:
 ```
 
 Preferences → MCP setup generates client JSON and a
-`codex mcp add chronoscope -- ... mcp --attach` command using the actual installed
-executable. MCP initialization identifies the server as `chronoscope`.
-Tool names (`chronoscope_query`, etc.), resource URIs (`chronoscope://workspace`)
-and portable `.chronoscope` files retain their existing contracts.
+`codex mcp add timescope -- ... mcp --attach` command using the actual installed
+executable. MCP initialization identifies the server as `timescope` and discovery
+lists tools such as `timescope_query`. Reconnect to refresh your client’s tool list.
 Regenerate earlier `chronoscope-cesium` client registrations after installing the
 new app; their old executable/profile arguments are not rewritten in other apps.
 The desktop regenerates its session-only connection descriptor automatically.

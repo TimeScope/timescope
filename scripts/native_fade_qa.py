@@ -102,7 +102,7 @@ def main():
         client.call('view_set', {'mode': 'globe', 'globe_time': False, 'globe_altitude': False, 'display': {'mode': 'points', 'point_scale': 0.4, 'show_points': True, 'show_tracks': False, 'show_trails': False, 'bloom': False, 'spatial_culling': False}})
 
         def capture(name):
-            response = client.rpc('tools/call', {'name': 'chronoscope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
+            response = client.rpc('tools/call', {'name': 'timescope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
             assert not response.get('isError'), response
             content = next((c for c in response['content'] if c['type'] == 'image'))
             (out / (name + '.png')).write_bytes(base64.b64decode(content['data']))
@@ -153,7 +153,7 @@ def main():
             check('Low fade retains more history and uses longer departure fades')
             saved = client.call('view_playback', {'action': 'status'})
             for value in [-1, 101, 1.5, 'high']:
-                denied = client.rpc('tools/call', {'name': 'chronoscope_view_playback', 'arguments': {'action': 'configure', 'fade_amount': value}})
+                denied = client.rpc('tools/call', {'name': 'timescope_view_playback', 'arguments': {'action': 'configure', 'fade_amount': value}})
                 assert denied.get('isError'), denied
             assert client.call('view_playback', {'action': 'status'})['fade_amount'] == saved['fade_amount']
             check('Invalid percentages leave the live setting unchanged')

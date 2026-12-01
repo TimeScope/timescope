@@ -290,7 +290,7 @@ pub fn start(engine: Arc<Engine>, root: &Path) -> Result<RunningAgent, String> {
 }
 pub fn read_connection(path: &Path) -> Result<ConnectionInfo, String> {
     let bytes = std::fs::read(path).map_err(|e| {
-        format!("Desktop agent connection unavailable: {e}; run chronoscope agent enable and open the app")
+        format!("Desktop agent connection unavailable: {e}; run timescope agent enable and open the app")
     })?;
     if bytes.len() > 16384 {
         return Err("Invalid connection descriptor".into());
@@ -391,7 +391,9 @@ pub fn invoke_remote(info: &ConnectionInfo, command: &str, args: Value) -> Resul
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|e| e.to_string())?;
     let id: String = random.iter().map(|b| format!("{b:02x}")).collect();
-    let response=request_remote(info,&json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":format!("chronoscope_{command}"),"arguments":args}}))?.ok_or("Missing agent response")?;
+    let name = format!("{}{command}", mcp::TOOL_PREFIX);
+    let response = request_remote(info, &json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}}))?
+        .ok_or("Missing agent response")?;
     if response["result"]["isError"] == true {
         return Err(response["result"]["structuredContent"]["error"]["message"]
             .as_str()

@@ -93,7 +93,7 @@ fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
     let info = agent::read_connection(&dir.path().join("agent-connection.json")).unwrap();
     assert!(agent::invoke_remote(&info, "import_preview", json!({"path":outside})).is_err());
     let config = cli(dir.path(), &["agent", "config"]);
-    let launcher = &config["mcpServers"]["chronoscope"];
+    let launcher = &config["mcpServers"]["timescope"];
     let mut child = Command::new(launcher["command"].as_str().unwrap())
         .args(
             launcher["args"]
@@ -109,8 +109,10 @@ fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
         .unwrap();
     let mut input = child.stdin.take().unwrap();
     writeln!(input,"{}",json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"agent-setup-test","version":"1"}}})).unwrap();
-    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"chronoscope_snapshot","arguments":{"compact":true}}})).unwrap();
+    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"timescope_snapshot","arguments":{"compact":true}}})).unwrap();
     writeln!(input,"{}",json!({"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"chronoscope://connection"}})).unwrap();
+    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).unwrap();
+    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"chronoscope_snapshot","arguments":{"compact":true}}})).unwrap();
     drop(input);
     let result = child.wait_with_output().unwrap();
     assert!(
@@ -123,6 +125,7 @@ fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
         .lines()
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
+    assert_eq!(messages[0]["result"]["serverInfo"]["name"], "timescope");
     assert_eq!(
         messages[1]["result"]["structuredContent"]["selected_count"],
         2
@@ -134,6 +137,13 @@ fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
     )
     .unwrap();
     assert_eq!(scope["file_root"], enabled["root"]);
+    let tools = messages[3]["result"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == "timescope_snapshot"));
+    assert!(tools.iter().all(|tool| tool["name"]
+        .as_str()
+        .is_some_and(|name| name.starts_with("timescope_"))));
+    assert_eq!(messages[4]["error"]["code"], -32602);
+    assert_eq!(messages[4]["error"]["message"], "Unknown tool");
     let custom = dir.path().join("Chosen data");
     std::fs::create_dir(&custom).unwrap();
     let configured = cli(
@@ -172,17 +182,17 @@ fn config_keeps_executable_paths_with_spaces_and_quotes_as_exact_arguments() {
     );
     let config = access::config(executable);
     assert_eq!(
-        config["mcpServers"]["chronoscope"]["command"],
+        config["mcpServers"]["timescope"]["command"],
         json!(executable)
     );
     assert_eq!(
-        config["mcpServers"]["chronoscope"]["args"],
+        config["mcpServers"]["timescope"]["args"],
         json!(["mcp", "--attach"])
     );
     #[cfg(unix)]
     {
         let command = access::codex_command(executable).replacen(
-            "codex mcp add chronoscope -- ",
+            "codex mcp add timescope -- ",
             "printf '%s\\n' ",
             1,
         );

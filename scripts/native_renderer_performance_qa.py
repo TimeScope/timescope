@@ -37,7 +37,7 @@ try:
     schemas = {t['name']: t['inputSchema'] for t in tools}
     (out / 'schemas.json').write_text(json.dumps(schemas, indent=2))
     for name in ['view_profile', 'view_playback', 'view_set', 'view_status', 'open']:
-        assert 'chronoscope_' + name in schemas
+        assert 'timescope_' + name in schemas
     client.call('preferences', {'preferences': {'auto_save_unsaved': False,
                 'basemap': 'none', 'map_layers': [], 'terrain_builtin': False,
                 'terrain_path': None, 'theme': 'dark'}})
@@ -98,7 +98,7 @@ try:
         publish()
         assert after['diagnostics']['renderErrorCount'] == 0, after
         assert len(trace['samples']) > 0, trace
-        capture = client.rpc('tools/call', {'name': 'chronoscope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
+        capture = client.rpc('tools/call', {'name': 'timescope_view_capture', 'arguments': {'target': 'app', 'window': 'main'}})
         if capture.get('isError'):
             case['captureError'] = capture
         else:

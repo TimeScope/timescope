@@ -149,9 +149,21 @@ fn cesium_camera() -> Value {
         &["position", "direction", "up"],
     )
 }
+fn measurement_style() -> Value {
+    nullable(object(
+        json!({
+            "title":{"type":"string","minLength":1,"maxLength":128},
+            "unit":{"type":"string","maxLength":32},
+            "minimum":number(),
+            "maximum":number(),
+            "latest_per_entity":boolean()
+        }),
+        &["title", "unit", "minimum", "maximum"],
+    ))
+}
 pub fn scene() -> Value {
     object(
-        json!({"measurement":nullable(object(json!({"latest_per_entity":boolean(),"title":{"type":"string","minLength":1,"maxLength":128},"unit":{"type":"string","maxLength":32},"minimum":{"type":"number"},"maximum":{"type":"number"}}), &["title","unit","minimum","maximum"])),"renderer":choice(&["","cesium"]),"cesium_camera":nullable(cesium_camera()),"view_states":{"type":"object","maxProperties":3,"propertyNames":{"enum":["space-time","map","globe"]},"additionalProperties":object(json!({"center":vector(3),"ground_width":{"type":"number","minimum":0.01,"maximum":1e10},"heading":{"type":"number","minimum":0,"exclusiveMaximum":360},"tilt":{"type":"number","minimum":0,"maximum":89.5},"footprint":list(vector(3),4),"camera":nullable(cesium_camera())}),&["center","ground_width","heading","tilt"])},"entity_colors":{"type":"object","maxProperties":10000,"propertyNames":{"maxLength":8192},"additionalProperties":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"}},"display":nullable(display_options()),"mode":choice(&["","space-time","map","globe"]),"position":nullable(vector(3)),"target":nullable(vector(3)),"playback_fade":nullable(boolean()),"playback_fade_amount":nullable(integer(0,100)),"globe_time":boolean(),"globe_altitude":boolean(),"time_altitude":boolean(),"globe_time_scale":nullable(json!({"type":"number","minimum":0.05,"maximum":20})),"time_axis_anchor":nullable(json!({"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","minimum":0,"maximum":1}})),"show_grab_handles":nullable(boolean()),"time_height":nullable(json!({"type":"number","minimum":0,"maximum":5})),"camera_up":nullable(vector(3)),"camera_zoom":nullable(json!({"type":"number","minimum":0.1,"maximum":100})),"render_budget":nullable(json!({"enum":[20000,100000]})),"table_source":nullable(string()),"gis_table":nullable(string()),"table_attributes":boolean(),"table_respect_filters":boolean(),"table_sort":string(),"table_descending":boolean(),"table_column_offset":integer(0,528),"focus":nullable(json!({"type":"number","minimum":0,"maximum":1})),"bounds":nullable(vector(4)),"table_open":boolean(),"inspector_tab":choice(&["","inspect","patterns","charts","views"]),"expanded":boolean(),"chart":nullable(chart()),"chart_presets":list(object(json!({"name":{"type":"string","minLength":1,"maxLength":128},"config":chart()}),&["name","config"]),32)}),
+        json!({"layer_styles":crate::symbology::schema(false),"measurement":measurement_style(),"renderer":choice(&["","cesium"]),"cesium_camera":nullable(cesium_camera()),"view_states":{"type":"object","maxProperties":3,"propertyNames":{"enum":["space-time","map","globe"]},"additionalProperties":object(json!({"center":vector(3),"ground_width":{"type":"number","minimum":0.01,"maximum":1e10},"heading":{"type":"number","minimum":0,"exclusiveMaximum":360},"tilt":{"type":"number","minimum":0,"maximum":89.5},"footprint":list(vector(3),4),"camera":nullable(cesium_camera())}),&["center","ground_width","heading","tilt"])},"entity_colors":{"type":"object","maxProperties":10000,"propertyNames":{"maxLength":8192},"additionalProperties":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"}},"display":nullable(display_options()),"mode":choice(&["","space-time","map","globe"]),"position":nullable(vector(3)),"target":nullable(vector(3)),"playback_fade":nullable(boolean()),"playback_fade_amount":nullable(integer(0,100)),"globe_time":boolean(),"globe_altitude":boolean(),"time_altitude":boolean(),"globe_time_scale":nullable(json!({"type":"number","minimum":0.05,"maximum":20})),"time_axis_anchor":nullable(json!({"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","minimum":0,"maximum":1}})),"show_grab_handles":nullable(boolean()),"time_height":nullable(json!({"type":"number","minimum":0,"maximum":5})),"camera_up":nullable(vector(3)),"camera_zoom":nullable(json!({"type":"number","minimum":0.1,"maximum":100})),"render_budget":nullable(json!({"enum":[20000,100000]})),"table_source":nullable(string()),"gis_table":nullable(string()),"table_attributes":boolean(),"table_respect_filters":boolean(),"table_sort":string(),"table_descending":boolean(),"table_column_offset":integer(0,528),"focus":nullable(json!({"type":"number","minimum":0,"maximum":1})),"bounds":nullable(vector(4)),"table_open":boolean(),"inspector_tab":choice(&["","inspect","patterns","charts","views"]),"expanded":boolean(),"chart":nullable(chart()),"chart_presets":list(object(json!({"name":{"type":"string","minLength":1,"maxLength":128},"config":chart()}),&["name","config"]),32)}),
         &[],
     )
 }
@@ -567,10 +579,15 @@ pub fn command_schema(command: &str) -> Option<Value> {
     };
     let mut schema = object(props, &required);
     if command == "view_set" {
+        let properties = &mut schema["properties"];
+        properties["layer_styles"] = nullable(crate::symbology::schema(true));
+        properties["layer_styles"]["description"] = json!("Patch Event layer styles by exact snapshot.layers[].source. Each supplied style replaces that layer's rule. A null value restores the default for one source; a null map clears every custom layer rule. Use Points display to see custom marker symbols.");
+        properties["measurement"] = measurement_style();
+        properties["measurement"]["description"] = json!("Set a fixed color scale for nominal Event values. Supply title, unit, minimum and maximum with minimum below maximum. Optional latest_per_entity shows the latest polygon per entity in the time window. Null restores default colors.");
         schema["properties"]["time_altitude"]["description"] = json!("Use physical altitude in Time, independently of Globe. Unknown/missing heights are omitted only from rendering.");
         schema["properties"]["time_axis_anchor"]["description"] = json!("Normalized Time-axis top position [x,y], each 0..1; older workspaces use an inset default.");
         schema["properties"]["show_grab_handles"]["description"] = json!(
-            "Show Time view's four edge grab spheres and movable axis-top sphere. Default true."
+            "Legacy workspace setting retained for compatibility. Current renderers hide the former grab spheres."
         );
         schema["properties"]["globe_altitude"]["description"] = json!("Use physical altitude in Globe; enabling it disables globe_time. Missing/unresolved heights are omitted from rendering, not queries. Altitude keeps the Time Height slider visible but disabled.");
         schema["properties"]["globe_time"]["description"] = json!("Use timestamp-based display elevation in Globe; enabling it disables globe_altitude. Set both false for ground placement.");
