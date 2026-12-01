@@ -23,6 +23,7 @@ interface ResidentOptions {
   points: boolean;
   tracks: boolean;
   pointScale: number;
+  pointOutline?: Color;
   trackOpacity: number;
   gapSeconds: number;
   ground?: (point: Point) => Cartesian3;
@@ -305,13 +306,39 @@ export class ResidentPlayback {
     if (!indices.length) return 0;
     const isPoint = primitiveType === PrimitiveType.POINTS;
     const timeComponents = isPoint ? 2 : 4;
+    const outline = isPoint && !this.options.selection ? this.options.pointOutline : undefined;
+    const fillDiameter = 7 * this.options.pointScale;
+    const diameter = fillDiameter + (outline ? 2 : this.options.selection ? 3 : 0);
+    let pointStyle = "";
+    if (this.options.selection) {
+      pointStyle = "float radius = length(gl_PointCoord - vec2(0.5)); if (radius > 0.5 || radius < 0.35) discard;";
+    } else if (outline) {
+      pointStyle = `
+        float radius = length(gl_PointCoord - vec2(0.5));
+        float edge = 0.5 * fwidth(radius);
+        float rim = smoothstep(innerRadius - edge, innerRadius + edge, radius);
+        m.diffuse = mix(m.diffuse, outlineColor.rgb, rim);
+        m.alpha = mix(m.alpha, outlineColor.a, rim) *
+                  (1.0 - smoothstep(0.5 - edge, 0.5 + edge, radius));`;
+    } else if (isPoint) {
+      pointStyle = `
+        float radius = length(gl_PointCoord - vec2(0.5));
+        if (radius > 0.5) discard;
+        m.alpha *= 1.0 - smoothstep(0.2, 0.5, radius);`;
+    }
     const material = new Material({
       fabric: {
         type: this.options.selection
           ? "ResidentSelectionRing"
           : isPoint
-            ? "ResidentPreviewPoints"
+            ? outline ? "ResidentOutlinedPoints" : "ResidentPreviewPoints"
             : "ResidentPreviewTracks",
+        ...(outline && {
+          uniforms: {
+            outlineColor: outline,
+            innerRadius: 0.5 * fillDiameter / diameter,
+          },
+        }),
         source: `in vec4 v_sampleColor;
       ${isPoint ? "" : `${timeWindowShader}\nin vec2 v_sampleTime;`}
       czm_material czm_getMaterial(czm_materialInput materialInput) {
@@ -320,14 +347,14 @@ export class ResidentPlayback {
         czm_material m = czm_getDefaultMaterial(materialInput);
         m.diffuse = v_sampleColor.rgb;
         m.alpha = v_sampleColor.a;
-        ${this.options.selection ? "float radius=length(gl_PointCoord-vec2(0.5)); if(radius>0.5 || radius<0.35) discard;" : isPoint ? "float radius = length(gl_PointCoord - vec2(0.5)); if (radius > 0.5) discard; m.alpha *= 1.0 - smoothstep(0.2,0.5,radius);" : ""}
+        ${pointStyle}
         return m;
       }`,
       },
     });
     this.materials.push(material);
     const vertexShaderSource = (isPoint ? "#define RESIDENT_POINTS\n" : "") +
-      vertexShader.replace("7.0 * czm_pixelRatio", `${(7 * this.options.pointScale + (this.options.selection ? 3 : 0)).toFixed(5)} * czm_pixelRatio`);
+      vertexShader.replace("7.0 * czm_pixelRatio", `${diameter.toFixed(5)} * czm_pixelRatio`);
     const appearance = Object.assign(new MaterialAppearance({
       material, flat: true, translucent: true,
       materialSupport: MaterialAppearance.MaterialSupport.BASIC,

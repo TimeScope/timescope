@@ -27,10 +27,11 @@ fn validate_url(url: &str) -> Result<reqwest::Url, String> {
         || !uri.username().is_empty()
         || uri.password().is_some()
         || uri.fragment().is_some()
-        || !(uri.path() == "/planet"
+        || !(matches!(uri.path(), "/planet" | "/backup_planet")
             || [
                 "/styles/positron",
                 "/planet/",
+                "/backup_planet/",
                 "/fonts/",
                 "/sprites/",
                 "/natural_earth/",
@@ -70,10 +71,16 @@ mod tests {
             "https://tiles.openfreemap.org:8443/styles/positron",
             "https://127.0.0.1/styles/positron",
             "https://tiles.openfreemap.org/other",
+            "https://tiles.openfreemap.org/backup_planet_fake/0/0/0.pbf",
         ] {
             assert!(validate_url(url).is_err(), "{url}");
         }
         assert!(validate_url("https://tiles.openfreemap.org/styles/positron").is_ok());
         assert!(validate_url("https://tiles.openfreemap.org/planet/20261014/14/1/2.pbf").is_ok());
+        assert!(validate_url("https://tiles.openfreemap.org/backup_planet").is_ok());
+        assert!(validate_url(
+            "https://tiles.openfreemap.org/backup_planet/20261122_124456_pt/14/1/2.pbf"
+        )
+        .is_ok());
     }
 }

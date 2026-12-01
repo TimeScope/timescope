@@ -3007,7 +3007,11 @@ const settings = createPreferencesController({
     if (budgetChanged) await call("view_set", { render_budget: renderBudget });
     closeModal();
     theme();
-    await refresh(budgetChanged, resourcesChanged);
+    await refresh(budgetChanged, false);
+    if (resourcesChanged) {
+      if (terrainInfo) await rebuildTerrain();
+      else await loadRasters();
+    }
   },
 });
 

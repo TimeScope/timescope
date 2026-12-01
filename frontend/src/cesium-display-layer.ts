@@ -32,6 +32,7 @@ import { heatColor, heatColorStops } from "./display-math";
 import { fixedDensityMaximum } from "./display-options";
 import "./density-legend.css";
 import { entityColor } from "./types";
+import { eventCircleOutline } from "./scene-appearance";
 import type { GroundEffectRequest } from "./cesium-effects-math";
 import { CanvasAtlasProvider } from "./canvas-atlas-provider";
 
@@ -352,6 +353,7 @@ export class DisplayLayer {
   private clusters() {
     const p = this.packet!,
       scene = this.view.viewer.scene;
+    const outlineColor = eventCircleOutline(this.view.theme);
     this.points = scene.primitives.add(new PointPrimitiveCollection());
     this.labels = scene.primitives.add(new LabelCollection({ scene }));
     for (const bin of p.bins)
@@ -371,10 +373,8 @@ export class DisplayLayer {
           ? Color.fromCssColorString(
               this.view.theme === "light" ? "#7c4b00" : "#ffd27a",
             )
-          : this.view.theme === "light"
-            ? Color.TRANSPARENT
-            : Color.BLACK.withAlpha(0.8),
-        outlineWidth: bin.selected_count || this.view.theme !== "light" ? 1 : 0,
+          : outlineColor,
+        outlineWidth: 1,
         id: { kind: "cluster", bin },
       });
     const largest = p.bins

@@ -239,6 +239,7 @@ export function createMapSettings(host: Host) {
         });
         closeModal();
         await refresh(false);
+        await loadRasters();
       });
 
   }

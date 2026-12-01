@@ -3,7 +3,7 @@ import { call, native } from "./bridge";
 import type { SnapshotArgs, SnapshotModel, SnapshotRequestIntent, SnapshotApplication, SnapshotPublication } from "./view-snapshot";
 import { measurementColor, type MeasurementStyle } from "./measurement-style";
 import { captureCamera, restoreCamera } from "./cesium-camera-state";
-import { applySceneAppearance } from "./scene-appearance";
+import { applySceneAppearance, eventCircleOutline, lightEventOutline } from "./scene-appearance";
 import { TOOLTIP_DELAY_MS } from "./tooltips";
 import { cameraStabilizer } from "./camera-stability";
 import { globeOverviewAngle, keepGlobeInView } from "./globe-framing";
@@ -370,6 +370,7 @@ export class SpaceTimeView {
         points: this.display.show_points,
         tracks: this.display.show_tracks,
         pointScale: this.display.point_scale,
+        pointOutline: this.theme === "light" ? lightEventOutline : undefined,
         trackOpacity: this.display.show_tracks
           ? this.display.track_opacity
           : this.display.trail_opacity,
@@ -1335,6 +1336,7 @@ export class SpaceTimeView {
     );
     const colorFor = (entity: number) =>
       colors[entity] || safeColor(String(entity), this.theme);
+    const outlineColor = eventCircleOutline(this.theme);
     const incomingIds = new Set(this.points.map((p) => p.id));
     for (const id of this.incomingAt.keys())
       if (!incomingIds.has(id)) this.incomingAt.delete(id);
@@ -1370,11 +1372,8 @@ export class SpaceTimeView {
                 position: this.pos(p),
                 color,
                 pixelSize: 8 * this.display.point_scale,
-                outlineColor:
-                  this.theme === "light"
-                    ? Color.TRANSPARENT
-                    : Color.BLACK.withAlpha(0.8),
-                outlineWidth: this.theme === "light" ? 0 : 1,
+                outlineColor,
+                outlineWidth: 1,
               });
           // No pick ID: afterimages never enter selection, queries or analysis.
           this.outgoing.push({
@@ -1459,9 +1458,6 @@ export class SpaceTimeView {
     this.pointById = nextPointById;
     this.trianglePoints = this.points.filter((p) => p.inferred);
     this.projectionOmitted = 0;
-    const outlineColor =
-      this.theme === "light" ? Color.TRANSPARENT : Color.BLACK.withAlpha(0.8);
-    const outlineWidth = this.theme === "light" ? 0 : 1;
     let glyphIndex = 0;
     for (const p of this.renderPoints) {
       const color = this.measurement
@@ -1504,7 +1500,7 @@ export class SpaceTimeView {
           const point = glyph as PointPrimitive;
           point.pixelSize = 8 * this.display.point_scale;
           point.outlineColor = outlineColor;
-          point.outlineWidth = outlineWidth;
+          point.outlineWidth = 1;
         }
       } else if (p.inferred)
         glyph = (arriving ? this.arrivingTriangles : this.triangles).add({
@@ -1523,7 +1519,7 @@ export class SpaceTimeView {
           color,
           pixelSize: 8 * this.display.point_scale,
           outlineColor,
-          outlineWidth,
+          outlineWidth: 1,
           show,
         });
       if (!resident && arriving) this.arrivalGlyphs.add(glyph);
@@ -2214,6 +2210,7 @@ export class SpaceTimeView {
   }
   private advanceFades() {
     if (this.fadeFrame) return;
+    const outlineAlpha = eventCircleOutline(this.theme).alpha;
     const frame = (now: number) => {
       this.fadeFrame = 0;
       if (this.disposed) return;
@@ -2233,8 +2230,7 @@ export class SpaceTimeView {
         glyph.color = c;
         if ("outlineColor" in glyph) {
           const outline = Color.clone((glyph as PointPrimitive).outlineColor);
-          outline.alpha =
-            (this.theme === "light" ? 0 : 0.8) * (1 - f * f * (3 - 2 * f));
+          outline.alpha = outlineAlpha * (1 - f * f * (3 - 2 * f));
           (glyph as PointPrimitive).outlineColor = outline;
         }
       }

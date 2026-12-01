@@ -42,12 +42,13 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
       theme: v.theme,
       widths: [...v.glyphById.values()]
         .filter((g) => "outlineWidth" in g)
-        .map((g) => g.outlineWidth),
+        .map((g) => [g.outlineWidth, g.outlineColor.toCssColorString(), g.color.alpha]),
     };
   });
   assert.equal(style.theme, "light");
   assert(style.widths.length > 0);
-  assert(style.widths.every((w) => w === 0));
+  assert(style.widths.every(([width, outline, alpha]) =>
+    width === 1 && outline === "rgba(24,32,40,0.8)" && alpha === 1));
   await api("select", { ids: ["1"] });
   await page.evaluate(async () => {
     const c = window.__chronoscope;
@@ -69,7 +70,7 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
     assert(!/255,\s*255,\s*255/.test(selection.color));
   }
   pass(
-    "Light-mode ordinary markers have no white halos; selection retains a thin colored edge",
+    "Light-mode event circles keep opaque fills and a thin dark outline, with a distinct selection edge",
   );
   await page.locator("#time-rail-playback").click();
   const slider = page.locator("#playback-fade");
