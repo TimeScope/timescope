@@ -33,7 +33,7 @@
   width: 100%;
   display: grid;
   place-items: center;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--pane-divider-color);
   margin-bottom: 7px;
 }
 .time-rail > .pane-icon,

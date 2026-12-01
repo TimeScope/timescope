@@ -986,8 +986,6 @@ summary {
 }
 .legend {
   position: absolute;
-  right: 25px;
-  top: 85px;
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -1378,9 +1376,11 @@ svg {
 }
 .inspector-top > .inspector-tabs {
   flex: 0 0 auto;
+  align-items: center;
+  min-height: var(--pane-heading-height);
   margin: 0;
-  padding: 6px 5px;
-  border-bottom: 1px solid var(--line);
+  padding: 2px 5px;
+  border-bottom: 1px solid var(--pane-divider-color);
   background: var(--panel);
 }
 .inspector-content {
@@ -1684,10 +1684,11 @@ svg {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  min-height: calc(var(--pane-heading-height) - 1px);
   gap: 8px;
   text-align: left;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--pane-divider-color);
   border-radius: 0;
   padding: 7px 10px;
   width: 100%;

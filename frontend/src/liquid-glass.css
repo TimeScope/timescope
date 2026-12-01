@@ -84,10 +84,6 @@
     background-color: color-mix(in srgb, var(--panel) 81%, transparent);
   }
   .workspace .inspector-tabs button { border-radius: 9px; }
-  .workspace :is(.pane-heading, .time-rail-heading, .sidebar-pinned),
-  .workspace .pane-rail > button:first-child, .inspector-top > .inspector-tabs {
-    border-bottom-color: var(--glass-edge);
-  }
   .navigation-toolbar, .scene-container .legend-panel, .time-elevation-popup, .modal, .workflow-dialog, .popover,
   .notifications-panel, .pane-collapsed .pane-content {
     background: var(--glass-fill);
@@ -232,8 +228,10 @@
     backdrop-filter: none;
   }
   #app .sidebar-pinned, #app .inspector-tabs { background: transparent; }
-  #app .workspace-resizable { --pane-heading-height: 42px; }
-  #app .inspector-tabs { min-height: var(--pane-heading-height); }
+  #app .workspace-resizable {
+    --pane-heading-height: 42px;
+    --pane-divider-color: var(--glass-edge);
+  }
   #app .pane-resizer.vertical:not(:hover, :focus-visible, .dragging) { background: transparent; }
   #app .workspace .sidebar-scroll details, #app .workspace .sidebar-scroll .divider {
     border-color: color-mix(in srgb, var(--text) 18%, transparent);
@@ -251,6 +249,7 @@
     color: var(--text);
   }
   #scene .legend-panel { border-radius: 14px; }
+  #scene .legend-toggle { min-height: var(--pane-heading-height); }
   #scene .measurement-legend { border-radius: 16px; color: var(--text); }
   #scene .measurement-legend small { color: var(--muted); }
   #app .topbar button:not(:disabled):active, .welcome-actions button:active {

@@ -2,6 +2,7 @@
 .workspace.workspace-resizable {
   position: relative;
   --pane-heading-height: 36px;
+  --pane-divider-color: var(--line);
   grid-template-columns:
     var(--sidebar-column, var(--sidebar-size, 248px))
     var(--sidebar-divider, 6px) var(--time-rail-size, 64px) minmax(0, 1fr)
@@ -73,7 +74,7 @@
   flex: 0 0 auto;
   gap: 8px;
   padding: 3px 7px 3px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 20%, transparent);
+  border-bottom: 1px solid var(--pane-divider-color);
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
@@ -107,7 +108,7 @@
 }
 .pane-rail > button:first-child {
   margin-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 25%, transparent);
+  border-bottom: 1px solid var(--pane-divider-color);
   border-radius: 5px 5px 0 0;
 }
 .pane-icon {
@@ -220,7 +221,7 @@
 .sidebar-pinned {
   flex: 0 0 auto;
   padding: 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
+  border-bottom: 1px solid var(--pane-divider-color);
   background: var(--panel);
 }
 .sidebar-scroll {

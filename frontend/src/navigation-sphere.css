@@ -245,8 +245,7 @@
 }
 .scene-container > .legend {
   left: 24px;
-  right: auto;
-  top: 66px;
+  top: 0;
   max-width: min(210px, calc(100% - 116px));
 }
 .navigation-core {

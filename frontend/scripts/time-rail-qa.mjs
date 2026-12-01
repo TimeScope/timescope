@@ -87,6 +87,10 @@ try {
           bottom: r.bottom,
         };
       };
+      const dividerStyle = (selector) => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return [style.borderBottomWidth, style.borderBottomStyle, style.borderBottomColor];
+      };
       return {
         rail: rect("#time-rail"),
         left: rect(".sidebar"),
@@ -95,15 +99,39 @@ try {
           ".sidebar:not(.pane-collapsed) > .pane-heading, " +
           ".sidebar.pane-collapsed > .pane-rail > button:first-child",
         ).bottom,
+        rightDivider: rect(".inspector-tabs").bottom,
+        legend: rect("#legend"),
+        legendDivider: rect("#legend .legend-toggle").bottom,
+        dividerStyles: [
+          ".time-rail-heading",
+          ".sidebar > .pane-heading",
+          ".sidebar-pinned",
+          ".inspector-tabs",
+          "#legend .legend-toggle",
+        ].map(dividerStyle),
         scene: rect("#scene"),
         workspace: rect(".workspace"),
         right: rect(".inspector"),
       };
     });
+  const verifyPaneHeadings = async () => {
+    await page.click("#legend .legend-toggle[aria-expanded=false]");
+    const expanded = await geometry();
+    assert.equal(expanded.legend.y, expanded.left.y);
+    assert.equal(expanded.right.y, expanded.left.y);
+    assert.equal(expanded.legendDivider, expanded.leftDivider);
+    assert.equal(expanded.rightDivider, expanded.leftDivider);
+    const [rail, ...otherDividers] = expanded.dividerStyles;
+    assert.deepEqual(rail.slice(0, 2), ["1px", "solid"]);
+    for (const divider of otherDividers) assert.deepEqual(divider, rail);
+    await page.click("#legend .legend-toggle[aria-expanded=true]");
+    assert.equal((await geometry()).legend.y, expanded.legend.y);
+  };
   const original = await api("snapshot");
   let g = await geometry();
   assert.equal(g.rail.width, 64);
   assert.equal(g.railDivider, g.leftDivider);
+  await verifyPaneHeadings();
   assert(Math.abs(g.rail.right - g.scene.x) < 1);
   assert(g.rail.x >= g.left.right && g.rail.x - g.left.right <= 7);
   assert(Math.abs(g.scene.height - g.workspace.height) < 1);
@@ -431,7 +459,11 @@ try {
   assert.equal(g.rail.y, g.left.y);
   assert.equal(g.rail.bottom, g.left.bottom);
   assert.equal(g.railDivider, g.leftDivider);
-  check("The Liquid Glass time rail and Data & filters panel align at the top, header divider, and bottom");
+  await verifyPaneHeadings();
+  await page.click("#theme");
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  await verifyPaneHeadings();
+  check("Pane dividers and the Legend align and match in the standard layout and both Liquid Glass themes");
   const diagnostics = await page.evaluate(() =>
     window.__chronoscope.view.diagnostics(),
   );
