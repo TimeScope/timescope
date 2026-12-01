@@ -1,4 +1,5 @@
 import "./style.css";
+import "./liquid-glass.css";
 import { call, native } from "./bridge";
 import {
   attributeTableMarkup,
@@ -26,6 +27,7 @@ async function readSnapshot() {
   })) as Snapshot;
   setDateTimeDisplay(snapshot.preferences);
   const theme = snapshot.preferences.theme;
+  document.documentElement.toggleAttribute("data-liquid-glass", snapshot.preferences.liquid_glass === true);
   document.documentElement.dataset.theme =
     theme === "system"
       ? matchMedia("(prefers-color-scheme: light)").matches

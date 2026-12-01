@@ -60,6 +60,8 @@ import { SidebarFields } from "./sidebar-fields";
 import { PatternsPanel } from "./patterns-panel";
 import { ViewsPanel } from "./views-panel";
 import "./style.css";
+import "./liquid-glass.css";
+import { installSceneBackdrop } from "./scene-backdrop";
 import { guide, shortcutGroups } from "./help";
 import type { TrackPoint } from "./spectate-track";
 import { installTooltips } from "./tooltips";
@@ -96,6 +98,7 @@ const icons: Record<string, string> = {
   map: "m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15",
   settings: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6",
   sun: "M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
+  droplet: "M12 2.5c-1.8 3.2-7 7.4-7 12a7 7 0 0 0 14 0c0-4.6-5.2-8.8-7-12zM8.4 14.6a3.7 3.7 0 0 0 3.5 3.5",
   select: "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",
   "selection-add": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12h8m-4-4v8",
   "selection-remove": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12h8",
@@ -299,7 +302,7 @@ let timeScrubbing = false;
 let timeScrubGeneration = 0;
 let timeScrubCommit = -Infinity;
 $("#app").innerHTML = `
-<header class="topbar"><div class="toolbar-main"><div class="brand"><div class="brand-mark">${brandMark}</div><div><div class="brand-name" title="TimeScope">Time<span>Scope</span></div></div></div><button id="open" aria-label="Open workspace or data">${icon("folder")} <span class="toolbar-label">Open</span></button><button id="save" aria-label="Save workspace">${icon("save")} <span class="toolbar-label">Save</span></button><nav class="viewbar" aria-label="Views and data actions"><button class="active" data-view="space-time">${icon("view-clock")} Time</button><button data-view="map">${icon("map")} Map</button><button data-view="globe">${icon("globe")} Globe</button><button id="aggregate-events" title="Preview and summarize visible records by time and proximity">Aggregate</button><button id="export">Export CSV</button><button id="toggle-table" aria-haspopup="menu" aria-controls="tables-menu" aria-expanded="false">${icon("table")} Tables</button></nav><button id="help">Help</button><button class="icon" id="theme" title="Switch theme">${icon("sun")}</button><button class="icon" id="settings" title="Preferences and interfaces">${icon("settings")}</button><button type="button" class="icon renderer-status" id="backend" aria-label="Reset map" title="Reset map"></button></div><button type="button" class="icon notification-trigger" id="notifications" title="Notifications" aria-label="Notifications" aria-controls="notifications-panel" aria-expanded="false">${icon("bell")}<span class="notification-badge" aria-hidden="true" hidden></span></button></header>
+<header class="topbar"><div class="toolbar-main"><div class="brand"><div class="brand-mark">${brandMark}</div><div><div class="brand-name" title="TimeScope">Time<span>Scope</span></div></div></div><button id="open" aria-label="Open workspace or data">${icon("folder")} <span class="toolbar-label">Open</span></button><button id="save" aria-label="Save workspace">${icon("save")} <span class="toolbar-label">Save</span></button><nav class="viewbar" aria-label="Views and data actions"><div class="view-switch" role="group" aria-label="Scene view"><button class="active" data-view="space-time">${icon("view-clock")} Time</button><button data-view="map">${icon("map")} Map</button><button data-view="globe">${icon("globe")} Globe</button></div><button id="aggregate-events" title="Preview and summarize visible records by time and proximity">Aggregate</button><button id="export">Export CSV</button><button id="toggle-table" aria-haspopup="menu" aria-controls="tables-menu" aria-expanded="false">${icon("table")} Tables</button></nav><button id="help">Help</button><button class="icon" id="theme" title="Switch theme">${icon("sun")}</button><button type="button" class="icon" id="toggle-liquid-glass" aria-label="Liquid Glass" aria-pressed="false" title="Toggle Liquid Glass">${icon("droplet")}</button><button class="icon" id="settings" title="Preferences and interfaces">${icon("settings")}</button><button type="button" class="icon renderer-status" id="backend" aria-label="Reset map" title="Reset map"></button></div><button type="button" class="icon notification-trigger" id="notifications" title="Notifications" aria-label="Notifications" aria-controls="notifications-panel" aria-expanded="false">${icon("bell")}<span class="notification-badge" aria-hidden="true" hidden></span></button></header>
 <main class="workspace"><aside class="sidebar"><section class="sidebar-pinned" id="search-section" aria-label="Search and selection"><input id="search" placeholder="Search events…" aria-label="Search events"><button id="reset-filters">Reset filters</button><div class="selection-tools" id="selection-tools"><div class="selection-summary"><strong id="pinned-selection-count" role="status">0 selected</strong><button id="clear" aria-label="Clear selection">Clear</button></div><div class="selection-actions"><button class="secondary" id="select-all">Select visible</button><label class="check-row"><input type="checkbox" id="selected-only" aria-label="Selected events only"> Show only</label></div></div></section><div class="sidebar-scroll"><details open class="sidebar-facet" id="entity-section"><summary><span>Entities</span><select id="entity-field" aria-label="Entity list field" title="Group the list by another column; source track identities stay unchanged"><option value="entity">Entity</option></select></summary><div class="facet-sort" role="group" aria-label="Sort entities"><button id="entity-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="entity-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div class="facet-controls"><input id="entity-search" placeholder="Find an entity…" aria-label="Find entity"><button id="all-entities">Enable all</button></div><div id="entities"></div><div class="facet-footer"><small id="entity-list-count"></small><button id="entity-show-all">Show all</button></div></details><details open class="sidebar-facet" id="category-section"><summary><span>Categories</span><select id="category-field" aria-label="Category list field" title="Group the list by another column"><option value="category">Category</option></select></summary><div class="facet-sort" role="group" aria-label="Sort categories"><button id="category-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="category-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div id="categories"></div><div class="facet-footer"><small id="category-list-count"></small><button id="category-show-all">Show all</button></div></details><div class="divider"></div><details id="time-section"><summary>Exact time range</summary><label class="field">Start / UTC<input id="exact-start" placeholder="Unbounded"></label><label class="field">End / UTC<input id="exact-end" placeholder="Unbounded"></label><button id="exact-apply" class="secondary">Apply range</button></details><details id="rules-section"><summary>Attribute rules</summary><label class="field">Field<input id="rule-field" placeholder="value, confidence, category…"></label><select id="rule-op"><option>Contains</option><option>Equals</option><option>NotEquals</option><option>Greater</option><option>Less</option><option>IsEmpty</option></select><label class="field">Value<input id="rule-value"></label><button id="add-rule" class="secondary">Add AND rule</button><div id="rules"></div></details><details id="bounds-section"><summary>Geographic bounds</summary><label class="field">West, South, East, North<input id="bounds" placeholder="-80,43,-79,44"></label><button id="apply-bounds" class="secondary">Apply region</button></details><section id="layers-section"><div class="section-head"><span class="caps">Layers</span></div><div id="layer-list"></div><div class="source-foot">WGS84 · UTC</div></section></div></aside>
 <section class="center"><div class="scene-container" id="scene"><div class="legend" id="legend"></div>${navigationTools()}</div><section class="table-panel" id="table-panel">${attributeTableMarkup}</section><section class="timeline"><div class="timeline-title"><span class="caps">Time window</span><span class="range-label mono" id="range-label"></span><span class="spacer"></span><button class="secondary" id="play">${icon("play")} Play</button><button id="full-range">Full range</button></div><div class="time-range-track" id="time-range-track"><div class="histogram" id="histogram"></div></div><div class="timeline-labels" id="timeline-labels"></div><div class="time-range-hint">Drag brackets to resize · Drag the window to move · Arrow keys to adjust</div></section></section>
 <aside class="inspector"><div class="inspector-top"><div class="inspector-tabs"><button data-tab="views">Views</button><button data-tab="charts">Charts</button><button class="active" data-tab="inspect">Inspect</button><button data-tab="patterns" disabled title="Patterns — In development">Patterns</button></div><div class="inspector-content" id="inspector-content"></div></div><section id="si-chat" class="si-chat" aria-label="AI chat" hidden></section></aside></main><footer class="statusbar"><span class="status-dot"></span><span id="status">Initializing local Rust engine…</span><div class="map-attribution" id="map-attribution" aria-label="Map credits"></div><div id="cesium-credits" aria-label="Provider credits"></div><span class="spacer"></span><button id="cancel-map" hidden>Stop map loading</button><span id="busy"></span><span class="accent" id="selection-status"></span></footer>`;
@@ -419,6 +422,7 @@ async function table(
 const rendererStatus = new RendererStatus($("#backend"));
 rendererStatus.update("Initializing renderer");
 const view = new SpaceTimeView($("#scene"), (s) => rendererStatus.update(s));
+let removeSceneBackdrop: (() => void) | undefined;
 $("#backend").addEventListener("click", () => {
   const dialog = modal(
     `${head("Reset map?")}<p class="description">The map will briefly disappear while its graphics and visible map layers reload. Your Events, filters, selections, camera and saved workspace are kept.</p><footer><button type="button" id="reset-map-cancel" autofocus>Cancel</button><button type="button" id="reset-map-confirm" class="primary">Reset map</button></footer>`,
@@ -724,6 +728,14 @@ function bounds(points: { lat: number; lon: number }[]): Bounds {
 let nativeIconThemeWork: Promise<void> = Promise.resolve();
 let lastNativeIconPreference: string | null | undefined;
 function theme() {
+  const glass = preferences.liquid_glass === true;
+  $("#toggle-liquid-glass").setAttribute("aria-pressed", String(glass));
+  if (document.documentElement.hasAttribute("data-liquid-glass") !== glass) {
+    document.documentElement.toggleAttribute("data-liquid-glass", glass);
+    welcome.setLiquidGlass(glass);
+    removeSceneBackdrop?.();
+    removeSceneBackdrop = glass ? installSceneBackdrop($("#app"), $(".workspace"), view) : undefined;
+  }
   setAssistantWording(!!preferences.ai_toolbar_si);
   inspectorChatButton.setAttribute("aria-label", `${assistantName()} chat`);
   inspectorChatButton.textContent = `${assistantName()} chat`;
@@ -3000,8 +3012,7 @@ const settings = createPreferencesController({
   setUpdateChecks: enabled => releaseUpdates.setAutomatic(enabled),
   save: async (nextPreferences, nextBudget) => {
     const {resourcesChanged} = preferenceEffects(preferences, nextPreferences);
-    preferences = nextPreferences;
-    await call("preferences", { preferences });
+    preferences = await call("preferences", { preferences: nextPreferences });
     const budgetChanged = nextBudget !== renderBudget;
     renderBudget = nextBudget;
     if (budgetChanged) await call("view_set", { render_budget: renderBudget });
@@ -3379,13 +3390,23 @@ on("#sync-views", async () => {
 on("#settings", () => settings());
 
 on("#theme", async () => {
-  preferences = {
-    ...preferences,
-    theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark",
-  };
-  await call("preferences", { preferences });
+  const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  preferences = await call("preferences", { preferences: { theme: nextTheme } });
   theme();
   await refresh(false, false);
+});
+let savingLiquidGlass = false;
+on("#toggle-liquid-glass", async () => {
+  if (!preferences || savingLiquidGlass) return;
+  savingLiquidGlass = true;
+  try {
+    preferences = await call("preferences", {
+      preferences: { liquid_glass: !preferences.liquid_glass },
+    });
+    theme();
+  } finally {
+    savingLiquidGlass = false;
+  }
 });
 view.onClusters = (cells, add, ids = []) => {
   void (async () => {

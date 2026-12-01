@@ -1,5 +1,6 @@
 import { assistantName, setAssistantWording } from "./assistant-wording";
 import "./style.css";
+import "./liquid-glass.css";
 import { call, native } from "./bridge";
 import { SIChat } from "./si-chat";
 import { workspaceAction, dockSIWindow } from "./si-windows";
@@ -49,6 +50,7 @@ async function theme() {
     }
     lastName = name;
   }
+  document.documentElement.toggleAttribute("data-liquid-glass", p.liquid_glass === true);
   document.documentElement.dataset.theme =
     p.theme === "system"
       ? matchMedia("(prefers-color-scheme: light)").matches

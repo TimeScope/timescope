@@ -1,6 +1,7 @@
 import { isWorkspacePath } from "./workspace-format";
 import { escape as esc } from "./types";
 import "./welcome.css";
+import "./welcome-glass.css";
 
 type Recent = { path: string; name: string; count: number; updated: number };
 interface Host {
@@ -35,6 +36,7 @@ export class Welcome {
   readonly element = document.createElement("section");
   private recents: Recent[] = [];
   private dismissed = false;
+  private glass = false;
   private identity = "";
   constructor(
     private workspace: HTMLElement,
@@ -103,16 +105,25 @@ export class Welcome {
     this.workspace.inert = false;
     this.workspace.style.visibility = "";
   }
+  setLiquidGlass(enabled: boolean) {
+    if (this.glass === enabled) return;
+    this.glass = enabled;
+    this.render();
+  }
   private render() {
     const icon = this.host.icon;
-    this.element.innerHTML = `<div class="welcome-content"><p class="caps">Untitled workspace</p>
-      <h1 id="welcome-title">Explore events across<br>space and time.</h1>
+    const heading = this.glass
+      ? `<p class="welcome-location">${icon("folder")} Untitled workspace</p><h1 id="welcome-title">Explore events in<br><em>space and time.</em></h1>`
+      : '<p class="caps">Untitled workspace</p><h1 id="welcome-title">Explore events across<br>space and time.</h1>';
+    this.element.innerHTML = `<div class="welcome-content">${heading}
       <p class="welcome-intro">Open your data, follow a recorded journey, or return to a saved investigation.</p>
       <div class="welcome-actions"><button id="welcome-open" class="primary">${icon("folder")} Open data <kbd>${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} O</kbd></button><button id="welcome-demo" class="secondary">${icon("play")} Try a demo</button></div>
-      <section class="welcome-recents" aria-labelledby="recent-title"><div class="row"><h2 id="recent-title">Recent workspaces</h2><span class="spacer"></span>${this.recents.length ? '<button id="welcome-clear">Clear list</button>' : ""}</div>
+      <section class="welcome-recents" aria-labelledby="recent-title"><div class="row">${this.glass ? icon("view-clock") : ""}<h2 id="recent-title">Recent workspaces</h2><span class="spacer"></span>${this.recents.length ? '<button id="welcome-clear">Clear list</button>' : ""}</div>
       ${this.recents.map((r, i) => `<button class="welcome-file" data-recent="${i}" title="${esc(r.path)}">${icon("folder")}<span><strong>${esc(r.name)}</strong><small>${r.count.toLocaleString()} Events · ${esc(new Date(r.updated).toLocaleDateString())}</small></span><span class="spacer"></span><small>${esc(r.path.slice(r.path.lastIndexOf(".")))}</small>${icon("collapse-right")}</button>`).join("") || '<p class="welcome-empty">Saved workspaces you open here will appear in this list.</p>'}</section>
-      <p class="welcome-hint"><kbd>Tab</kbd> Move between controls <span>·</span><kbd>Enter</kbd> Open <span>·</span><button id="welcome-help"><kbd>F1</kbd> Help &amp; keyboard shortcuts</button></p>
-      <button id="welcome-empty" class="welcome-skip">Continue with an empty workspace</button>
+      ${this.glass
+        ? `<div class="welcome-links">
+      <button id="welcome-empty" class="welcome-skip">Empty workspace ${icon("collapse-right")}</button><button id="welcome-help">Keyboard shortcuts <kbd>F1</kbd></button></div>`
+        : '<p class="welcome-hint"><kbd>Tab</kbd> Move between controls <span>·</span><kbd>Enter</kbd> Open <span>·</span><button id="welcome-help"><kbd>F1</kbd> Help &amp; keyboard shortcuts</button></p><button id="welcome-empty" class="welcome-skip">Continue with an empty workspace</button>'}
       </div><footer class="welcome-footer">${icon("folder")} Workspace processing stays on this device</footer>`;
     const run = (selector: string, action: () => unknown) =>
       this.element.querySelector(selector)?.addEventListener("click", () => {

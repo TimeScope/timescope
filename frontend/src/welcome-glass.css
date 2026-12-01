@@ -1,0 +1,177 @@
+:where(:root[data-liquid-glass]) {
+  .welcome {
+    grid-area: 1 / 1 / 4 / 2;
+    padding-block: var(--bar-height, 68px) 28px;
+    z-index: 2;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    --bg: #081420;
+    --text: #f5f6f8;
+    --muted: #c9d5e1;
+    --line: #758698;
+    --accent: #ffda98;
+    --accent-ink: #302313;
+    --hover: #314152;
+    --art: url("./assets/crystal-meridian.webp");
+    color: var(--text);
+    background: radial-gradient(ellipse at 12% 52%, #31587544, transparent 47%),
+      var(--art) right center / cover no-repeat var(--bg);
+  }
+  .welcome[data-background="polar-observatory"] {
+    --art: url("./assets/polar-observatory.jpg");
+    --bg: #efece8;
+    --text: #282530;
+    --muted: #514b5a;
+    --accent: #5e4b70;
+    --accent-ink: white;
+    --line: #81768b;
+    --hover: #ded7e3;
+  }
+  .welcome[data-background="orbital-clock"] {
+    --art: url("./assets/orbital-clock.jpg");
+    --bg: #180e17;
+    --accent: #f1b89f;
+    --muted: #eed9db;
+    --hover: #503a43;
+  }
+  .welcome[hidden] { display: none; }
+  .welcome-content {
+    position: relative;
+    isolation: isolate;
+    flex: 0 0 auto;
+    width: min(46%, 574px);
+    margin: auto 0 auto clamp(24px, 5.2vw, 112px);
+    padding: clamp(26px, 3.4vw, 54px);
+    border: 1px solid color-mix(in srgb, var(--text) 36%, transparent);
+    border-radius: clamp(23px, 2.45vw, 39px);
+    background: linear-gradient(125deg, #eefaff21, transparent 36%, #c3e2ff06 70%, #dbf4ff22),
+      color-mix(in srgb, var(--bg) 40%, transparent);
+    -webkit-backdrop-filter: blur(13px) saturate(152%);
+    backdrop-filter: blur(13px) saturate(152%);
+    box-shadow: inset 1px 2px 1px #ffffff6e, inset -1px -1px 2px #c2e9ff6b,
+      inset 0 0 18px #e0f4ff0d, 0 18px 60px #02061245, 0 3px 9px #040c1840;
+  }
+  .welcome-content::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    padding: 2px;
+    border-radius: inherit;
+    background: linear-gradient(132deg, #f9ffffe0, #9ee8ff55 15%, transparent 29% 68%, #61cfff59 80%, #e1d7ffef);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  .welcome svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.55;
+  }
+  .welcome-location, .welcome-footer {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .welcome-location { font-weight: 550; }
+  .welcome-location svg { color: var(--accent); }
+  .welcome h1 {
+    margin: 20px 0;
+    font-size: clamp(29px, 3.25vw, 52px);
+    line-height: 1.04;
+    letter-spacing: -.054em;
+    font-weight: 570;
+  }
+  .welcome h1 em {
+    color: var(--accent);
+    font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -.048em;
+  }
+  .welcome-intro {
+    max-width: 365px;
+    color: var(--muted);
+    font-size: clamp(14px, 1.15vw, 17px);
+    line-height: 1.55;
+  }
+  .welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 27px 0 36px; }
+  .welcome-actions button {
+    min-height: 44px;
+    padding: 10px 19px;
+    font-size: 13px;
+    border-radius: 24px;
+    gap: 9px;
+    border: 1px solid color-mix(in srgb, var(--text) 24%, transparent);
+    box-shadow: inset 0 1px 1px #ffffff60, 0 3px 9px #0002;
+  }
+  .welcome-actions .primary {
+    background: linear-gradient(165deg, #fff8 0%, transparent 52%, #5435131c), var(--accent);
+    color: var(--accent-ink);
+    box-shadow: inset 0 1px 1px #fffc, inset 0 -1px 2px #50381738, 0 3px 9px #0003;
+  }
+  .welcome-actions .secondary {
+    background: linear-gradient(140deg, color-mix(in srgb, var(--text) 14%, transparent), transparent 75%),
+      color-mix(in srgb, var(--bg) 59%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+  }
+  .welcome-actions button:hover { filter: brightness(1.12); }
+  .welcome-recents {
+    padding: 19px 0 7px;
+    border-top: 1px solid color-mix(in srgb, var(--text) 24%, transparent);
+  }
+  .welcome-recents .row > svg { color: var(--accent); }
+  .welcome-recents h2 { font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
+  .welcome-file {
+    width: 100%;
+    gap: 10px;
+    text-align: left;
+    border-radius: 7px;
+    padding: 8px 2px;
+  }
+  .welcome-file > span:not(.spacer) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+  .welcome-file strong, .welcome-file small { display: block; }
+  .welcome-file small, .welcome-empty { color: var(--muted); }
+  .welcome-empty { margin-top: 8px; font-size: 12px; line-height: 1.6; }
+  .welcome-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+  .welcome-links button { color: var(--muted); padding: 6px 2px; font-size: 11px; }
+  .welcome-links svg { width: 12px; height: 12px; }
+  .welcome kbd {
+    border: 1px solid color-mix(in srgb, currentColor 33%, transparent);
+    border-radius: 5px;
+    padding: 2px 4px;
+    font: 10px ui-monospace, monospace;
+  }
+  .welcome-footer { padding: 14px clamp(28px, 6.5vw, 116px); font-size: 11px; }
+  .welcome-footer svg { width: 14px; height: 14px; }
+
+  @media (max-width: 720px) {
+    .welcome {
+      background: linear-gradient(to bottom, transparent, var(--bg) 36vh),
+        var(--art) right top / auto 38vh no-repeat var(--bg);
+    }
+    .welcome-content { width: auto; margin: 18vh 15px 12px; padding: clamp(22px, 5vw, 34px); }
+    .welcome-actions { margin: 18px 0; }
+    .welcome h1 { margin: 12px 0; }
+    .welcome-footer { padding-inline: 24px; }
+    .welcome-file > small { display: none; }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    .welcome-actions .secondary, .welcome-content {
+      background: var(--bg);
+      border-color: var(--line);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}

@@ -30,6 +30,8 @@ pub enum TerrainVerticalDatum {
 pub struct Preferences {
     #[schemars(with = "crate::api::Theme")]
     pub theme: String,
+    /// Local interface style, independent of a document’s presentation.
+    pub liquid_glass: bool,
     pub ai_toolbar_si: bool,
     #[schemars(with = "crate::api::CoordinateDisplay")]
     pub coordinates: String,
@@ -59,6 +61,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: "system".into(),
+            liquid_glass: false,
             ai_toolbar_si: false,
             coordinates: "dd".into(),
             date_format: "system".into(),
@@ -410,12 +413,14 @@ impl Engine {
         let mut store = crate::store::DataStore::new(&data_dir)?;
         store.load_events(std::mem::take(&mut project.dataset.events))?;
         store.set_selection(&project.selected)?;
+        let profile = read_preferences(&data_dir);
         let mut preferences = project
             .workspace
             .as_ref()
             .map(|w| w.preferences.clone())
-            .unwrap_or_else(|| read_preferences(&data_dir));
-        preferences.auto_save_unsaved = read_preferences(&data_dir).auto_save_unsaved;
+            .unwrap_or_else(|| profile.clone());
+        preferences.auto_save_unsaved = profile.auto_save_unsaved;
+        preferences.liquid_glass = profile.liquid_glass;
         workspace::validate_resources(&project, &data_dir, root)?;
         let (terrain, _) = workspace::prepare_terrain(&project, &mut preferences, root);
         Ok(Self {
@@ -2243,11 +2248,13 @@ impl Engine {
                 } else {
                     history.after.clone()
                 };
+                let liquid_glass = s.preferences.liquid_glass;
                 s.preferences = if undo {
                     history.before_preferences.clone()
                 } else {
                     history.after_preferences.clone()
                 };
+                s.preferences.liquid_glass = liquid_glass;
                 *self.terrain.lock().map_err(|_| "Terrain unavailable")? =
                     TerrainCatalog::from_preferences(&s.preferences)
                         .ok()

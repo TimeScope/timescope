@@ -190,7 +190,8 @@ impl Engine {
         let old = std::mem::replace(&mut state.store, store);
         state.previous_store = Some(old);
         state.project = project;
-        if let Some(preferences) = loaded.preferences {
+        if let Some(mut preferences) = loaded.preferences {
+            preferences.liquid_glass = state.preferences.liquid_glass;
             state.preferences = preferences;
         }
         *live_terrain = loaded.terrain;

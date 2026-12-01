@@ -350,13 +350,14 @@ impl Engine {
                     &self.data_dir,
                 )?;
                 let loaded = self.loaded_preferences(&project, None)?;
-                let preferences = loaded.preferences.unwrap_or_default();
+                let mut preferences = loaded.preferences.unwrap_or_default();
                 let scene = project.scene.clone();
                 {
                     let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;
                     let old = std::mem::replace(&mut s.store, store);
                     s.previous_store = Some(old);
                     s.project = project;
+                    preferences.liquid_glass = s.preferences.liquid_glass;
                     s.preferences = preferences;
                 }
                 *self.terrain.lock().map_err(|_| "Terrain unavailable")? = loaded.terrain;

@@ -77,6 +77,49 @@ try {
   );
   assert.equal(await page.locator(".workspace").getAttribute("inert"), "");
   assert.equal(await page.locator("[data-recent]").count(), 0);
+  const glassButton = page.getByRole("button", { name: "Liquid Glass", exact: true });
+  const verifyMaterial = async (enabled) => {
+    await page.waitForFunction((expected) => {
+      const welcome = document.querySelector("#welcome");
+      return document.documentElement.hasAttribute("data-liquid-glass") === expected
+        && !!document.querySelector(".scene-backdrop") === expected
+        && getComputedStyle(document.querySelector(".view-switch")).display === (expected ? "flex" : "contents")
+        && getComputedStyle(welcome).backgroundImage.includes(expected ? "crystal-meridian" : "meridian-dial");
+    }, enabled);
+    assert.equal(await glassButton.getAttribute("aria-pressed"), String(enabled));
+    assert.equal((await api("preferences")).liquid_glass, enabled);
+  };
+  await verifyMaterial(false);
+  await page.locator("#settings").click();
+  const glassOption = page.getByRole("checkbox", { name: "Use Liquid Glass" });
+  assert.equal(await glassOption.isChecked(), false);
+  await glassOption.check();
+  await page.getByRole("button", { name: "Close without saving preferences" }).click();
+  await verifyMaterial(false);
+  for (const enabled of [true, false]) {
+    await page.locator("#settings").click();
+    assert.equal(await glassOption.isChecked(), !enabled);
+    await glassOption.setChecked(enabled);
+    await page.locator("#save-preferences").click();
+    await verifyMaterial(enabled);
+    await page.reload();
+    await page.locator("#welcome").waitFor();
+    await verifyMaterial(enabled);
+  }
+  report.checks.push("Liquid Glass defaults off, respects Cancel, and restores each saved style after reload");
+  assert.equal(await glassButton.evaluate((button) => button.previousElementSibling?.id), "theme");
+  const originalTheme = (await api("preferences")).theme;
+  await glassButton.click();
+  await verifyMaterial(true);
+  assert.equal((await api("preferences")).theme, originalTheme);
+  await page.reload();
+  await verifyMaterial(true);
+  await page.locator("#settings").click();
+  assert.equal(await glassOption.isChecked(), true);
+  await page.getByRole("button", { name: "Close without saving preferences" }).click();
+  await glassButton.press("Space");
+  await verifyMaterial(false);
+  report.checks.push("The toolbar toggle shares the saved Settings preference and supports keyboard activation");
   await page.locator("#welcome-help").click();
   await page.locator('.modal-backdrop [role="dialog"]').waitFor();
   await page.keyboard.press("Shift+Tab");

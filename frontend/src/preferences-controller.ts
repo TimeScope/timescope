@@ -38,6 +38,7 @@ interface Hooks {
 }
 type PreferencesDraft = {
   theme: Preferences["theme"];
+  liquidGlass: boolean;
   coordinates: Preferences["coordinates"];
   dateFormat: Preferences["date_format"];
   timeFormat: Preferences["time_format"];
@@ -66,7 +67,7 @@ export function createPreferencesController(hooks: Hooks) {
     const renderBudget = hooks.budget();
     const dialog = modal(
       `${head("Preferences")}${preferencesLayout({
-        general: `<div class="modal-grid"><label class="field">Appearance<select id="pref-theme">${["system", "light", "dark"].map((t) => `<option value="${t}" ${t === (draft?.theme ?? preferences.theme) ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select></label><label class="field">Display coordinates<select id="pref-coordinates">${[
+        general: `<div class="modal-grid"><label class="field">Appearance<select id="pref-theme">${["system", "light", "dark"].map((t) => `<option value="${t}" ${t === (draft?.theme ?? preferences.theme) ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select></label><label class="check-row"><input id="pref-liquid-glass" type="checkbox" ${(draft?.liquidGlass ?? preferences.liquid_glass) ? "checked" : ""}> Use Liquid Glass</label><label class="field">Display coordinates<select id="pref-coordinates">${[
           ["dd", "Decimal degrees (DD)"],
           ["dms", "Degrees/minutes/seconds (DMS)"],
           ["utm", "Universal Transverse Mercator (UTM)"],
@@ -110,6 +111,7 @@ export function createPreferencesController(hooks: Hooks) {
     previewFormats();
     const preferenceDraft = (): PreferencesDraft => ({
       theme: input("#pref-theme") as Preferences["theme"],
+      liquidGlass: check("#pref-liquid-glass"),
       coordinates: input("#pref-coordinates") as Preferences["coordinates"],
       dateFormat: input("#pref-date-format") as Preferences["date_format"],
       timeFormat: input("#pref-time-format") as Preferences["time_format"],
@@ -242,6 +244,7 @@ export function createPreferencesController(hooks: Hooks) {
         coordinates: input("#pref-coordinates") as Preferences["coordinates"],
         date_format: input("#pref-date-format") as Preferences["date_format"],
         time_format: input("#pref-time-format") as Preferences["time_format"],
+        liquid_glass: check("#pref-liquid-glass"),
         ai_toolbar_si: input("#pref-ai-wording") === "si",
         ...(hooks.mountMaps
           ? {

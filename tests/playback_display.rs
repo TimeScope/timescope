@@ -137,8 +137,54 @@ fn display_preferences_default_to_system_and_preserve_explicit_legacy_choices() 
     assert_eq!(defaults.time_format, "system");
     let legacy: Preferences = serde_json::from_value(json!({"theme":"dark"})).unwrap();
     assert_eq!(legacy.theme, "dark");
+    assert!(!legacy.liquid_glass);
     assert_eq!(legacy.date_format, "system");
     legacy.validate().unwrap();
+}
+
+#[test]
+fn liquid_glass_is_opt_in_and_follows_the_local_profile_across_documents_and_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let engine = support::demo_engine(&profile);
+    assert_eq!(
+        engine.invoke("preferences", json!({})).unwrap()["liquid_glass"],
+        false
+    );
+    let classic = dir.path().join("classic.timescope");
+    let glass = dir.path().join("glass.timescope");
+    engine.invoke("save", json!({"path": classic})).unwrap();
+    engine
+        .invoke("preferences", json!({"preferences":{"liquid_glass":true}}))
+        .unwrap();
+    engine.invoke("save", json!({"path": glass})).unwrap();
+    engine.invoke("open", json!({"path": classic})).unwrap();
+    assert_eq!(
+        engine.invoke("snapshot", json!({"compact":true})).unwrap()["preferences"]["liquid_glass"],
+        true
+    );
+    drop(engine);
+
+    let reopened = support::demo_engine(&profile);
+    let prefs = reopened
+        .invoke("preferences", json!({"preferences":{"theme":"light"}}))
+        .unwrap();
+    assert_eq!(prefs["liquid_glass"], true);
+    reopened
+        .invoke("preferences", json!({"preferences":{"liquid_glass":false}}))
+        .unwrap();
+    reopened.invoke("open", json!({"path": glass})).unwrap();
+    assert_eq!(
+        reopened.invoke("preferences", json!({})).unwrap()["liquid_glass"],
+        false
+    );
+    drop(reopened);
+    assert_eq!(
+        support::demo_engine(&profile)
+            .invoke("preferences", json!({}))
+            .unwrap()["liquid_glass"],
+        false
+    );
 }
 
 #[test]
