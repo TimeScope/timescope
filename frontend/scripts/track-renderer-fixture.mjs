@@ -40,7 +40,7 @@ export async function trackRendererPage(browser, url, token, report) {
       mode: "points",
       bloom: false,
       show_points: true,
-      show_centroids: true,
+      show_shape_centers: true,
       show_tracks: true,
       show_trails: true,
       trail_gap_minutes: 0,

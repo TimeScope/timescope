@@ -429,7 +429,7 @@ await withLocalApp(
         fit: true,
         display: {
           mode: "points",
-          show_centroids: false,
+          show_shape_centers: false,
           show_points: false,
           show_tracks: false,
           show_trails: false,

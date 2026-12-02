@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     model::Filter,
-    store::{AnalyticsRead, DataStore},
+    store::{AnalyticsRead, DataStore, LOCATION_KIND_SQL},
 };
 use rusqlite::{
     params_from_iter,
@@ -72,7 +72,7 @@ pub(crate) fn canonical_column(name: &str) -> Option<&'static str> {
         "year_utc" => "utc_year(e.time)",
         "tags" => "json_extract(e.payload,'$.tags')",
         "attrs" => "json_extract(e.payload,'$.attrs')",
-        "location_kind" => "json_extract(e.payload,'$.location_kind')",
+        "location_kind" => LOCATION_KIND_SQL,
         "id" => "e.id",
         "entity" => "e.entity",
         "category" => "e.category",

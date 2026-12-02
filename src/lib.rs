@@ -79,4 +79,4 @@ pub mod webmcp;
 
 pub mod gis;
 
-pub mod geometry_centroid;
+pub mod geometry_center;

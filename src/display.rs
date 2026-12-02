@@ -2,6 +2,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub(crate) const LEGACY_SHOW_SHAPE_CENTER_KEYS: [&str; 2] =
+    ["show_shape_centroids", "show_centroids"];
+
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DensityShape {
@@ -44,7 +47,8 @@ pub struct DisplayOptions {
     pub partition: String,
     pub spatial_culling: bool,
     pub show_points: bool,
-    pub show_centroids: bool,
+    #[serde(alias = "show_shape_centroids", alias = "show_centroids")]
+    pub show_shape_centers: bool,
     pub point_scale: f64,
     pub track_opacity: f64,
     pub trail_opacity: f64,
@@ -72,7 +76,7 @@ impl Default for DisplayOptions {
             partition: "all".into(),
             spatial_culling: true,
             show_points: true,
-            show_centroids: true,
+            show_shape_centers: true,
             point_scale: 1.,
             track_opacity: 0.25,
             trail_opacity: 0.25,

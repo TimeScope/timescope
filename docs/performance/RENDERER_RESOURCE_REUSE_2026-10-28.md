@@ -29,7 +29,7 @@ million-entity performance guarantee.
 
 The new `renderer-reuse-qa.mjs` creates an isolated instance of the production
 renderer through the real local Rust bridge. Its 10,000- and 100,000-event
-fixtures contain 100 entities, inferred triangles, centroid flags and IDs above
+fixtures contain 100 entities, inferred triangles, center flags and IDs above
 JavaScript's exact integer range. It checks actual primitive/glyph identity,
 WebGL upload bytes, selection/summary behavior, style updates, camera ordering,
 time-height invalidation, packet reordering and shape changes. It renders fixed

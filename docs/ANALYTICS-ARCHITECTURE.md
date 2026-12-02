@@ -52,7 +52,7 @@ A compact result envelope should identify the analysis and workspace revision, s
 
 Statistical tests need an analysis design, not just a distribution function: independence, repeated entities, temporal/spatial autocorrelation, missingness and multiple comparisons can change interpretation. Report effect sizes and uncertainty where appropriate, and make unsupported assumptions explicit. User-selected measurements and units should drive method eligibility.
 
-Spatial clustering must use validated geodesic distances or a suitable explicit projection; Euclidean distance between raw longitude/latitude degrees is not a generic metre-based metric. Polygon centroids remain derived anchors, not replacements for source geometry in shape analyses. A proximity edge describes the specified spatial/time rule and does not establish an actual interaction.
+Spatial clustering must use validated geodesic distances or a suitable explicit projection; Euclidean distance between raw longitude/latitude degrees is not a generic metre-based metric. Shape centers remain derived anchors, not replacements for source geometry in shape analyses. A proximity edge describes the specified spatial/time rule and does not establish an actual interaction.
 
 ## Delivery sequence
 

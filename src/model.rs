@@ -3,6 +3,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_EVENTS: usize = 250_000;
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const SHAPE_CENTER_KIND: &str = "shape-center";
+
+pub(crate) fn normalize_location_kind(kind: Option<String>) -> Option<String> {
+    match kind.as_deref() {
+        Some("polygon-centroid" | "shape-centroid") => Some(SHAPE_CENTER_KIND.into()),
+        _ => kind,
+    }
+}
+
+fn deserialize_location_kind<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(normalize_location_kind)
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Event {
@@ -18,7 +32,11 @@ pub struct Event {
     pub mgrs_precision: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geometry_wkt: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_location_kind",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub location_kind: Option<String>,
     pub category: String,
     pub label: String,
@@ -34,18 +52,18 @@ impl Event {
     pub fn location(&self) -> Option<(f64, f64)> {
         self.lat.zip(self.lon)
     }
-    pub fn derive_polygon_centroid(&mut self) -> Result<(), String> {
+    pub fn derive_shape_center(&mut self) -> Result<(), String> {
         if let Some(wkt) = &self.geometry_wkt {
             let shape = crate::geometry::parse(wkt)?;
             if shape.kind == "Point" && shape.points.len() == 1 {
                 self.location_kind = None;
             } else if self.location().is_none()
-                || self.location_kind.as_deref() == Some("polygon-centroid")
+                || self.location_kind.as_deref() == Some(SHAPE_CENTER_KIND)
             {
-                if let Some([lon, lat]) = crate::geometry_centroid::centroid(&shape) {
+                if let Some([lon, lat]) = crate::geometry_center::center(&shape) {
                     self.lat = Some(lat);
                     self.lon = Some(lon);
-                    self.location_kind = Some("polygon-centroid".into());
+                    self.location_kind = Some(SHAPE_CENTER_KIND.into());
                 } else if self.location_kind.is_some() {
                     self.lat = None;
                     self.lon = None;
@@ -91,26 +109,26 @@ impl Event {
             let shape = crate::geometry::parse(text)?;
             if shape.kind == "Point" && shape.points.len() == 1 {
                 if self.location_kind.is_some() {
-                    return Err("A source point cannot be labelled as a polygon centroid".into());
+                    return Err("A source point cannot be labelled as a shape center".into());
                 }
                 let [lon, lat] = shape.points[0];
                 if self.lat != Some(lat) || self.lon != Some(lon) {
                     return Err("WKT Point must match its canonical point coordinates".into());
                 }
             } else if self.location().is_some() {
-                let centroid = crate::geometry_centroid::centroid(&shape);
-                if self.location_kind.as_deref() != Some("polygon-centroid")
-                    || centroid.is_none_or(|[lon, lat]| {
+                let center = crate::geometry_center::center(&shape);
+                if self.location_kind.as_deref() != Some(SHAPE_CENTER_KIND)
+                    || center.is_none_or(|[lon, lat]| {
                         self.lon.is_none_or(|x| (x - lon).abs() > 1e-8)
                             || self.lat.is_none_or(|y| (y - lat).abs() > 1e-8)
                     })
                 {
-                    return Err("Non-point geometry coordinates must be its explicitly derived polygon centroid".into());
+                    return Err("Non-point geometry coordinates must be its explicitly derived shape center".into());
                 }
             }
         }
         if self.location_kind.is_some()
-            && (self.location_kind.as_deref() != Some("polygon-centroid")
+            && (self.location_kind.as_deref() != Some(SHAPE_CENTER_KIND)
                 || self.geometry_wkt.is_none()
                 || self.location().is_none())
         {

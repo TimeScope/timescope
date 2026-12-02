@@ -777,7 +777,7 @@ pub fn convert_reporting(
                     reference,
                 });
             }
-            event.derive_polygon_centroid()?;
+            event.derive_shape_center()?;
             event.validate()?;
             Ok(event)
         };

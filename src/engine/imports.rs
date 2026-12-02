@@ -168,7 +168,7 @@ impl Engine {
                 }
                 let old = std::mem::replace(&mut s.store, staged);
                 s.previous_store = Some(old);
-                if s.store.has_centroids()? {
+                if s.store.has_shape_centers()? {
                     s.project.version = 5;
                 }
                 s.project.imports.push(ImportRecipe {

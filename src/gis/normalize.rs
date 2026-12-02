@@ -1,5 +1,5 @@
 //! Attribute/event extraction is independent of Cesium's native presentation.
-//! No centroids, guessed CRS, timestamps, or model georeferencing are invented.
+//! No centers, guessed CRS, timestamps, or model georeferencing are invented.
 use super::*;
 use crate::import::{RawImport, RawTable};
 use serde_json::{json, Value};

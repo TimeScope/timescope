@@ -92,7 +92,7 @@ try {
         lon: -80 + Math.floor((i % 100) / 10) * 0.12 + Math.cos(i / 100) * 0.01,
         value: i % 101,
         inferred: i % 1000 === 0,
-        centroid: false,
+        shapeCenter: false,
       }));
       await v.setData(
         points,

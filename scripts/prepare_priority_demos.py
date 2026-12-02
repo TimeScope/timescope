@@ -38,7 +38,7 @@ def scene(mode, bounds, **extra):
     return dict(renderer='cesium', mode=mode, bounds=bounds, expanded=True,
                 inspector_tab='views', render_budget=100000,
                 display=dict(mode='points', show_points=True, show_tracks=False,
-                             show_trails=False, show_centroids=False,
+                             show_trails=False, show_shape_centers=False,
                              spatial_culling=False, point_scale=.65, bloom=False), **extra)
 
 

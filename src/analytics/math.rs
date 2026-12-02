@@ -348,7 +348,7 @@ pub fn run(i: &Input, p: &Plan) -> Result<Output, String> {
                     .map(|(label, id)| json!({"event_id":id,"cluster":label}))
                     .collect();
                 Output::new(
-                    json!({"fields":m.fields,"seed":seed,"standardized":a["standardize"].as_bool().unwrap_or(true),"means":m.means,"scales":m.scales,"cluster_sizes":sizes,"centroids_in_transformed_units":model.centroids().outer_iter().map(|r|r.to_vec()).collect::<Vec<_>>(),"inertia":finite(model.inertia())?}),
+                    json!({"fields":m.fields,"seed":seed,"standardized":a["standardize"].as_bool().unwrap_or(true),"means":m.means,"scales":m.scales,"cluster_sizes":sizes,"centers_in_transformed_units":model.centroids().outer_iter().map(|r|r.to_vec()).collect::<Vec<_>>(),"inertia":finite(model.inertia())?}),
                     rows,
                     evaluated,
                     evaluated,

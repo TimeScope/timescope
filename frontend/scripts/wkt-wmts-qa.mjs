@@ -104,7 +104,7 @@ try {
   });
   assert.equal(meshes.features, 6);
   assert.ok(meshes.fillMeshes >= 3);
-  assert.equal(meshes.points, 3); // source point plus two polygon-centroid anchors
+  assert.equal(meshes.points, 3); // source point plus two shape-center anchors
   assert.equal(meshes.triangles, 0);
   const at = async (lat, lon) =>
     page.evaluate(
@@ -128,11 +128,11 @@ try {
   assert(Number.isFinite(Number(await page.inputValue("#edit-lat"))));
   assert.match(
     await page.locator("#inspector-content").innerText(),
-    /derived polygon surface centroid/i,
+    /derived shape center/i,
   );
-  // The requested centroid can lie inside a hole. Hide derived markers while
+  // The requested center can lie inside a hole. Hide derived markers while
   // checking that the actual polygon fill remains unpickable there.
-  await api("view_set", { display: { show_centroids: false } });
+  await api("view_set", { display: { show_shape_centers: false } });
   await page.evaluate(() => window.__chronoscope.refresh(true, false));
   const hole = await at(43.255, -79.965);
   const holeHit = await page.evaluate(

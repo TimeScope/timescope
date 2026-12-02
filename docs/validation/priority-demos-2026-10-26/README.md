@@ -38,7 +38,7 @@ saved year filters and rejection of an inverted measurement scale. The full-rang
 country map shows the latest observation per entity instead of blending years;
 portable reopening preserves the scale. Heat-only views retain exact cells and
 selected evidence while avoiding hidden point glyphs. Parsed geometry and geodesic
-centroid reuse are bounded; modified shape copies cannot reuse stale centroids.
+center reuse are bounded; modified shape copies cannot reuse stale centers.
 
 No GitHub-hosted workflows were dispatched. The pending AI-retirement branch was
 reviewed before building; it contains unrelated AI work and was not merged as

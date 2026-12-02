@@ -150,7 +150,7 @@ fn geometry_filter_uses_exact_intersection_including_holes_not_just_envelopes() 
     );
     assert_eq!(
         e.invoke("render_data", json!({})).unwrap()["located_count"],
-        2 // measured point plus the explicitly derived polygon centroid
+        2 // measured point plus the explicitly derived shape center
     );
     assert_eq!(
         e.invoke("render_data", json!({})).unwrap()["inferred_ids"],

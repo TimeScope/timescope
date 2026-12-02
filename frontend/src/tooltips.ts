@@ -58,8 +58,8 @@ const tips: Record<string, string> = {
     "Maximum WGS84 ellipsoidal distance to the group's first anchor, in metres. Separate entity/category/source groups.",
 
   open: "Open a workspace, CSV/Excel, Shapefile, vector GeoPackage, GeoJSON/TopoJSON, KML/KMZ, CZML, GPX, local tileset.json or glTF/GLB. JSON content is detected automatically. Ctrl/Cmd+O (Ctrl/Cmd+I also works).",
-  "display-centroids":
-    "Show derived polygon centroid circles and track anchors. Full polygon shapes remain visible; centroids can lie outside a polygon or inside a hole.",
+  "display-shape-centers":
+    "Show markers at calculated shape centers and use them as track anchors. A center can fall outside its shape or inside a hole.",
   save: "Save data and display setup to the current workspace, or choose a file on first save. Ctrl/Cmd+S.",
   "table-respect-filters":
     "Restrict this attribute table to events matching the workspace filters; unchecked shows every row in the selected source.",

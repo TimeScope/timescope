@@ -1,6 +1,6 @@
 # CLI/MCP audit after the Cesium migration
 
-The Rust command registry remains shared by CLI, MCP, desktop IPC and SI tools. Native GIS imports, portable assets, centroid Events and Globe time elevation were already exposed. Version 0.14.1 closes the following gaps.
+The Rust command registry remains shared by CLI, MCP, desktop IPC and SI tools. Native GIS imports, portable assets, Events with shape centers and Globe time elevation were already exposed. Version 0.14.1 closes the following gaps.
 
 | Finding | Result |
 | --- | --- |
@@ -13,7 +13,7 @@ The Rust command registry remains shared by CLI, MCP, desktop IPC and SI tools. 
 | SI required record-edit permission even to show/select a GIS reference | SI can toggle GIS visibility and selection without record-edit permission. Its advertised schema and a separate runtime guard still block renaming, placement and scale changes unless edits are allowed. |
 | Cesium default picking also ran alongside TimeScope selection | Disabled the default left-click imagery picker, which used a 3D-only ray and could throw in Columbus/2D. TimeScope retains native object picking and linked tables; camera input remains independent. |
 | Removed layers left saved attribute-table references | Removal clears current/saved GIS table references; normal undo retains the original context. |
-| Tool descriptions and the SI system prompt still said polygon coordinates remain null | Discovery and documentation now identify derived polygon-centroid coordinates and distinguish native reference presentation from Event analysis. |
+| Tool descriptions and the SI system prompt still said polygon coordinates remain null | Discovery and documentation now identify derived shape-center coordinates and distinguish native reference presentation from Event analysis. |
 
 Live view requests use a bounded request/reply channel without holding the workspace operation gate. Replies are schema-validated, limited to 512 KiB for status, and pending requests are capped at eight. Requests time out after 15 seconds and support cooperative cancellation; expired queued actions are rejected before execution. Navigation is presentation control, outside atomic batches and data undo. It does not accept dry-run, revision or idempotency controls. The frontend synchronizes the completed camera through the existing revision-guarded scene path. A timeout/cancellation can have an uncertain navigation outcome: inspect live status before repeating relative zoom.
 

@@ -2,7 +2,7 @@
 
 Visual clusters now group matching located events within each entity and use the same theme-aware or custom color as that entity's markers and tracks. Count affects cluster size and its label. Selection adds an amber outline without recoloring the cluster fill.
 
-The coherent view snapshot retains bounded underlying observations while clustering is active; the renderer hides ordinary event glyphs independently from track geometry. Tracks and vertical trails retain their own switches and opacity settings. Track lines follow observations, not connections between unrelated cluster centroids. Existing rendering/simplification budgets still apply.
+The coherent view snapshot retains bounded underlying observations while clustering is active; the renderer hides ordinary event glyphs independently from track geometry. Tracks and vertical trails retain their own switches and opacity settings. Track lines follow observations, not connections between unrelated cluster centers. Existing rendering/simplification budgets still apply.
 
 Visual clustering always uses entity partitions, so the advanced panel no longer offers a partition selector that would mix identities. The public `display_data` query still supports all/entity/source partitions. Heat, bloom, and density retain their count-based presentation. If entity partitions cannot fit within the 4,000-cell budget, the scene falls back to ordinary budgeted events instead of failing or merging entity identities.
 

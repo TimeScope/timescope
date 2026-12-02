@@ -65,7 +65,7 @@ export interface Snapshot {
 }
 export interface Packed {
   inferred_ids?: string[];
-  centroid_ids?: string[];
+  shape_center_ids?: string[];
   unlocated_count?: number;
   inferred_markers?: any[];
   lod: boolean;
@@ -85,7 +85,7 @@ export interface Point {
     reference: "ellipsoid" | "egm96" | "reported" | "unspecified";
   };
   inferred?: boolean;
-  centroid?: boolean;
+  shapeCenter?: boolean;
   id: string;
   entity: number;
   lon: number;
@@ -171,8 +171,8 @@ export function decode(p: Packed): Point[] {
   for (let i = 0; i < expected; i++) bytes[i] = raw.charCodeAt(i);
   const view = new DataView(bytes.buffer),
     inferred = new Set(p.inferred_ids || []),
-    centroids = new Set(p.centroid_ids || []);
-  for (const id of centroids) if (!ids.has(id)) return invalid();
+    centers = new Set(p.shape_center_ids || []);
+  for (const id of centers) if (!ids.has(id)) return invalid();
   for (const id of inferred) if (!ids.has(id)) return invalid();
   const result: Point[] = [];
   let symbols: string | undefined;
@@ -239,7 +239,7 @@ export function decode(p: Packed): Point[] {
       ...(altitude ? { altitude } : {}),
       id: p.ids[i],
       inferred: inferred.has(p.ids[i]),
-      centroid: centroids.has(p.ids[i]),
+      shapeCenter: centers.has(p.ids[i]),
       lon,
       lat,
       time: epoch,

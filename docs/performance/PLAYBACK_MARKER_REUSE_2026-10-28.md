@@ -54,7 +54,7 @@ local Rust bridge with an isolated renderer. It checks:
 - 150 rendered 2,000-event windows, forcing compaction, measuring tracked WebGL
   buffers and post-GC heap, and checking that replaced source objects can be
   collected. Pausing must release dormant slots.
-- Field/shape edits, centroid visibility, empty windows and graphics recovery.
+- Field/shape edits, center visibility, empty windows and graphics recovery.
 
 The existing playback-transition suite additionally exercises actual playback
 controls with bloom enabled and verifies that real application packets use the

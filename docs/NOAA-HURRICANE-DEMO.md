@@ -22,7 +22,7 @@ The demonstration fetched 24 unique public map tiles at concurrency 1 with a one
 
 Open [the five-season tracks workspace](../samples/atlantic-hurricanes-2021-2025-tracks.chronoscope) to see 38 hurricanes and 1,604 original positions. Saved views include the full Atlantic 2D map, space-time, and a closer western Atlantic map. Each storm is its own entity, including its season to distinguish recurring names. The original ten-season CSV above is filtered to seasons 2021–2025; no new positions are added. Counts by season are 7, 8, 7, 11 and 5.
 
-To show connecting tracks in the app, choose **Display → Events → Individual points**, with Heat map and Bloom off. In **Advanced display settings**, set **Break trails at gaps / minutes** to **720** for these six-hourly reports. The sample uses **Trail tolerance / pixels = 0** to retain every recorded vertex. Summary displays suppress source trails rather than connecting cluster centroids. Lines connect successive reports of the same storm; they do not imply a continuously observed path.
+To show connecting tracks in the app, choose **Display → Events → Individual points**, with Heat map and Bloom off. In **Advanced display settings**, set **Break trails at gaps / minutes** to **720** for these six-hourly reports. The sample uses **Trail tolerance / pixels = 0** to retain every recorded vertex. Summary displays suppress source trails rather than connecting cluster centers. Lines connect successive reports of the same storm; they do not imply a continuously observed path.
 
 [Current screenshot gallery](screenshots/current/README.md)
 

@@ -250,8 +250,8 @@ impl DataStore {
                     format!("display_slab(e.time,{minutes})")
                 };
                 // H3 positions are cell centers. Square cells need their
-                // event centroid; only the global square wraps in longitude.
-                let centroid = match (shape, level) {
+                // event center; only the global square wraps in longitude.
+                let center = match (shape, level) {
                     (DensityShape::Hexagon, _) => "",
                     (DensityShape::Square, 0) => {
                         ",AVG(e.lat),SUM(display_sin(e.lon)),SUM(display_cos(e.lon))"
@@ -260,7 +260,7 @@ impl DataStore {
                         ",AVG(e.lat),AVG(CASE WHEN e.lon=180 THEN -180 ELSE e.lon END)"
                     }
                 };
-                let sql=format!("SELECT {x},{y},{slab},{part},COUNT(*),{weighting},MIN(e.time),MAX(e.time),MIN(e.id),MIN(e.lon),MIN(e.lat),MAX(e.lon),MAX(e.lat){centroid} FROM events e WHERE {clause} GROUP BY 1,2,3,4 ORDER BY 1,2,3,4 LIMIT {}",limit+1);
+                let sql=format!("SELECT {x},{y},{slab},{part},COUNT(*),{weighting},MIN(e.time),MAX(e.time),MIN(e.id),MIN(e.lon),MIN(e.lat),MAX(e.lon),MAX(e.lat){center} FROM events e WHERE {clause} GROUP BY 1,2,3,4 ORDER BY 1,2,3,4 LIMIT {}",limit+1);
                 let mut q = self.connection.prepare(&sql).map_err(err)?;
                 let rows = q
                     .query_map(rusqlite::params_from_iter(&args), |r| {

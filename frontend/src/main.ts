@@ -227,7 +227,7 @@ async function prepareInteraction(purpose:"playback"|"navigation") {
           const packed=await call("render_data",{playback_pool:true,max_points:100000,expected_revision:snapshot.revision});
           if(!accepted()) return false;
           const points=decode(packed);
-          if(points.some(p=>p.inferred||p.centroid)) throw Error("Standard renderer required");
+          if(points.some(p=>p.inferred||p.shapeCenter)) throw Error("Standard renderer required");
           preparedPool=pool={key,data:stamp,points,names:[...packed.entities]};
         }
         const fixedTime=purpose==="navigation" && mode==="space-time";
@@ -1735,7 +1735,7 @@ view.onContextPick = (id) => {
 view.onRadiusQuery = (latitude, longitude, anchor) => {
   const workspace = snapshot.workspace_id;
   const dialog = dialogs.openPopover(
-    `${head("Select within radius")}<form id="radius-query"><div class="radius-fields"><label class="field">Radius<input id="query-radius" type="number" min="0" step="any" value="1" required></label><label class="field">Units<select id="query-radius-unit"><option value="1000">km</option><option value="1">m</option></select></label></div><details class="radius-location"><summary>Coordinates</summary><div id="radius-coordinates">Loading coordinates…</div></details><p class="radius-scope" title="Includes located records outside current filters. Polygon locations use their derived centroid.">All workspace events</p><p id="radius-error" role="alert"></p><footer><button type="button" data-close>Cancel</button><button type="submit" class="primary">Select</button></footer></form>`,
+    `${head("Select within radius")}<form id="radius-query"><div class="radius-fields"><label class="field">Radius<input id="query-radius" type="number" min="0" step="any" value="1" required></label><label class="field">Units<select id="query-radius-unit"><option value="1000">km</option><option value="1">m</option></select></label></div><details class="radius-location"><summary>Coordinates</summary><div id="radius-coordinates">Loading coordinates…</div></details><p class="radius-scope" title="Includes located records outside current filters. Polygon locations use their derived center.">All workspace events</p><p id="radius-error" role="alert"></p><footer><button type="button" data-close>Cancel</button><button type="submit" class="primary">Select</button></footer></form>`,
     anchor,
   );
   dialog.id = "radius-popover";
@@ -1794,8 +1794,8 @@ view.onRadiusQuery = (latitude, longitude, anchor) => {
   });
 };
 function locationLabel(e: any): string {
-  if (e.location_kind === "polygon-centroid")
-    return `Centroid · ${locationLabel({ ...e, location_kind: "point" })}`;
+  if (e.location_kind === "shape-center")
+    return `Shape center · ${locationLabel({ ...e, location_kind: "point" })}`;
   const c = e.coordinate_formats;
   if (!c)
     return e.geometry_wkt
@@ -1882,7 +1882,7 @@ async function inspector(preloaded?: any, parentGeneration = snapshotRequests.ge
       tags: e.tags.join(", "),
     },
   );
-  el.innerHTML = `<div class="event-editor"><div class="event-editor-body"><div class="caps">Event ${esc(e.id)}</div><h3 style="font-size:22px;font-weight:400;margin:8px 0">${esc(e.entity)}</h3><p class="mono muted" style="font-size:9px;margin-bottom:20px">${esc(e.source)} · row ${e.source_row}</p><div class="notice mono">${esc(locationLabel(e))}${e.location_kind === "polygon-centroid" ? "<br><small>Derived polygon surface centroid · not a measured point. Full boundary retained; a centroid can lie outside a concave polygon.</small>" : ""}${e.lat == null && !e.geometry_wkt ? "<br><small>△ A triangle may show an estimated position between located events on this trail. The actual location remains unknown. Unbracketed events are available in the table and timeline.</small>" : ""}${e.mgrs_precision == null ? "" : `<br><small>${10 ** (5 - e.mgrs_precision)} m MGRS grid · marker at square centre</small>`}</div>${[
+  el.innerHTML = `<div class="event-editor"><div class="event-editor-body"><div class="caps">Event ${esc(e.id)}</div><h3 style="font-size:22px;font-weight:400;margin:8px 0">${esc(e.entity)}</h3><p class="mono muted" style="font-size:9px;margin-bottom:20px">${esc(e.source)} · row ${e.source_row}</p><div class="notice mono">${esc(locationLabel(e))}${e.location_kind === "shape-center" ? "<br><small>Derived shape center. The full boundary is preserved. A center can lie outside a concave polygon.</small>" : ""}${e.lat == null && !e.geometry_wkt ? "<br><small>△ A triangle may show an estimated position between located events on this trail. The actual location remains unknown. Unbracketed events are available in the table and timeline.</small>" : ""}${e.mgrs_precision == null ? "" : `<br><small>${10 ** (5 - e.mgrs_precision)} m MGRS grid · marker at square centre</small>`}</div>${[
     ["entity", "Entity", fields.entity],
     ["time", "Timestamp / UTC", fields.time],
     ["label", "Label", fields.label],

@@ -5,6 +5,7 @@ use crate::{
     import::{self, Mapping, RawTable},
     model::*,
     project::{self, Group, ImportRecipe, Project, SavedView, SceneState, WorkspaceSettings},
+    store::LOCATION_KIND_SQL,
     terrain::TerrainCatalog,
     wmts::{Capabilities, MapConfig, TileService},
 };
@@ -1055,7 +1056,7 @@ impl Engine {
             "system_resources" => serde_json::to_value(crate::system_resources::sample())
                 .map_err(|error| error.to_string()),
             "capabilities" => {
-                let mut capabilities = json!({"version":env!("CARGO_PKG_VERSION"),"commands":crate::schema::COMMANDS,"storage":"indexed_sqlite","renderer":{"engine":"CesiumJS","backend":"WebGL2","webgpu_backend":false,"modes":["space-time","map","globe"],"attached_tools":["view_status","view_reset","view_navigate","view_capture","view_recording","view_profile","view_wait","view_playback","view_scenario"],"profiling":{"maximum_samples":6000,"maximum_active":2,"cpu_only":true,"video_companion":true},"scenarios":{"maximum_recipes":16,"maximum_steps":80,"maximum_seconds":120,"persistent_recipes":true},"playback_actions":["status","play","pause","configure","seek","step"],"capture":{"default_target":"app","targets":["app","map"],"windows":["main","si-chat"],"app_snapshot":"native WebView visible content; desktop only","video":{"command":"view_recording","platform":"macOS 15+","backend":"ScreenCaptureKit app window","format":"H.264 MP4","audio":false,"maximum_seconds":120,"maximum_bytes":268435456,"maximum_dimensions":[1920,1080]}},"navigation":["fit","fit_layer","look_at","zoom","north_up","flight_mode","flight_step","spectate","spectate_direction","spectate_stop"],"geographic_input":"WGS84 longitude, latitude, ellipsoid metres; heading clockwise from north; tilt zero=nadir","hardware_acceleration":"inspect on the target host; not inferred from API availability"},"max_csv_bytes":2147483648u64,"max_events":50000000u64,"render_budget":20000,"render_budget_options":[20000,100000],"display":{"default_mode":"auto","cluster_threshold":2000,"ui_max_cells":4000,"max_time_slabs":32,"heatmap_default":false,"bloom_default":false,"spatial_culling_default":true,"trail_tolerance_pixels":2,"exact_membership":true,"cold_query":"proportional to matching rows; cached base grids"},"page_limit":1000,"exact_ids":"decimal_u64_strings","time_resolution":"fractional_second","time_storage":"IEEE 754 binary64 Unix seconds; approximately 0.24 microsecond spacing near 2026; finer source strings retained","mutation_controls":["expected_revision","expected_workspace","dry_run","idempotency_key"],"batch":"atomic workspace operations","excel":"bounded workbook ingestion","analytics":{"discovery":"analytics_discover","describe":"analytics_describe","run":"analytics_run","result":"analytics_result","list":"analytics_list","remove":"analytics_remove","capabilities":crate::analytics::registry::NAMES,"sampling":"none","result_storage":"portable project database","max_results":32,"timeout_seconds":300},"analysis":"explicit bounded input budget","mcp_client":{"transports":["stdio","streamable_http"],"session_only":true,"explicit_tool_grants":true,"max_connections":16,"max_tools_per_connection":256,"max_response_bytes":2097152,"operation_timeout_seconds":60,"oauth":false,"browser_webmcp":cfg!(feature = "experimental-browser-webmcp")},"assistant":{"name":"Super Intelligence","commands_prefix":"si_","protocol":"OpenAI-compatible Chat Completions tools","providers":["openai-compatible"],"analysis_commands":["analysis_context","analysis_prepare","analysis_execute"],"app_intents":{"minimum_macos":"13.0","packaged_desktop":true,"actions":["workspace_summary","show_view","select_entity","recommend_analyses","find_track_gaps"]},"max_steps":16,"max_tool_calls":32,"key_storage":"session memory","file_access":"optional connection-scoped root","history":{"storage":"session memory","max_messages":32,"max_bytes":98304,"clear_command":"si_clear"}},"focused_ai":{"commands":["assist_status","assist_explain","assist_tags","assist_tags_apply"],"desktop_ui":"assist_ui","providers":["apple-local","connected"],"chat_history":false,"action_tools":false,"max_tag_events":25,"max_text_bytes_per_event":4000,"apply":"explicit additive review, expected workspace and revision, one Undo","cancellation":"job_cancel"},"aggregation":{"method":"fixed UTC windows and WGS84 anchored radius","streaming_import":true,"lossy":true,"partitions":["entity","category","source"]},"time_only_markers":"display-only geodesic triangles; source coordinates remain null","gis":{"formats":["shapefile","geopackage","geojson","topojson","kml","kmz","czml","gpx","tiles3d","gltf","glb"],"native_reference_layers":true,"event_import":true,"portable_assets":true,"max_layers":64,"max_reference_features":50000,"external_links":false},"geometry":{"polygon_anchor":"derived area-weighted WGS84 authalic surface centroid; holes subtract, multipart adds; can lie outside polygon", "format":"OGC WKT / EWKT SRID=4326","topology":"GeoRust validation and exact rectangle intersection","z_m":"preserved, not used as height/time"},"wmts":{"multiple_sources":true,"max_layers":64,"layer_preferences":"map_layers","layer_properties":["enabled","opacity","order","min_zoom","max_zoom"],"zoom":"view-centre projected camera resolution, minimum inclusive and maximum exclusive","transport":"direct disk cache, no proxy required","tile_plan":"paged full requested coverage","default_concurrency":8,"default_interval_ms":0}});
+                let mut capabilities = json!({"version":env!("CARGO_PKG_VERSION"),"commands":crate::schema::COMMANDS,"storage":"indexed_sqlite","renderer":{"engine":"CesiumJS","backend":"WebGL2","webgpu_backend":false,"modes":["space-time","map","globe"],"attached_tools":["view_status","view_reset","view_navigate","view_capture","view_recording","view_profile","view_wait","view_playback","view_scenario"],"profiling":{"maximum_samples":6000,"maximum_active":2,"cpu_only":true,"video_companion":true},"scenarios":{"maximum_recipes":16,"maximum_steps":80,"maximum_seconds":120,"persistent_recipes":true},"playback_actions":["status","play","pause","configure","seek","step"],"capture":{"default_target":"app","targets":["app","map"],"windows":["main","si-chat"],"app_snapshot":"native WebView visible content; desktop only","video":{"command":"view_recording","platform":"macOS 15+","backend":"ScreenCaptureKit app window","format":"H.264 MP4","audio":false,"maximum_seconds":120,"maximum_bytes":268435456,"maximum_dimensions":[1920,1080]}},"navigation":["fit","fit_layer","look_at","zoom","north_up","flight_mode","flight_step","spectate","spectate_direction","spectate_stop"],"geographic_input":"WGS84 longitude, latitude, ellipsoid metres; heading clockwise from north; tilt zero=nadir","hardware_acceleration":"inspect on the target host; not inferred from API availability"},"max_csv_bytes":2147483648u64,"max_events":50000000u64,"render_budget":20000,"render_budget_options":[20000,100000],"display":{"default_mode":"auto","cluster_threshold":2000,"ui_max_cells":4000,"max_time_slabs":32,"heatmap_default":false,"bloom_default":false,"spatial_culling_default":true,"trail_tolerance_pixels":2,"exact_membership":true,"cold_query":"proportional to matching rows; cached base grids"},"page_limit":1000,"exact_ids":"decimal_u64_strings","time_resolution":"fractional_second","time_storage":"IEEE 754 binary64 Unix seconds; approximately 0.24 microsecond spacing near 2026; finer source strings retained","mutation_controls":["expected_revision","expected_workspace","dry_run","idempotency_key"],"batch":"atomic workspace operations","excel":"bounded workbook ingestion","analytics":{"discovery":"analytics_discover","describe":"analytics_describe","run":"analytics_run","result":"analytics_result","list":"analytics_list","remove":"analytics_remove","capabilities":crate::analytics::registry::NAMES,"sampling":"none","result_storage":"portable project database","max_results":32,"timeout_seconds":300},"analysis":"explicit bounded input budget","mcp_client":{"transports":["stdio","streamable_http"],"session_only":true,"explicit_tool_grants":true,"max_connections":16,"max_tools_per_connection":256,"max_response_bytes":2097152,"operation_timeout_seconds":60,"oauth":false,"browser_webmcp":cfg!(feature = "experimental-browser-webmcp")},"assistant":{"name":"Super Intelligence","commands_prefix":"si_","protocol":"OpenAI-compatible Chat Completions tools","providers":["openai-compatible"],"analysis_commands":["analysis_context","analysis_prepare","analysis_execute"],"app_intents":{"minimum_macos":"13.0","packaged_desktop":true,"actions":["workspace_summary","show_view","select_entity","recommend_analyses","find_track_gaps"]},"max_steps":16,"max_tool_calls":32,"key_storage":"session memory","file_access":"optional connection-scoped root","history":{"storage":"session memory","max_messages":32,"max_bytes":98304,"clear_command":"si_clear"}},"focused_ai":{"commands":["assist_status","assist_explain","assist_tags","assist_tags_apply"],"desktop_ui":"assist_ui","providers":["apple-local","connected"],"chat_history":false,"action_tools":false,"max_tag_events":25,"max_text_bytes_per_event":4000,"apply":"explicit additive review, expected workspace and revision, one Undo","cancellation":"job_cancel"},"aggregation":{"method":"fixed UTC windows and WGS84 anchored radius","streaming_import":true,"lossy":true,"partitions":["entity","category","source"]},"time_only_markers":"display-only geodesic triangles; source coordinates remain null","gis":{"formats":["shapefile","geopackage","geojson","topojson","kml","kmz","czml","gpx","tiles3d","gltf","glb"],"native_reference_layers":true,"event_import":true,"portable_assets":true,"max_layers":64,"max_reference_features":50000,"external_links":false},"geometry":{"polygon_anchor":"derived area-weighted WGS84 authalic surface center; holes subtract, multipart adds; can lie outside polygon", "format":"OGC WKT / EWKT SRID=4326","topology":"GeoRust validation and exact rectangle intersection","z_m":"preserved, not used as height/time"},"wmts":{"multiple_sources":true,"max_layers":64,"layer_preferences":"map_layers","layer_properties":["enabled","opacity","order","min_zoom","max_zoom"],"zoom":"view-centre projected camera resolution, minimum inclusive and maximum exclusive","transport":"direct disk cache, no proxy required","tile_plan":"paged full requested coverage","default_concurrency":8,"default_interval_ms":0}});
                 self.apply_native_view_host(&mut capabilities)?;
                 self.apply_native_recording_host(&mut capabilities)?;
                 Ok(capabilities)
@@ -1163,7 +1164,7 @@ impl Engine {
                     filter.selected_only = true;
                 }
                 let table = s.store.ordered(&filter, None, "time", false)?;
-                let sql = format!("SELECT COUNT(*),COUNT(e.lat),COUNT(DISTINCT CASE WHEN e.lat IS NOT NULL THEN e.entity END),MIN(e.time),MAX(e.time),SUM(CASE WHEN json_extract(e.payload,'$.location_kind')='polygon-centroid' THEN 1 ELSE 0 END) FROM {table} o JOIN events e ON e.r=o.r");
+                let sql = format!("SELECT COUNT(*),COUNT(e.lat),COUNT(DISTINCT CASE WHEN e.lat IS NOT NULL THEN e.entity END),MIN(e.time),MAX(e.time),SUM(CASE WHEN ({LOCATION_KIND_SQL})='{SHAPE_CENTER_KIND}' THEN 1 ELSE 0 END) FROM {table} o JOIN events e ON e.r=o.r");
                 let (count, located, entities, start, end, derived): (
                     u64,
                     u64,
@@ -1252,7 +1253,7 @@ impl Engine {
                     json!({})
                 };
                 Ok(
-                    json!({"canonical":["id","entity","time","end","lat","lon","category","label","value","related_to","tags","note","source","source_row","mgrs_precision","geometry_wkt","location_kind","altitude_m","altitude_reference"],"numeric_fields":["value","lat","lon","time","end","altitude_m"],"numeric_counts":numeric_counts,"field_roles":s.project.field_roles.iter().filter(|(field,_)| !field.starts_with("attribute:") || attributes.iter().any(|name| field.strip_prefix("attribute:")==Some(name.as_str()))).collect::<BTreeMap<_,_>>(),"attribute_types":types,"attribute_types_scope":"entire dataset, irrespective of display filters; imported attributes remain strings; numeric means finite Rust f64 parsing, without inferred units","derived":{"time_utc":"read-only ISO 8601 UTC projection of time","year_utc":"read-only integer UTC calendar year of time"},"attributes":attributes,"attribute_count":count,"next_attribute_offset":if next<count {Some(next)} else {None},"attributes_limited":next<count,"id_type":"decimal string","time_type":"UTC Unix seconds including fractional seconds","coordinates":"WGS84 DD","null_location":"no point location; polygons may use explicitly derived surface centroids, labelled by location_kind","geometry":"OGC WKT, WGS84 X=longitude/Y=latitude; original Z/M retained, not used as height/time"}),
+                    json!({"canonical":["id","entity","time","end","lat","lon","category","label","value","related_to","tags","note","source","source_row","mgrs_precision","geometry_wkt","location_kind","altitude_m","altitude_reference"],"numeric_fields":["value","lat","lon","time","end","altitude_m"],"numeric_counts":numeric_counts,"field_roles":s.project.field_roles.iter().filter(|(field,_)| !field.starts_with("attribute:") || attributes.iter().any(|name| field.strip_prefix("attribute:")==Some(name.as_str()))).collect::<BTreeMap<_,_>>(),"attribute_types":types,"attribute_types_scope":"entire dataset, irrespective of display filters; imported attributes remain strings; numeric means finite Rust f64 parsing, without inferred units","derived":{"time_utc":"read-only ISO 8601 UTC projection of time","year_utc":"read-only integer UTC calendar year of time"},"attributes":attributes,"attribute_count":count,"next_attribute_offset":if next<count {Some(next)} else {None},"attributes_limited":next<count,"id_type":"decimal string","time_type":"UTC Unix seconds including fractional seconds","coordinates":"WGS84 DD","null_location":"no point location; polygons may use explicitly derived surface centers, labelled by location_kind","geometry":"OGC WKT, WGS84 X=longitude/Y=latitude; original Z/M retained, not used as height/time"}),
                 )
             }
             "events" | "attribute_table" | "query" => {
@@ -1580,7 +1581,7 @@ impl Engine {
                     .measurement
                     .as_ref()
                     .is_some_and(|m| m.latest_per_entity);
-                let cte = format!("WITH visible_shapes AS (SELECT e.id,e.id_key,e.entity,e.time,e.geometry_wkt,e.value,o.pos,ROW_NUMBER() OVER (PARTITION BY e.entity ORDER BY e.time DESC,e.id_key DESC) AS recency FROM {table} o JOIN events e ON e.r=o.r WHERE e.geometry_wkt IS NOT NULL AND (e.lat IS NULL OR json_extract(e.payload,'$.location_kind')='polygon-centroid'))");
+                let cte = format!("WITH visible_shapes AS (SELECT e.id,e.id_key,e.entity,e.time,e.geometry_wkt,e.value,o.pos,ROW_NUMBER() OVER (PARTITION BY e.entity ORDER BY e.time DESC,e.id_key DESC) AS recency FROM {table} o JOIN events e ON e.r=o.r WHERE e.geometry_wkt IS NOT NULL AND (e.lat IS NULL OR ({LOCATION_KIND_SQL})='{SHAPE_CENTER_KIND}'))");
                 let condition = if latest { "WHERE recency=1" } else { "" };
                 let count: usize = s
                     .store
@@ -1806,10 +1807,10 @@ impl Engine {
                 };
                 let mut bytes = Vec::with_capacity(rows.len() * stride);
                 let mut ids = vec![];
-                let mut centroid_ids = vec![];
+                let mut shape_center_ids = vec![];
                 for e in rows {
-                    if e.location_kind.as_deref() == Some("polygon-centroid") {
-                        centroid_ids.push(e.id.to_string());
+                    if e.location_kind.as_deref() == Some(SHAPE_CENTER_KIND) {
+                        shape_center_ids.push(e.id.to_string());
                     }
                     bytes.extend_from_slice(&e.lon.unwrap().to_le_bytes());
                     bytes.extend_from_slice(&e.lat.unwrap().to_le_bytes());
@@ -1850,7 +1851,7 @@ impl Engine {
                     unlocated_count,
                     inferred_ids: inferred_ids.iter().map(u64::to_string).collect(),
                     inferred_markers: inferred_metadata,
-                    centroid_ids,
+                    shape_center_ids,
                     lod: count + unlocated_count > budget,
                     max_points: budget,
                     sampling: "uniform time-order representatives plus selected evidence".into(),
@@ -2204,7 +2205,7 @@ impl Engine {
                             }
                             if args["changes"].get("geometry_wkt").is_some() {
                                 next.location_kind = None;
-                                next.derive_polygon_centroid()?;
+                                next.derive_shape_center()?;
                             } else if next.geometry_wkt.is_none() {
                                 next.location_kind = None;
                             }
@@ -2414,7 +2415,17 @@ impl Engine {
                                 scene.chart_presets =
                                     serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
                             }
-                            "display" => patch_scene_option(&mut scene.display, v)?,
+                            "display" => {
+                                let mut patch = v.clone();
+                                if let Some(fields) = patch.as_object_mut() {
+                                    for key in crate::display::LEGACY_SHOW_SHAPE_CENTER_KEYS {
+                                        if let Some(legacy) = fields.remove(key) {
+                                            fields.entry("show_shape_centers").or_insert(legacy);
+                                        }
+                                    }
+                                }
+                                patch_scene_option(&mut scene.display, &patch)?;
+                            }
                             "focus" => scene.focus = v.as_f64(),
                             "bounds" => {
                                 scene.bounds = Some(

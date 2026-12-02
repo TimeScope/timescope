@@ -22,7 +22,7 @@ pub struct Context {
     pub located_entity_count: u64,
     pub temporal_tracks: u64,
     pub spatial_tracks: u64,
-    pub derived_centroids: u64,
+    pub derived_shape_centers: u64,
     pub time_bounds: [Option<f64>; 2],
     pub recommendations: Vec<Recommendation>,
     pub semantics: String,
@@ -46,13 +46,13 @@ pub fn context(
         reason: reason.into(),
         required_parameters: params.iter().map(|s| s.to_string()).collect(),
     };
-    serde_json::to_value(Context {revision,scope:scope.into(),event_count:count,located_count:located,missing_locations:count-located,located_entity_count:entities,temporal_tracks:tracks,spatial_tracks,derived_centroids:derived,time_bounds:[start,end],recommendations:vec![
+    serde_json::to_value(Context {revision,scope:scope.into(),event_count:count,located_count:located,missing_locations:count-located,located_entity_count:entities,temporal_tracks:tracks,spatial_tracks,derived_shape_centers:derived,time_bounds:[start,end],recommendations:vec![
  rec("Gaps",tracks>0,"Requires at least one entity with two different timestamps.",&["gap_s"]),
  rec("Speed",spatial_tracks>0,"Track travel speed between located events; not a wind-speed attribute.",&["speed_kmh"]),
  rec("Stationary",spatial_tracks>0,"Located observations of an entity across time; review radius and duration.",&["radius_m","duration_s"]),
  rec("Proximity",located>=2 && entities>=2,"Requires located events from different entities; review distance and time tolerance.",&["radius_m","tolerance_s"]),
  rec("Clusters",located>=3,"At least three located events; the chosen minimum cluster size may require more.",&["radius_m","tolerance_s","min_cluster"])
- ],semantics:"Selected scope intersects current workspace filters. Eligibility indicates usable inputs, not a promise of findings. Spatial analyses use point locations, including explicitly derived polygon centroids; unknown locations stay unknown. Thresholds need domain judgement.".into()}).unwrap()
+ ],semantics:"Selected scope intersects current workspace filters. Eligibility indicates usable inputs, not a promise of findings. Spatial analyses use point locations, including explicitly derived shape centers; unknown locations stay unknown. Thresholds need domain judgement.".into()}).unwrap()
 }
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

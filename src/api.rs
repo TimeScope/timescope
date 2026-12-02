@@ -49,7 +49,7 @@ pub struct PackedRender {
     pub located_count: usize,
     pub unlocated_count: usize,
     pub inferred_ids: Vec<String>,
-    pub centroid_ids: Vec<String>,
+    pub shape_center_ids: Vec<String>,
     pub inferred_markers: Vec<InferredMarker>,
     pub rendered_count: usize,
     pub lod: bool,

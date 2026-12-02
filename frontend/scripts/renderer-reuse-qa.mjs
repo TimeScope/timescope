@@ -43,7 +43,7 @@ try {
             -80 + Math.floor((i % 100) / 10) * 0.12 + Math.cos(i / 100) * 0.01,
           value: i % 101,
           inferred: i % 1000 === 0,
-          centroid: i % 997 === 0,
+          shapeCenter: i % 997 === 0,
         }));
         const bounds = [-80.1, 29.9, -78.7, 31.3];
         const times = [epoch, epoch + (count / 100) * 60];

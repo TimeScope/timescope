@@ -271,7 +271,7 @@ def scene(mode,bounds,camera=None):
                 entity_colors=colors,table_attributes=True,table_open=False,
                 playback_fade=False,playback_fade_amount=0,
                 display=dict(mode='points',show_points=True,show_tracks=False,show_trails=False,
-                             show_centroids=False,spatial_culling=False,point_scale=1.5,bloom=False))
+                             show_shape_centers=False,spatial_culling=False,point_scale=1.5,bloom=False))
 
 
 def saved(name,sc,filter=None):

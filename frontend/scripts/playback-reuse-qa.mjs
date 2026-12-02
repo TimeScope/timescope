@@ -121,7 +121,7 @@ try {
         mode: "points",
         bloom: false,
         show_points: true,
-        show_centroids: true,
+        show_shape_centers: true,
         show_tracks: tracks,
         show_trails: tracks,
         trail_pixels: 0,
@@ -141,7 +141,7 @@ try {
           -80 + Math.floor((i % 400) / 20) * 0.04 + Math.cos(i / 100) * 0.002,
         value: i % 101,
         inferred: i % 97 === 0,
-        centroid: i % 997 === 0,
+        shapeCenter: i % 997 === 0,
       }));
       const bounds = [-80.1, 29.9, -79.1, 30.9];
       const names = Array.from({ length: 100 }, (_, i) => `Entity ${i}`);
@@ -737,7 +737,7 @@ try {
       });
     }
   }
-  // Field/shape edits, centroid visibility, shrink-to-empty and recovery must
+  // Field/shape edits, center visibility, shrink-to-empty and recovery must
   // remain correct when they invalidate resident slots or rendering semantics.
   if (!baseline && !loadOnly && !paired)
     report.invalidation = await page.evaluate(async () => {
@@ -799,10 +799,10 @@ try {
         }
       };
       checkPositions();
-      v.setDisplayOptions({ ...v.display, show_centroids: false });
+      v.setDisplayOptions({ ...v.display, show_shape_centers: false });
       window.__renderPlayback();
-      if (v.renderPoints.some((p) => p.centroid))
-        throw Error("Hidden centroid remained in renderer");
+      if (v.renderPoints.some((p) => p.shapeCenter))
+        throw Error("Hidden center remained in renderer");
       checkPositions();
       v.setPlayback(false);
       await v.recoverRenderer(true);

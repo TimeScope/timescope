@@ -313,6 +313,13 @@ fn large_scope_is_complete_and_matrix_budget_never_silently_samples() {
     assert_eq!(prepared["prepared_count"], 100);
     assert_eq!(prepared["evaluated_count"], 100);
     assert!(rows(&e, &prepared).iter().all(|r| r["event_id"].is_null()));
+    assert_eq!(
+        prepared["summary"]["centers_in_transformed_units"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 #[test]

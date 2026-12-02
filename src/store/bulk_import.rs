@@ -202,7 +202,7 @@ mod tests {
                     e.geometry_wkt = Some("POLYGON((-74 40,-73 40,-73 41,-74 40))".into());
                     e.lat = None;
                     e.lon = None;
-                    e.derive_polygon_centroid().unwrap();
+                    e.derive_shape_center().unwrap();
                 }
                 e
             })

@@ -83,7 +83,7 @@ def run(config,new):
 configs=[{'id':'100k-map','count':100000,'mode':'map','file':'chronoscope-vfx-local/.qa/full-app-2026-10-30/browser/full-app-vfx.chronoscope'},
  {'id':'global-altitude','count':46208,'mode':'globe','altitude':True,'gap':2,'file':'chronoscope-interactions-local/samples/starlink-128-predicted-orbits-2024.chronoscope'},
  {'id':'mixed-heatmap','count':50713,'mode':'map','file':'chronoscope-interactions-local/samples/nasa-firms-south-america-2026-10.chronoscope','display':{'mode':'heatmap','heat_weight':'value','heat_max':300,'heat_radius':18,'show_tracks':False,'spatial_culling':False,'bloom':True}},
- {'id':'polygons','count':200,'mode':'map','rich':True,'file':'chronoscope-interactions-local/.qa/interactions/browser/polygons.chronoscope','display':{'show_centroids':False,'show_points':False,'show_tracks':False,'spatial_culling':False}}]
+ {'id':'polygons','count':200,'mode':'map','rich':True,'file':'chronoscope-interactions-local/.qa/interactions/browser/polygons.chronoscope','display':{'show_shape_centers':False,'show_points':False,'show_tracks':False,'spatial_culling':False}}]
 try:
  for config in configs:
   for new in [False,True]:

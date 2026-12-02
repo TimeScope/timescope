@@ -305,7 +305,7 @@ try {
         lon: -85 + (i % 100) * 0.01,
         time: epoch + i * 2,
         inferred: false,
-        centroid: false,
+        shapeCenter: false,
       }));
       await v.setData(
         points,
@@ -503,7 +503,7 @@ try {
         time: epoch + 100 + i * 30,
         entity: 0,
         inferred: i === 0,
-        centroid: false,
+        shapeCenter: false,
       }));
       await v.setData(
         points,

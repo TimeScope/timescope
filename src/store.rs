@@ -16,6 +16,10 @@ pub mod statistics;
 mod summary;
 mod validation;
 
+// Indexed workspaces can retain the original serialized location kind.
+pub(crate) const LOCATION_KIND_SQL: &str =
+    "CASE WHEN json_extract(e.payload,'$.location_kind') IN ('polygon-centroid','shape-centroid') THEN 'shape-center' ELSE json_extract(e.payload,'$.location_kind') END";
+
 // Opt-in coarse profiling, compiled to no work in normal optimized builds.
 struct OpenProfile {
     #[cfg(feature = "performance-open-profile")]
@@ -630,11 +634,11 @@ impl DataStore {
             while let Some(row) = rows.next().map_err(err)? {
                 let text: String = row.get(0).map_err(err)?;
                 let mut event = decode_event(&text)?;
-                event.derive_polygon_centroid()?;
+                event.derive_shape_center()?;
                 if event.location_kind.is_some() {
                     bytes += text.len();
                     if bytes > 64 * 1024 * 1024 {
-                        return Err("RESOURCE_LIMIT: geometry centroid migration exceeds 64 MiB; migrate in smaller workspaces".into());
+                        return Err("RESOURCE_LIMIT: shape center migration exceeds 64 MiB; migrate in smaller workspaces".into());
                     }
                     upgrades.push(event);
                 }
@@ -644,14 +648,14 @@ impl DataStore {
             if !upgrades.is_empty() {
                 store
                     .connection
-                    .execute_batch("SAVEPOINT centroid_upgrade")
+                    .execute_batch("SAVEPOINT center_upgrade")
                     .map_err(err)?;
                 for event in upgrades {
                     store.insert(&event)?;
                 }
                 store
                     .connection
-                    .execute_batch("RELEASE centroid_upgrade")
+                    .execute_batch("RELEASE center_upgrade")
                     .map_err(err)?;
                 project.version = 7;
             }
@@ -659,7 +663,7 @@ impl DataStore {
         project.version = 7;
         project.time_resolution = "fractional_second".into();
         store.set_selection(&project.selected)?;
-        profile.lap("centroid_migration_and_selection");
+        profile.lap("center_migration_and_selection");
         Ok((store, project))
     }
     pub fn projected_page(
@@ -684,7 +688,7 @@ impl DataStore {
                     "altitude_reference" => "json_extract(e.payload,'$.altitude.reference')".to_owned(),
                     "time_utc" => "utc_time(e.time)".to_owned(),
                     "year_utc" => "utc_year(e.time)".to_owned(),
-                    "location_kind" => "json_extract(e.payload,'$.location_kind')".to_owned(),
+                    "location_kind" => LOCATION_KIND_SQL.to_owned(),
                     "attrs" | "tags" => {
                         json_fields.push(expressions.len());
                         format!("json_extract(e.payload,'$.{name}')")
@@ -1009,7 +1013,7 @@ impl DataStore {
         let e = if e.geometry_wkt.is_some() && e.location().is_none() {
             normalized = {
                 let mut event = e.clone();
-                event.derive_polygon_centroid()?;
+                event.derive_shape_center()?;
                 event
             };
             &normalized
@@ -1138,8 +1142,14 @@ impl DataStore {
             )
             .map_err(err)
     }
-    pub fn has_centroids(&self) -> Result<bool, String> {
-        self.connection.query_row("SELECT EXISTS(SELECT 1 FROM events INDEXED BY events_geometry WHERE geometry_wkt IS NOT NULL AND json_extract(payload,'$.location_kind')='polygon-centroid')",[],|r|r.get(0)).map_err(err)
+    pub fn has_shape_centers(&self) -> Result<bool, String> {
+        self.connection
+            .query_row(
+                &format!("SELECT EXISTS(SELECT 1 FROM events e INDEXED BY events_geometry WHERE e.geometry_wkt IS NOT NULL AND ({LOCATION_KIND_SQL})=?1)"),
+                [SHAPE_CENTER_KIND],
+                |r| r.get(0),
+            )
+            .map_err(err)
     }
     pub fn time_bounds(&self) -> Result<(f64, f64), String> {
         self.connection
@@ -1243,7 +1253,7 @@ impl DataStore {
             "altitude_reference" => {
                 "coalesce(json_extract(e.payload,'$.altitude.reference'),'')".into()
             }
-            "location_kind" => "coalesce(json_extract(e.payload,'$.location_kind'),'')".into(),
+            "location_kind" => format!("coalesce({LOCATION_KIND_SQL},'')"),
             _ => {
                 args.push(SqlValue::Text(
                     field.strip_prefix("attribute:").unwrap_or(field).into(),
@@ -2411,7 +2421,7 @@ fn compact_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
         .transpose()?;
     Ok(Event {
         altitude,
-        location_kind: row.get(7)?,
+        location_kind: normalize_location_kind(row.get(7)?),
         id,
         entity: row.get(1)?,
         time: row.get(2)?,

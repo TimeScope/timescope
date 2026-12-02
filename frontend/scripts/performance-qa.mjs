@@ -274,7 +274,7 @@ try {
       entity: i % 83,
       value: i % 10,
       inferred: false,
-      centroid: false,
+      shapeCenter: false,
     }));
     await v.setData(points, v.names, [-100, 20, -60, 40], [v.lo, v.hi]);
     v.fit();

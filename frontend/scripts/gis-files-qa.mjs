@@ -417,7 +417,7 @@ try {
     "Portable GIS workspace reopens all formats and packaged model/tile assets",
     {},
   );
-  // Hide reference layers to inspect polygon Events and their centroid track independently.
+  // Hide reference layers to inspect polygon Events and their center track independently.
   for (const layer of (await api("gis_layers")).layers)
     await api("gis_set", { id: layer.id, enabled: false });
   await api("view_set", {
@@ -426,7 +426,7 @@ try {
     display: {
       mode: "points",
       show_points: true,
-      show_centroids: true,
+      show_shape_centers: true,
       show_tracks: true,
       trail_gap_minutes: 0,
     },
@@ -440,29 +440,32 @@ try {
     const v = window.__chronoscope.view;
     return {
       points: v.points.length,
-      centroids: v.points.filter((p) => p.centroid).length,
+      centers: v.points.filter((p) => p.shapeCenter).length,
       polygons: v.geometryFeatures.length,
       tracks: v.trails.length,
     };
   });
-  assert.equal(polygons.centroids, 2);
+  assert.equal(polygons.centers, 2);
   assert.equal(polygons.polygons, 2);
   assert(polygons.tracks > 0);
-  await shot("polygon-events-time-centroids");
+  await shot("polygon-events-time-centers");
   check(
-    "Timed polygons retain full geometry plus centroid circles and entity tracks",
+    "Timed polygons retain full geometry plus center circles and entity tracks",
     polygons,
   );
   await page.click('[data-tab="views"]');
-  await page.uncheck("#display-centroids");
+  const shapeCenters = page.getByRole("checkbox", {
+    name: "Shape center markers and tracks",
+  });
+  await shapeCenters.uncheck();
   await page.waitForFunction(
-    () => !window.__chronoscope.captureScene().display.show_centroids,
+    () => !window.__chronoscope.captureScene().display.show_shape_centers,
   );
   await refresh();
   assert.equal(
     await page.evaluate(
       () =>
-        window.__chronoscope.view.renderPoints.filter((p) => p.centroid).length,
+        window.__chronoscope.view.renderPoints.filter((p) => p.shapeCenter).length,
     ),
     0,
   );
@@ -472,12 +475,18 @@ try {
     ),
     2,
   );
-  check("Centroid markers/tracks can be hidden while polygons remain", {});
-  await page.check("#display-centroids");
+  check("Center markers/tracks can be hidden while polygons remain", {});
+  await shapeCenters.check();
   await page.waitForFunction(
-    () => window.__chronoscope.captureScene().display.show_centroids,
+    () => window.__chronoscope.captureScene().display.show_shape_centers,
   );
   await refresh();
+  await page.keyboard.press("F1");
+  await page.getByRole("textbox", { name: "Search help topics" }).fill("shape centers");
+  await page.getByText("GIS files and shape centers", { exact: true }).waitFor();
+  assert.match(await page.locator(".help-guide").innerText(), /Shape center markers and tracks/);
+  await page.keyboard.press("Escape");
+  check("The user guide uses the Shape center name", {});
   const density = await page.evaluate(() => ({
     entities: [...document.querySelectorAll("#entities .entity")].map(
       (e) => e.getBoundingClientRect().height,

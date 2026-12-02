@@ -181,7 +181,7 @@ fn malformed_crs_archives_and_escape_paths_leave_workspace_unchanged() {
         .is_err());
 }
 #[test]
-fn polygon_centroid_events_keep_shapes_render_markers_and_cluster_exactly() {
+fn shape_center_events_keep_shapes_render_markers_and_cluster_exactly() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let preview = invoke(
@@ -201,7 +201,7 @@ fn polygon_centroid_events_keep_shapes_render_markers_and_cluster_exactly() {
         .iter()
         .find(|e| e["entity"] == "Storm zone")
         .unwrap();
-    assert_eq!(polygon["location_kind"], "polygon-centroid");
+    assert_eq!(polygon["location_kind"], "shape-center");
     assert!(polygon["geometry_wkt"]
         .as_str()
         .unwrap()
@@ -209,11 +209,11 @@ fn polygon_centroid_events_keep_shapes_render_markers_and_cluster_exactly() {
     assert!(polygon["lat"].is_number());
     let packed = invoke(&e, "render_data", json!({}));
     assert_eq!(packed["located_count"], 3);
-    assert_eq!(packed["centroid_ids"].as_array().unwrap().len(), 2);
+    assert_eq!(packed["shape_center_ids"].as_array().unwrap().len(), 2);
     let shapes = invoke(&e, "render_geometries", json!({}));
     assert_eq!(
         shapes["count"], 2,
-        "centroid markers do not replace polygon geometry"
+        "center markers do not replace polygon geometry"
     );
     let grid = invoke(
         &e,
@@ -229,6 +229,83 @@ fn polygon_centroid_events_keep_shapes_render_markers_and_cluster_exactly() {
             .sum::<u64>(),
         3
     );
+}
+
+#[test]
+fn shape_centers_read_legacy_workspace_data_and_display_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let preview = invoke(
+        &e,
+        "import_preview",
+        json!({"path":sample("events.geojson")}),
+    );
+    invoke(
+        &e,
+        "import_commit",
+        json!({"import_id":preview["import_id"],"mapping":preview["sheets"][0]["mapping"]}),
+    );
+    invoke(&e, "gis_load", json!({"path":sample("timed-zones.kml")}));
+    for (old_setting, old_kind) in [
+        ("show_centroids", "polygon-centroid"),
+        ("show_shape_centroids", "shape-centroid"),
+    ] {
+        let display = invoke(
+            &e,
+            "view_set",
+            json!({"display":{"show_shape_centers":true,"show_tracks":false}}),
+        );
+        assert_eq!(display["scene"]["display"]["show_shape_centers"], true);
+        let display = invoke(&e, "view_set", json!({"display":{(old_setting):false}}));
+        assert_eq!(display["scene"]["display"]["show_shape_centers"], false);
+        assert_eq!(display["scene"]["display"]["show_tracks"], false);
+        assert!(display["scene"]["display"].get(old_setting).is_none());
+
+        let path = dir.path().join(format!("{old_kind}.timescope"));
+        assert_eq!(
+            invoke(&e, "save", json!({"path":path}))["format"],
+            "sqlite_v3"
+        );
+        {
+            let connection = rusqlite::Connection::open(&path).unwrap();
+            assert_eq!(
+                connection
+                    .execute(
+                        "UPDATE events SET payload=json_set(payload,'$.location_kind',?1) WHERE json_extract(payload,'$.location_kind')='shape-center'",
+                        [old_kind],
+                    )
+                    .unwrap(),
+                2
+            );
+            connection
+                .execute(
+                    "UPDATE meta SET value=replace(value,'\"show_shape_centers\"',?1) WHERE key='project'",
+                    [json!(old_setting).to_string()],
+                )
+                .unwrap();
+        }
+        let reopened = engine(&dir.path().join(old_kind));
+        let open = invoke(&reopened, "open", json!({"path":path}));
+        assert_eq!(open["scene"]["display"]["show_shape_centers"], false);
+        let packed = invoke(&reopened, "render_data", json!({}));
+        assert_eq!(packed["shape_center_ids"].as_array().unwrap().len(), 2);
+        let shapes = invoke(&reopened, "render_geometries", json!({}));
+        assert_eq!(shapes["count"], 2);
+        let context = invoke(&reopened, "analysis_context", json!({}));
+        assert_eq!(context["derived_shape_centers"], 2);
+        for args in [json!({}), json!({"fields":["location_kind"]})] {
+            let events = invoke(&reopened, "events", args);
+            assert_eq!(
+                events["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|event| event["location_kind"] == "shape-center")
+                    .count(),
+                2
+            );
+        }
+    }
 }
 
 #[test]

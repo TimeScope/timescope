@@ -36,7 +36,7 @@ Results are included in the portable `.chronoscope` SQLite project, with content
 | `welch_t` | Two independent cohort means, unequal variances, confidence interval | average, accurate, statrs Student-t |
 | `chi_square` | Contingency independence, expected-cell diagnostics, Cramér's V | SQLite, statrs Chi-squared |
 | `regression` | OLS with intercept, coefficients, residuals, in-sample R²/RMSE | linfa-linear |
-| `kmeans` | Seeded feature clustering, scaling, centroids, sizes, assignments | linfa-clustering, rand_xoshiro |
+| `kmeans` | Seeded feature clustering, scaling, centers, sizes, assignments | linfa-clustering, rand_xoshiro |
 | `pca` | Components, embeddings and variance relative to total input variance | linfa-reduction |
 | `periodicity` | Regular-bucket, mean-centered FFT spectral candidates | RustFFT |
 | `graph` | Explicit directed relationship degrees, weak components, degree ranking | petgraph |
@@ -88,7 +88,7 @@ Preparation supports exact `count`, `sum`, `mean`, `min`, `max` metrics, with 1�
 - Inferential tests assume independent observations. Repeated entities, spatial/temporal dependence, biased samples and multiple testing need a suitable analysis design. Warnings do not establish significance or causality. Regression diagnostics are in-sample, without held-out accuracy claims. No trained-model deployment format is promised.
 - Feature K-means rejects canonical or obviously named longitude/latitude columns. It is not a geodesic spatial clustering tool. Coordinate aliases cannot establish units automatically; use existing metric spatial analyses for geographic proximity.
 - Time comparison windows are UTC fractional-second **[start, end)**. Rolling windows cover observed calendar buckets; missing buckets are not silently filled. FFT requires explicit zero-fill when buckets are missing. Its peaks are candidates, not a significance test.
-- Trajectories use consecutive located Event anchors, disclose same-time conflicts and span missing-location gaps. Polygon-centroid anchors remain derived point locations; track distance is not polygon perimeter.
+- Trajectories use consecutive located Event anchors, disclose same-time conflicts and span missing-location gaps. Shape center anchors remain derived point locations; track distance is not polygon perimeter.
 
 Chart previews currently cover the displayed result page, with explicit labels. Group selection and thematic map/track recoloring are not automatically inferred from a statistical output. Arbitrary joins, unrestricted transformations, survival/causal models, model export and additional specialist methods remain future capabilities; the registry advertises only methods that execute today.
 

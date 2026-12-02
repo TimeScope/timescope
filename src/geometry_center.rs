@@ -1,4 +1,4 @@
-//! Area-weighted surface centroid, not an observed position or an interior-point guarantee.
+//! Area-weighted surface center, not an observed position or an interior-point guarantee.
 //! Integrate vector area on the WGS84 authalic sphere. WGS84 geodesic edges
 //! are densified to <=25 km before mapping; holes subtract, multipart areas add.
 use crate::geometry::Shape;
@@ -102,16 +102,16 @@ fn ring(points: &[[f64; 2]]) -> Option<[f64; 3]> {
     }
     Some(result)
 }
-type CentroidCache = VecDeque<(String, Option<[f64; 2]>)>;
-static CENTROIDS: OnceLock<Mutex<CentroidCache>> = OnceLock::new();
-pub fn centroid(shape: &Shape) -> Option<[f64; 2]> {
+type CenterCache = VecDeque<(String, Option<[f64; 2]>)>;
+static CENTERS: OnceLock<Mutex<CenterCache>> = OnceLock::new();
+pub fn center(shape: &Shape) -> Option<[f64; 2]> {
     if shape.polygons.is_empty() || !shape.lines.is_empty() || !shape.points.is_empty() {
         return None;
     }
     // Key by exact coordinate content, so modified shapes cannot reuse a stale
-    // centroid. Do the expensive geodesic integration outside the mutex.
+    // center. Do the expensive geodesic integration outside the mutex.
     let key = serde_json::to_string(&shape.polygons).ok()?;
-    let cache = CENTROIDS.get_or_init(|| Mutex::new(VecDeque::new()));
+    let cache = CENTERS.get_or_init(|| Mutex::new(VecDeque::new()));
     if let Ok(entries) = cache.lock() {
         if let Some((_, result)) = entries.iter().find(|(k, _)| k == &key) {
             return *result;
@@ -155,7 +155,7 @@ fn integrate(shape: &Shape) -> Option<[f64; 2]> {
 mod tests {
     use super::*;
     fn c(wkt: &str) -> [f64; 2] {
-        centroid(&crate::geometry::parse(wkt).unwrap()).unwrap()
+        center(&crate::geometry::parse(wkt).unwrap()).unwrap()
     }
     #[test]
     fn equatorial_symmetry_and_reversal() {
@@ -187,7 +187,7 @@ mod tests {
         assert!((p[0].abs() - 180.).abs() < 1e-9 && p[1].abs() < 1e-9);
     }
     #[test]
-    fn repeated_boundaries_and_mutated_copies_do_not_share_stale_centroids() {
+    fn repeated_boundaries_and_mutated_copies_do_not_share_stale_centers() {
         let text = "POLYGON((-1 -1,1 -1,1 1,-1 1,-1 -1))";
         let original = c(text);
         let mut moved = crate::geometry::parse(text).unwrap();
@@ -198,13 +198,13 @@ mod tests {
                 }
             }
         }
-        let next = centroid(&moved).unwrap();
+        let next = center(&moved).unwrap();
         assert!((next[0] - 10.).abs() < 1e-8);
         assert_eq!(original, c(text));
         assert!(crate::geometry::parse("POLYGON((0 0,2 2,0 2,2 0,0 0))").is_err());
     }
     #[test]
-    fn lines_have_no_polygon_centroid() {
-        assert!(centroid(&crate::geometry::parse("LINESTRING(1 2,3 4)").unwrap()).is_none());
+    fn lines_have_no_shape_center() {
+        assert!(center(&crate::geometry::parse("LINESTRING(1 2,3 4)").unwrap()).is_none());
     }
 }

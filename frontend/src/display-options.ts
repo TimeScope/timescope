@@ -1,7 +1,10 @@
 import type { EngineContracts } from "./contracts";
 
 export type DisplayOptions = Required<
-  NonNullable<EngineContracts["view_set"]["args"]["display"]>
+  Omit<
+    NonNullable<EngineContracts["view_set"]["args"]["display"]>,
+    "show_centroids" | "show_shape_centroids"
+  >
 >;
 export const defaultDisplay: DisplayOptions = {
   mode: "auto",
@@ -12,7 +15,7 @@ export const defaultDisplay: DisplayOptions = {
   partition: "all",
   spatial_culling: true,
   show_points: true,
-  show_centroids: true,
+  show_shape_centers: true,
   point_scale: 1,
   track_opacity: 0.25,
   trail_opacity: 0.25,

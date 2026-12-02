@@ -1249,7 +1249,7 @@ export class SpaceTimeView {
           p.altitude?.meters === q.altitude?.meters &&
           p.altitude?.reference === q.altitude?.reference &&
           p.inferred === q.inferred &&
-          p.centroid === q.centroid
+          p.shapeCenter === q.shapeCenter
         );
       });
     if (same && !this.residentRepresentationDirty) return false;
@@ -1434,11 +1434,11 @@ export class SpaceTimeView {
     // Bound transient history separately from the current event packet.
     this.pruneFades(now);
     const renderPoints =
-      this.display.show_centroids && !this.physicalAltitude
+      this.display.show_shape_centers && !this.physicalAltitude
         ? this.points
         : this.points.filter(
             (p) =>
-              (this.display.show_centroids || !p.centroid) &&
+              (this.display.show_shape_centers || !p.shapeCenter) &&
               this.altitudeVisible(p),
           );
     const nextPointById = new Map(this.points.map((p) => [p.id, p]));
@@ -1477,7 +1477,7 @@ export class SpaceTimeView {
         const p = nextPointById.get(id);
         if (
           !p ||
-          (!this.display.show_centroids && p.centroid) ||
+          (!this.display.show_shape_centers && p.shapeCenter) ||
           this.markerBucket(p, now) !== this.residentMarkerBucket(glyph)
         ) {
           glyph.show = false;
@@ -2856,7 +2856,7 @@ export class SpaceTimeView {
     if (
       previous.point_scale !== options.point_scale ||
       previous.show_points !== options.show_points ||
-      previous.show_centroids !== options.show_centroids
+      previous.show_shape_centers !== options.show_shape_centers
     )
       this.rebuild(true);
     else {
@@ -2904,7 +2904,7 @@ export class SpaceTimeView {
     );
     if(picked)return picked;
     // A zoom/legacy camera may put the center ray into space. Orbit around the
-    // Earth below the current camera, never an unrelated dataset's centroid.
+    // Earth below the current camera, never an unrelated dataset's center.
     if(this.mode === "globe") {
       const ground=Ellipsoid.WGS84.scaleToGeodeticSurface(this.camera.positionWC);
       if(ground)return ground;
@@ -4606,7 +4606,7 @@ export class SpaceTimeView {
           if (id?.kind === "cluster")
             this.tooltip.textContent = `${id.bin.count.toLocaleString()} events · click to zoom; Shift-click selects evidence`;
           else if (point)
-            this.tooltip.textContent = `${(this.resident ? this.residentNames : this.names)[point.entity] || "Event"} · ${time(point.time)} UTC${point.inferred ? " · Location unknown · inferred display position" : point.centroid ? " · Polygon centroid (derived surface location)" : ""}`;
+            this.tooltip.textContent = `${(this.resident ? this.residentNames : this.names)[point.entity] || "Event"} · ${time(point.time)} UTC${point.inferred ? " · Location unknown · inferred display position" : point.shapeCenter ? " · Shape center (derived surface location)" : ""}`;
           else return;
           canvas.style.cursor = "pointer";
           this.tooltip.style.left = `${Math.min(this.host.clientWidth - 240, x + 14)}px`;
