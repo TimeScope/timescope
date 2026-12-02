@@ -114,9 +114,15 @@ try {
         right: rect(".inspector"),
       };
     });
+  const verifyPaneSpacing = ({ left, rail, legend }) => {
+    const gap = rail.x - left.right;
+    assert(gap > 0);
+    assert.equal(legend.x - rail.right, gap);
+  };
   const verifyPaneHeadings = async () => {
     await page.click("#legend .legend-toggle[aria-expanded=false]");
     const expanded = await geometry();
+    verifyPaneSpacing(expanded);
     assert.equal(expanded.legend.y, expanded.left.y);
     assert.equal(expanded.right.y, expanded.left.y);
     assert.equal(expanded.legendDivider, expanded.leftDivider);
@@ -125,7 +131,9 @@ try {
     assert.deepEqual(rail.slice(0, 2), ["1px", "solid"]);
     for (const divider of otherDividers) assert.deepEqual(divider, rail);
     await page.click("#legend .legend-toggle[aria-expanded=true]");
-    assert.equal((await geometry()).legend.y, expanded.legend.y);
+    const collapsed = await geometry();
+    verifyPaneSpacing(collapsed);
+    assert.equal(collapsed.legend.y, expanded.legend.y);
   };
   const original = await api("snapshot");
   let g = await geometry();
@@ -133,7 +141,6 @@ try {
   assert.equal(g.railDivider, g.leftDivider);
   await verifyPaneHeadings();
   assert(Math.abs(g.rail.right - g.scene.x) < 1);
-  assert(g.rail.x >= g.left.right && g.rail.x - g.left.right <= 7);
   assert(Math.abs(g.scene.height - g.workspace.height) < 1);
   assert.equal(await page.locator("#resize-timeline").count(), 0);
   assert.equal(
@@ -151,6 +158,7 @@ try {
   assert.equal(g.left.width, 44);
   assert.equal(g.rail.width, 24);
   assert.equal(g.railDivider, g.leftDivider);
+  verifyPaneSpacing(g);
   await page
     .getByRole("button", { name: "Expand left pane", exact: true })
     .click();
@@ -463,7 +471,7 @@ try {
   await page.click("#theme");
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   await verifyPaneHeadings();
-  check("Pane dividers and the Legend align and match in the standard layout and both Liquid Glass themes");
+  check("Pane dividers align and Legend spacing matches the sidebar gap in the standard layout and both Liquid Glass themes");
   const diagnostics = await page.evaluate(() =>
     window.__chronoscope.view.diagnostics(),
   );

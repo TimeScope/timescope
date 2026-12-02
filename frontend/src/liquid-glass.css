@@ -179,7 +179,7 @@
     border: 0;
     background: color-mix(in srgb, var(--glass-tint) 92%, var(--panel));
   }
-  #app .topbar > .toolbar-main, #app .notification-trigger,
+  #app .topbar > .toolbar-main,
   #app .workspace-resizable > :is(.sidebar, .inspector, .time-rail),
   #scene :is(.navigation-toolbar, .legend-panel, .time-elevation-popup, .measurement-legend) {
     background: var(--glass-fill);
@@ -195,7 +195,6 @@
     padding: 3px 9px 3px 6px;
     border-radius: 24px;
   }
-  #app .notification-trigger { width: 40px; height: 40px; border-radius: 50%; }
   #app .brand-mark {
     width: 34px;
     height: 34px;

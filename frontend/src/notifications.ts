@@ -37,6 +37,11 @@ export class NotificationCenter {
     this.closeButton = this.panel.querySelector('[aria-label="Close notifications"]')!;
     this.dismissAllButton = this.panel.querySelector("#notifications-dismiss-all")!;
     trigger.onclick = () => (this.isOpen ? this.close() : this.open());
+    const followTrigger = () => {
+      if (this.isOpen) this.positionPanel();
+    };
+    window.addEventListener("resize", followTrigger);
+    trigger.parentElement?.addEventListener("scroll", followTrigger);
     this.closeButton.onclick = () => this.close();
     this.dismissAllButton.onclick = () => {
       for (const n of this.entries.values()) {
@@ -82,7 +87,17 @@ export class NotificationCenter {
     for (const n of this.entries.values()) n.read = true;
     this.panel.hidden = false;
     this.paint();
+    this.positionPanel();
     this.closeButton.focus({ preventScroll: true });
+  }
+  private positionPanel() {
+    const bounds = this.trigger.getBoundingClientRect();
+    const left = Math.min(
+      bounds.right - this.panel.offsetWidth,
+      window.innerWidth - this.panel.offsetWidth - 12,
+    );
+    this.panel.style.left = `${Math.max(12, left)}px`;
+    this.panel.style.setProperty("--notifications-top", `${bounds.bottom + 8}px`);
   }
   close(focus = true) {
     this.panel.hidden = true;

@@ -327,14 +327,34 @@ try {
   check(
     "Recovery failures stay in notifications and retry clears resolved alerts without startup popups",
   );
-  for (const width of [900, 1440]) {
-    await page.setViewportSize({ width, height: 950 });
-    const rect = await page.locator("#notifications").boundingBox();
-    assert(
-      rect.x >= 0 && rect.x + rect.width <= width,
-      JSON.stringify({ width, rect }),
+  const trigger = page.locator(".toolbar-main > #backend + #notifications");
+  const panel = page.locator("#notifications-panel");
+  assert.equal(await trigger.count(), 1);
+  for (const glass of [false, true]) {
+    if (glass) await page.click("#toggle-liquid-glass");
+    await page.waitForFunction(
+      (glass) => document.documentElement.hasAttribute("data-liquid-glass") === glass,
+      glass,
     );
+    for (const width of [900, 1440]) {
+      await page.setViewportSize({ width, height: 950 });
+      if (await panel.isVisible())
+        await page.getByRole("button", { name: "Close notifications" }).click();
+      await page.locator("#backend").focus();
+      await page.keyboard.press("Tab");
+      assert(await trigger.evaluate((button) => button === document.activeElement));
+      await page.keyboard.press("Enter");
+      await panel.waitFor();
+      const bell = await trigger.boundingBox();
+      const popup = await panel.boundingBox();
+      assert(bell.x >= 0 && bell.x + bell.width <= width, JSON.stringify({ glass, width, bell }));
+      assert(popup.x >= 0 && popup.x + popup.width <= width);
+      assert(Math.abs(popup.y - (bell.y + bell.height + 8)) < 1);
+      const popupRight = Math.min(bell.x + bell.width, width - 12);
+      assert(Math.abs(popup.x + popup.width - popupRight) < 1);
+    }
   }
+  check("Notifications follows Reset in both toolbar styles and opens beneath the bell at narrow and wide widths");
   await page.screenshot({ path: path.join(out, "notifications-empty.png") });
   await page.close();
   const auto = path.join(out, "automatic");

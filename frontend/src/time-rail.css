@@ -1,12 +1,3 @@
-.workspace.workspace-resizable {
-  grid-template-columns:
-    var(--sidebar-column, var(--sidebar-size, 248px))
-    var(--sidebar-divider, 6px) var(--time-rail-size, 64px) minmax(0, 1fr)
-    var(--inspector-divider, 6px) var(
-      --inspector-column,
-      var(--inspector-size, 290px)
-    );
-}
 .workspace.time-rail-collapsed {
   --time-rail-size: 24px;
 }

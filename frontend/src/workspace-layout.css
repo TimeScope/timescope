@@ -3,9 +3,10 @@
   position: relative;
   --pane-heading-height: 36px;
   --pane-divider-color: var(--line);
+  --sidebar-gutter: 6px;
   grid-template-columns:
     var(--sidebar-column, var(--sidebar-size, 248px))
-    var(--sidebar-divider, 6px) var(--time-rail-size, 64px) minmax(0, 1fr)
+    var(--sidebar-gutter) var(--time-rail-size, 64px) minmax(0, 1fr)
     var(--inspector-divider, 6px) var(
       --inspector-column,
       var(--inspector-size, 290px)
@@ -13,7 +14,6 @@
 }
 .workspace.sidebar-collapsed {
   --sidebar-column: 44px;
-  --sidebar-divider: 0px;
 }
 .workspace.inspector-collapsed {
   --inspector-column: 44px;

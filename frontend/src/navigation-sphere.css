@@ -244,7 +244,7 @@
   display: none !important;
 }
 .scene-container > .legend {
-  left: 24px;
+  left: var(--sidebar-gutter);
   top: 0;
   max-width: min(210px, calc(100% - 116px));
 }

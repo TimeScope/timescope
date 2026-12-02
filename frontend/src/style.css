@@ -1983,7 +1983,7 @@ svg {
   padding: 4px 7px;
 }
 
-/* Keep notifications at the right edge while the rest of the toolbar scrolls. */
+/* Scroll the toolbar controls inside the outer header at narrow widths. */
 .topbar {
   overflow: visible;
 }
@@ -1993,6 +1993,7 @@ svg {
   gap: 5px;
   flex: 1 1 auto;
   min-width: 0;
+  padding: 3px 4px 3px 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
@@ -2002,7 +2003,6 @@ svg {
 }
 .notification-trigger {
   position: relative;
-  flex: 0 0 auto;
 }
 .renderer-status[data-warning="true"] {
   color: var(--selection-ink);
@@ -2052,8 +2052,8 @@ svg {
 }
 .notification-badge {
   position: absolute;
-  right: -4px;
-  top: -4px;
+  right: -2px;
+  top: -2px;
   min-width: 15px;
   padding: 1px 3px;
   border-radius: 10px;
@@ -2065,11 +2065,10 @@ svg {
 }
 .notifications-panel {
   position: fixed;
-  top: 56px;
-  right: 12px;
+  top: var(--notifications-top);
   z-index: 20;
   width: min(390px, calc(100vw - 24px));
-  max-height: calc(100dvh - 80px);
+  max-height: calc(100dvh - var(--notifications-top) - 12px);
   overflow: auto;
   background: var(--panel);
   color: var(--text);
