@@ -232,7 +232,7 @@ try {
       rasterMeshes: v.resources.status.tileCount,
       nativeImageryLayers: v.viewer.imageryLayers.length,
       nativeImageryTilesRequested: v.resources.status.imageryRequestedTiles,
-      status: document.querySelector("#status").textContent,
+      status: window.__chronoscope.statusMessage,
       toasts: [...document.querySelectorAll(".toast")].map(
         (e) => e.textContent,
       ),

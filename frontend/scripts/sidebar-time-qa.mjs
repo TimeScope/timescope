@@ -535,7 +535,7 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.id), "search");
   await page.keyboard.press("Escape");
   await entitiesIcon.click();
-  await page.locator("#status").click();
+  await page.locator(".brand-name").click();
   assert(await page.locator(".sidebar .pane-content").isHidden());
   await peek("sidebar", "entity");
   await page

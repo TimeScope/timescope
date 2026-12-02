@@ -772,6 +772,7 @@ export class SpaceTimeView {
     CreditDisplay.cesiumCredit = undefined!;
     this.viewer = new Viewer(this.host, {
       creditContainer: document.getElementById("cesium-credits") || undefined,
+      creditViewport: document.body,
       baseLayer: false,
       baseLayerPicker: false,
       animation: false,
@@ -2053,10 +2054,21 @@ export class SpaceTimeView {
     }
   }
   showCredits() {
-    // Activate Cesium’s existing attribution control without a second overlay.
-    document
-      .querySelector<HTMLElement>("#cesium-credits .cesium-credit-expand-link")
-      ?.click();
+    const link = document.querySelector<HTMLElement>(
+      "#cesium-credits .cesium-credit-expand-link",
+    );
+    if (!link || link.getAttribute("aria-expanded") === "true") return;
+    const previousFocus = document.activeElement;
+    // Cesium returns focus to its own link. Restore it to the app control
+    // instead because the built-in link is hidden.
+    const observer = new MutationObserver(() => {
+      if (link.getAttribute("aria-expanded") === "true") return;
+      observer.disconnect();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
+        previousFocus.focus({ preventScroll: true });
+    });
+    observer.observe(link, { attributeFilter: ["aria-expanded"] });
+    link.click();
   }
   private addFadeTrails(points: Point[], started: number) {
     if (!this.resourceLimits.fadeSegments) return;

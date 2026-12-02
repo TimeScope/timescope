@@ -229,7 +229,7 @@ try {
         .evaluate(() => ({
           count: window.__chronoscope?.snapshot?.count,
           busy: window.__chronoscope?.busy,
-          status: document.querySelector("#status")?.textContent,
+          status: window.__chronoscope?.statusMessage,
           modal: document.querySelector(".modal")?.textContent?.slice(0, 2000),
           text: document.body.innerText.slice(-4000),
         }))

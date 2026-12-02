@@ -247,7 +247,7 @@ try {
       state: await page.evaluate(() => ({
         points: window.__chronoscope.view.renderPoints.length,
         bounds: window.__chronoscope.view.visibleBounds(),
-        status: document.querySelector("#status")?.textContent,
+        status: window.__chronoscope.statusMessage,
       })),
     }),
   );

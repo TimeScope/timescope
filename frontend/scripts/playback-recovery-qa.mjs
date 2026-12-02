@@ -7,8 +7,8 @@ await withLocalApp('playback-recovery',async({page,api,root,pass})=>{
  await page.reload();
  await page.waitForFunction(()=>window.__chronoscope?.snapshot && !window.__chronoscope.busy);
  assert.equal(await page.locator('#vfx-smooth-playback, .smooth-playback-controls').count(),0);
- const layout=await page.evaluate(()=>({workspace:document.querySelector('.workspace').getBoundingClientRect().bottom,status:document.querySelector('.statusbar').getBoundingClientRect().top,rows:getComputedStyle(document.querySelector('#app')).gridTemplateRows.split(' ').length}));
- assert.equal(layout.rows,3);assert(Math.abs(layout.workspace-layout.status)<2);
+ const layout=await page.evaluate(()=>({workspace:document.querySelector('.workspace').getBoundingClientRect().bottom,viewport:innerHeight,rows:getComputedStyle(document.querySelector('#app')).gridTemplateRows.split(' ').length}));
+ assert.equal(layout.rows,2);assert.equal(layout.workspace,layout.viewport);
  await api('open',{path:path.join(root,'samples/starlink-128-predicted-orbits-2024.chronoscope')});
  const s=await api('snapshot',{compact:true}),[lo,hi]=s.time_bounds;
  await api('filter',{filter:{start:lo,end:lo+(hi-lo)*.2}});

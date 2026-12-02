@@ -5,7 +5,7 @@ const tips: Record<string, string> = {
   "display-mode":
     "Automatic uses exact-count clusters above 2,000 located events; points return as filters and zoom reduce matches.",
   "display-spacing":
-    "Requested cluster size in screen pixels. The engine may coarsen the grid to fit its bounded packet; the status bar shows actual cells.",
+    "Requested cluster size in screen pixels. The engine may use larger cells to stay within its rendering budget.",
   "display-time":
     "UTC start-time slab width in minutes. Zero chooses an automatic width in space-time; 2D/globe combine the current time window.",
   "display-partition":

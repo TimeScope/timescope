@@ -19,7 +19,7 @@
     --glass-wash: #ffffff80;
     --glass-shadow: 0 8px 24px #324b6630, 0 1px 4px #182d4628;
   }
-  .topbar, .statusbar, .workspace .sidebar, .workspace .inspector,
+  .topbar, .workspace .sidebar, .workspace .inspector,
   .workspace-resizable .timeline.time-rail {
     background: var(--glass-fill);
     border-color: var(--glass-edge);
@@ -117,7 +117,6 @@
     border-color: var(--glass-edge);
   }
   .table-tabs button, .table-header button, .si-chat-header button { border-radius: 8px; }
-  .status-dot { width: 6px; height: 6px; }
 
   .modal.demo-picker { width: min(960px, 94vw); padding: 22px; }
   .demo-picker > .modal-head { margin-bottom: 18px; }
@@ -144,7 +143,7 @@
     isolation: isolate;
     overflow: hidden;
     background: var(--canvas);
-    grid-template-rows: var(--bar-height) minmax(0, 1fr) 28px;
+    grid-template-rows: var(--bar-height) minmax(0, 1fr);
   }
   #app .workspace-resizable .center {
     container-type: normal;
@@ -172,12 +171,6 @@
     background: none;
     border: 0;
     box-shadow: none;
-  }
-  #app > .statusbar {
-    grid-area: 3 / 1;
-    position: relative;
-    border: 0;
-    background: color-mix(in srgb, var(--glass-tint) 92%, var(--panel));
   }
   #app .topbar > .toolbar-main,
   #app .workspace-resizable > :is(.sidebar, .inspector, .time-rail),

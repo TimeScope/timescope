@@ -230,7 +230,7 @@ small {
 #app {
   height: 100dvh;
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-rows: 48px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }
 .topbar {
@@ -282,12 +282,6 @@ small {
   overflow: hidden;
   white-space: nowrap;
   margin-left: 10px;
-}
-.status-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 .workspace {
   display: grid;
@@ -515,11 +509,6 @@ summary {
   position: absolute;
   inset: 0;
   overflow: hidden;
-}
-/* Full provider credits are available from Maps → Map servers → Map credits.
-   Provider-required inline credits stay visible on the canvas. */
-.scene-container .cesium-credit-expand-link {
-  display: none !important;
 }
 .scene-container canvas {
   position: absolute;
@@ -828,20 +817,6 @@ summary {
   display: block;
   height: 100%;
   border-radius: 2px;
-}
-.statusbar {
-  background: var(--panel);
-  border-top: 1px solid var(--line);
-  padding: 0 18px;
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  font-size: 9px;
-  color: var(--muted);
-  z-index: 5;
-}
-.statusbar .accent {
-  color: var(--accent);
 }
 .modal-backdrop {
   position: fixed;
@@ -1879,26 +1854,70 @@ svg {
 .table-panel .table-spacer {
   pointer-events: none;
 }
-.map-attribution {
+.scene-activity,
+.scene-credits {
+  position: absolute;
+  z-index: 5;
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-left: 10px;
-  color: var(--muted);
+  gap: 6px;
+  pointer-events: none;
+}
+.scene-activity {
+  bottom: 36px;
+  left: 50%;
+  z-index: 8;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  justify-content: center;
+}
+.scene-activity > button {
+  pointer-events: auto;
+}
+#task-progress:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.scene-credits {
+  right: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  justify-content: flex-end;
+  color: var(--text);
   font-size: 10px;
 }
-#cesium-credits {
-  display: flex;
-  flex-shrink: 0;
-  position: relative;
-  font-size: 10px;
+.map-attribution:not(:empty),
+#cesium-credits .cesium-widget-credits:has(.cesium-credit-logoContainer > *, .cesium-credit-textContainer > *) {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  pointer-events: auto;
 }
 #cesium-credits .cesium-widget-credits {
   position: static;
-  display: inline;
-  white-space: nowrap;
   color: inherit;
   text-shadow: none;
+}
+#cesium-credits .cesium-credit-expand-link {
+  display: none !important;
+}
+#cesium-credits :is(.cesium-credit-text, a) {
+  color: inherit;
+}
+#cesium-credits a:hover {
+  color: var(--accent);
+}
+body > .cesium-credit-lightbox-overlay {
+  position: fixed;
+  z-index: 31;
 }
 .view-effect .check-row {
   display: block;
@@ -1915,9 +1934,6 @@ svg {
   font-weight: 400;
   font-size: 11px;
   color: var(--muted);
-}
-.map-attribution:empty {
-  display: none;
 }
 .map-attribution a {
   color: inherit;

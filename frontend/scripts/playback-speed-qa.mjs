@@ -368,18 +368,18 @@ try {
       .evaluate((e) => getComputedStyle(e).fontWeight),
     "400",
   );
-  assert.equal(await page.locator("#scene .map-attribution").count(), 0);
-  assert.equal(await page.locator(".statusbar #map-attribution").count(), 1);
+  assert.equal(await page.locator(".statusbar").count(), 0);
+  assert.equal(await page.locator("#scene .scene-credits #map-attribution").count(), 1);
   assert.equal(await page.locator("#geography-readout").count(), 0);
-  const footer = await page.locator(".statusbar").boundingBox();
-  const creditLink = page.locator("#cesium-credits .cesium-credit-expand-link");
-  if (await creditLink.isVisible()) {
-    const box = await creditLink.boundingBox();
-    assert(
-      box.y >= footer.y && box.y + box.height <= footer.y + footer.height,
-      "Provider credits stay inside the status bar, outside the canvas",
-    );
-  }
+  assert(await page.locator("#cesium-credits .cesium-credit-expand-link").isHidden());
+  await page.locator("#help").press("Enter");
+  await page.getByRole("button", { name: "Data attribution", exact: true }).press("Enter");
+  const credits = page.getByRole("dialog", { name: "Data attribution" });
+  await credits.waitFor();
+  assert(await credits.getByText(/Natural Earth/).isVisible());
+  await page.keyboard.press("Escape");
+  assert(await credits.isHidden());
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "help");
 
   await page.locator("#display-tracks").hover();
   await page.waitForTimeout(2100);
@@ -422,7 +422,7 @@ try {
     assert.equal(spacing.left, spacing.right);
   }
   check(
-    "Views descriptions, Stems label, footer credits, fixed tabs and left-side entity colors",
+    "Views descriptions, Stems label, Data attribution in Help, fixed tabs and left-side entity colors",
     {},
   );
 

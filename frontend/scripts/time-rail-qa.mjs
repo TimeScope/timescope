@@ -111,6 +111,7 @@ try {
         ].map(dividerStyle),
         scene: rect("#scene"),
         workspace: rect(".workspace"),
+        viewportBottom: innerHeight,
         right: rect(".inspector"),
       };
     });
@@ -142,6 +143,8 @@ try {
   await verifyPaneHeadings();
   assert(Math.abs(g.rail.right - g.scene.x) < 1);
   assert(Math.abs(g.scene.height - g.workspace.height) < 1);
+  assert.equal(g.workspace.bottom, g.viewportBottom);
+  assert.equal(await page.locator(".statusbar").count(), 0);
   assert.equal(await page.locator("#resize-timeline").count(), 0);
   assert.equal(
     await page.locator("#window-start").getAttribute("aria-orientation"),
@@ -468,6 +471,7 @@ try {
   assert.equal(g.rail.bottom, g.left.bottom);
   assert.equal(g.railDivider, g.leftDivider);
   await verifyPaneHeadings();
+  assert.equal(g.workspace.bottom, g.viewportBottom);
   await page.click("#theme");
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   await verifyPaneHeadings();

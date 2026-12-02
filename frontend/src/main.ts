@@ -304,8 +304,8 @@ let timeScrubCommit = -Infinity;
 $("#app").innerHTML = `
 <header class="topbar"><div class="toolbar-main"><div class="brand"><div class="brand-mark">${brandMark}</div><div><div class="brand-name" title="TimeScope">Time<span>Scope</span></div></div></div><button id="open" aria-label="Open workspace or data">${icon("folder")} <span class="toolbar-label">Open</span></button><button id="save" aria-label="Save workspace">${icon("save")} <span class="toolbar-label">Save</span></button><nav class="viewbar" aria-label="Views and data actions"><div class="view-switch" role="group" aria-label="Scene view"><button class="active" data-view="space-time">${icon("view-clock")} Time</button><button data-view="map">${icon("map")} Map</button><button data-view="globe">${icon("globe")} Globe</button></div><button id="aggregate-events" title="Preview and summarize visible records by time and proximity">Aggregate</button><button id="export">Export CSV</button><button id="toggle-table" aria-haspopup="menu" aria-controls="tables-menu" aria-expanded="false">${icon("table")} Tables</button></nav><button id="help">Help</button><button class="icon" id="theme" title="Switch theme">${icon("sun")}</button><button type="button" class="icon" id="toggle-liquid-glass" aria-label="Liquid Glass" aria-pressed="false" title="Toggle Liquid Glass">${icon("droplet")}</button><button class="icon" id="settings" title="Preferences and interfaces">${icon("settings")}</button><button type="button" class="icon renderer-status" id="backend" aria-label="Reset map" title="Reset map"></button><button type="button" class="icon notification-trigger" id="notifications" title="Notifications" aria-label="Notifications" aria-controls="notifications-panel" aria-expanded="false">${icon("bell")}<span class="notification-badge" aria-hidden="true" hidden></span></button></div></header>
 <main class="workspace"><aside class="sidebar"><section class="sidebar-pinned" id="search-section" aria-label="Search and selection"><input id="search" placeholder="Search events…" aria-label="Search events"><button id="reset-filters">Reset filters</button><div class="selection-tools" id="selection-tools"><div class="selection-summary"><strong id="pinned-selection-count" role="status">0 selected</strong><button id="clear" aria-label="Clear selection">Clear</button></div><div class="selection-actions"><button class="secondary" id="select-all">Select visible</button><label class="check-row"><input type="checkbox" id="selected-only" aria-label="Selected events only"> Show only</label></div></div></section><div class="sidebar-scroll"><details open class="sidebar-facet" id="entity-section"><summary><span>Entities</span><select id="entity-field" aria-label="Entity list field" title="Group the list by another column; source track identities stay unchanged"><option value="entity">Entity</option></select></summary><div class="facet-sort" role="group" aria-label="Sort entities"><button id="entity-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="entity-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div class="facet-controls"><input id="entity-search" placeholder="Find an entity…" aria-label="Find entity"><button id="all-entities">Enable all</button></div><div id="entities"></div><div class="facet-footer"><small id="entity-list-count"></small><button id="entity-show-all">Show all</button></div></details><details open class="sidebar-facet" id="category-section"><summary><span>Categories</span><select id="category-field" aria-label="Category list field" title="Group the list by another column"><option value="category">Category</option></select></summary><div class="facet-sort" role="group" aria-label="Sort categories"><button id="category-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="category-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div id="categories"></div><div class="facet-footer"><small id="category-list-count"></small><button id="category-show-all">Show all</button></div></details><div class="divider"></div><details id="time-section"><summary>Exact time range</summary><label class="field">Start / UTC<input id="exact-start" placeholder="Unbounded"></label><label class="field">End / UTC<input id="exact-end" placeholder="Unbounded"></label><button id="exact-apply" class="secondary">Apply range</button></details><details id="rules-section"><summary>Attribute rules</summary><label class="field">Field<input id="rule-field" placeholder="value, confidence, category…"></label><select id="rule-op"><option>Contains</option><option>Equals</option><option>NotEquals</option><option>Greater</option><option>Less</option><option>IsEmpty</option></select><label class="field">Value<input id="rule-value"></label><button id="add-rule" class="secondary">Add AND rule</button><div id="rules"></div></details><details id="bounds-section"><summary>Geographic bounds</summary><label class="field">West, South, East, North<input id="bounds" placeholder="-80,43,-79,44"></label><button id="apply-bounds" class="secondary">Apply region</button></details><section id="layers-section"><div class="section-head"><span class="caps">Layers</span></div><div id="layer-list"></div><div class="source-foot">WGS84 · UTC</div></section></div></aside>
-<section class="center"><div class="scene-container" id="scene"><div class="map-surface"></div><div class="legend" id="legend"></div>${navigationTools()}</div><section class="table-panel" id="table-panel">${attributeTableMarkup}</section><section class="timeline"><div class="timeline-title"><span class="caps">Time window</span><span class="range-label mono" id="range-label"></span><span class="spacer"></span><button class="secondary" id="play">${icon("play")} Play</button><button id="full-range">Full range</button></div><div class="time-range-track" id="time-range-track"><div class="histogram" id="histogram"></div></div><div class="timeline-labels" id="timeline-labels"></div><div class="time-range-hint">Drag brackets to resize · Drag the window to move · Arrow keys to adjust</div></section></section>
-<aside class="inspector"><div class="inspector-top"><div class="inspector-tabs"><button data-tab="views">Views</button><button data-tab="charts">Charts</button><button class="active" data-tab="inspect">Inspect</button><button data-tab="patterns" disabled title="Patterns — In development">Patterns</button></div><div class="inspector-content" id="inspector-content"></div></div><section id="si-chat" class="si-chat" aria-label="AI chat" hidden></section></aside></main><footer class="statusbar"><span class="status-dot"></span><span id="status">Initializing local Rust engine…</span><div class="map-attribution" id="map-attribution" aria-label="Map credits"></div><div id="cesium-credits" aria-label="Provider credits"></div><span class="spacer"></span><button id="cancel-map" hidden>Stop map loading</button><span id="busy"></span><span class="accent" id="selection-status"></span></footer>`;
+<section class="center"><div class="scene-container" id="scene"><div class="map-surface"></div><div class="legend" id="legend"></div>${navigationTools()}<div class="scene-activity"><span id="task-progress" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="task-message"></span></span><button id="cancel-map" hidden>Stop map loading</button></div><div class="scene-credits"><div class="map-attribution" id="map-attribution" aria-label="Map credits"></div><div id="cesium-credits" aria-label="Provider credits"></div></div></div><section class="table-panel" id="table-panel">${attributeTableMarkup}</section><section class="timeline"><div class="timeline-title"><span class="caps">Time window</span><span class="range-label mono" id="range-label"></span><span class="spacer"></span><button class="secondary" id="play">${icon("play")} Play</button><button id="full-range">Full range</button></div><div class="time-range-track" id="time-range-track"><div class="histogram" id="histogram"></div></div><div class="timeline-labels" id="timeline-labels"></div><div class="time-range-hint">Drag brackets to resize · Drag the window to move · Arrow keys to adjust</div></section></section>
+<aside class="inspector"><div class="inspector-top"><div class="inspector-tabs"><button data-tab="views">Views</button><button data-tab="charts">Charts</button><button class="active" data-tab="inspect">Inspect</button><button data-tab="patterns" disabled title="Patterns — In development">Patterns</button></div><div class="inspector-content" id="inspector-content"></div></div><section id="si-chat" class="si-chat" aria-label="AI chat" hidden></section></aside></main>`;
 const timeRail = new TimeRail($(".workspace"), {
   icon,
   apply: async (start, end) => {
@@ -682,8 +682,9 @@ const workspace = new WorkspaceController({
 });
 const input = (s: string) => ($(s) as HTMLInputElement).value;
 const check = (s: string) => ($(s) as HTMLInputElement).checked;
+let statusMessage = "Initializing local Rust engine…";
 function status(s: string) {
-  $("#status").textContent = s;
+  statusMessage = s;
 }
 function toast(s: string, error = false) {
   const e = document.createElement("div");
@@ -700,12 +701,13 @@ function on(s: string, fn: (e: Event) => unknown) {
 }
 async function task<T>(label: string, fn: () => Promise<T>) {
   busy++;
-  $("#busy").innerHTML = '<span class="spinner"></span>';
+  $("#task-message").textContent = label;
+  $("#task-progress").hidden = false;
   status(label);
   try {
     return await fn();
   } finally {
-    if (!--busy) $("#busy").innerHTML = "";
+    if (!--busy) $("#task-progress").hidden = true;
   }
 }
 function bounds(points: { lat: number; lon: number }[]): Bounds {
@@ -909,8 +911,6 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     `${s.selected_count.toLocaleString()} selected`;
   $("#selection-tools").classList.toggle("has-selection", s.selected_count > 0);
   ($("#clear") as HTMLButtonElement).disabled = s.selected_count === 0;
-  $("#selection-status").textContent =
-    `${s.visible.toLocaleString()} visible · ${s.selected_count} selected`;
   if (
     document.activeElement !== $("#search") &&
     !filterIntent.protects("search")
@@ -4378,13 +4378,17 @@ function reviewDelete() {
 }
 function helpMenu() {
   const menu = modal(
-    `${head("Help")}<div class="help-actions"><button id="user-guide" class="primary">Full user guide</button><button id="demo-datasets">Demo datasets</button><button id="keyboard-guide">Keyboard shortcuts</button><button id="check-updates">Check for updates</button><button id="about-app">About TimeScope</button></div>`,
+    `${head("Help")}<div class="help-actions"><button id="user-guide" class="primary">Full user guide</button><button id="demo-datasets">Demo datasets</button><button id="keyboard-guide">Keyboard shortcuts</button><button id="data-attribution" aria-haspopup="dialog">Data attribution</button><button id="check-updates">Check for updates</button><button id="about-app">About TimeScope</button></div>`,
     true,
   );
   menu.querySelector(".modal")!.classList.add("help-menu");
   on("#user-guide", () => showHelp());
   on("#demo-datasets", demoDatasets);
   on("#keyboard-guide", () => showHelp(true));
+  on("#data-attribution", () => {
+    closeModal();
+    view.showCredits();
+  });
   on("#check-updates", checkForUpdates);
   on("#about-app", () =>
     modal(
@@ -4463,6 +4467,11 @@ function showHelp(keysOnly = false) {
 }
 on("#help", helpMenu);
 window.addEventListener("keydown", (e) => {
+  if (
+    e.defaultPrevented &&
+    e.target instanceof Element &&
+    e.target.closest(".cesium-credit-lightbox")
+  ) return;
   const key = e.key.toLowerCase();
   const editable =
     e.target instanceof Element &&
@@ -5057,6 +5066,9 @@ ready.catch((e) => {
   setBounds: (v: Bounds) => (overrideBounds = v),
   get busy() {
     return busy;
+  },
+  get statusMessage() {
+    return statusMessage;
   },
   get snapshot() {
     return snapshot;
