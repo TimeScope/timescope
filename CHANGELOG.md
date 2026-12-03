@@ -6,19 +6,13 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 - Remove the Local, UTC, and selectable city clocks from the top toolbar.
 
-## 0.16.18 — Windows preview, 2026-11-29
-
-- Choose Square or Hexagon for exact event-count cells in 2D Map. The Events per cell legend and Lock scale control make counts comparable across time filters. Click a cell to open or select its matching records.
-- Keep the Time Spectate camera on the tracked event when Cesium applies its map-edge correction.
-- Keep analytics results tied to the workspace that started them and allow cancellation while opening a SQLite workspace.
-
 - Replace yanked async-executor and clipboard-win releases with reviewed fixes; migrate retired paste to pastey through dependency-only Argmin/Metal compatibility patches. Preserve remaining maintenance warnings where a supported replacement is unavailable.
 
 - Update URL parsing, encrypted-cookie and native filesystem dependencies for reported security and memory-safety fixes. Remove the affected heapless dependency through a documented rstar compatibility patch; retain geographic APIs. Reject unsupported URL schemes before origin calculation.
 
 - Add an offline ancient Eurasian Y-DNA demo with 1,708 dated records, refined subclades and terminal SNPs, regional Time views, a 3D globe, and historical-period views. Preserve source credits, date ranges, tentative calls and legacy nomenclature.
 
-## 0.16.17 — 2026-11-21
+## 0.16.17 — experimental Mac preview candidate, 2026-11-21
 
 - Rename the app to TimeScope. The CLI command is now `timescope` and new portable workspaces use `.timescope`. The previous CLI command and existing `.chronoscope` workspace files are supported.
 - Add Globe flight and track spectating in Globe and Time. Follow an entity, change direction, or stop through the attached CLI or MCP.

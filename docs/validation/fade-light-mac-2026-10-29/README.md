@@ -1,6 +1,6 @@
 # Next 0.16.7: light markers and continuous playback fade
 
-Application source: `d01b0bc` on the private development repository's `main` branch. Tauri remains pinned to
+Application source: `d01b0bc` on `timescope-dev/main`. Tauri remains pinned to
 2.12.5. All verification is local; no hosted workflow or Public promotion ran.
 
 Ordinary light-mode point glyphs, outgoing markers, WKT points and unselected
