@@ -6,6 +6,8 @@ The [TimeScope 0.16.18 Windows x64 preview](https://github.com/TimeScope/timesco
 
 ## Current downloads
 
+The [0.16.17 Windows x64 prerelease 2](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2) provides the compact navigation fix. Its unsigned current-user installer requires WebView2 Evergreen Runtime. The exact package passed local quiet install and removal, CLI and MCP checks, and offline map rendering and workspace save/reopen on Windows 11 x64.
+
 | Platform | Download | Installation and trust status |
 | --- | --- | --- |
 | Apple Silicon macOS (arm64) | [App archive](https://github.com/TimeScope/timescope/releases/download/v0.16.17/chronoscope-macos-arm64.tar.xz) | Extract the archive and copy `TimeScope.app` from the extracted `TimeScope` directory to Applications. Ad hoc signed, not Developer ID signed or notarized; Gatekeeper may block the download. No Intel Mac binary is included. |

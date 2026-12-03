@@ -94,6 +94,8 @@ Open a bundled demo from **Help → Demo datasets**, or import CSV, TSV, Excel o
 
 **[Download TimeScope 0.16.17](https://github.com/TimeScope/timescope/releases/tag/v0.16.17)** for Apple Silicon macOS, Windows x64, or Ubuntu 24.04 amd64. The macOS app is ad hoc signed, not Developer ID signed or notarized; Windows uses an unsigned installer and requires WebView2 Evergreen Runtime. The Ubuntu ZIP contains a `.deb`, not an AppImage. [Installation and validation limits](docs/INSTALLATION.md) · [SHA256SUMS.txt](https://github.com/TimeScope/timescope/releases/download/v0.16.17/SHA256SUMS.txt) · [Release provenance](https://github.com/TimeScope/timescope/releases/download/v0.16.17/RELEASE-MANIFEST.json) · [Changes](CHANGELOG.md).
 
+[Windows x64 prerelease 2](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2) includes the compact navigation fix and the current Help attribution menu.
+
 Build with Rust 1.96+, Node 22+ and [platform prerequisites](docs/INSTALLATION.md):
 
 ```sh

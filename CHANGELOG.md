@@ -6,6 +6,13 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 - Remove the Local, UTC, and selectable city clocks from the top toolbar.
 
+## 0.16.17 Windows prerelease 2 — 2026-12-02
+
+- Keep the compass and navigation rail within the map at compact window sizes with the Events table open.
+- Move Data attribution to Help and use Shape center consistently in the app and documentation.
+- Refresh browser fixtures and verify active playback with 100,000 records.
+- [Windows x64 installer and validation](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2).
+
 ## 0.16.18 — Windows preview, 2026-11-29
 
 - Choose Square or Hexagon for exact event-count cells in 2D Map. The Events per cell legend and Lock scale control make counts comparable across time filters. Click a cell to open or select its matching records.
