@@ -407,9 +407,11 @@ try {
       const scene = await size("#scene");
       const timeline = await size(".timeline");
       const sidebar = await size(".sidebar");
+      const workspace = await size(".workspace");
       assert(scene.width >= 359 && scene.height >= 219, JSON.stringify(scene));
       assert(
-        timeline.y + timeline.height <= height - 27,
+        timeline.y >= workspace.y &&
+          timeline.y + timeline.height <= workspace.y + workspace.height,
         JSON.stringify(timeline),
       );
       assert.equal(

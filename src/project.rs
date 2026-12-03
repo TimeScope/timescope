@@ -182,7 +182,10 @@ pub struct SceneState {
 impl SceneState {
     pub fn validate(&self) -> Result<(), String> {
         if self.layer_styles.len() > 128
-            || self.layer_styles.iter().any(|(source, style)| source.len() > 8192 || !style.validate())
+            || self
+                .layer_styles
+                .iter()
+                .any(|(source, style)| source.len() > 8192 || !style.validate())
         {
             return Err("Invalid event layer symbology".into());
         }

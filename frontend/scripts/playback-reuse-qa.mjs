@@ -84,7 +84,7 @@ try {
       zIndex: "9999",
     });
     document.body.append(host);
-    const v = (window.__playbackView = new c.view.constructor(host, () => {}));
+    const v = (window.__playbackView = new c.view.constructor(host, host, () => {}));
     // Exercise the Mac-native position-sharing path in this isolated Chrome fixture.
     v.trackPositionSharingEnabled = true;
     await v.ready;

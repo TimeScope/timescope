@@ -2103,7 +2103,10 @@ impl DataStore {
         if ids.is_empty() || styles.is_empty() {
             return Ok(Default::default());
         }
-        let fields: BTreeMap<_, _> = styles.iter().map(|(source, style)| (source, style.field())).collect();
+        let fields: BTreeMap<_, _> = styles
+            .iter()
+            .map(|(source, style)| (source, style.field()))
+            .collect();
         let mut statement = self.connection.prepare_cached(
             "WITH layers AS MATERIALIZED (SELECT key AS source,value AS field FROM json_each(?2))
              SELECT e.id,e.source,
@@ -2124,7 +2127,10 @@ impl DataStore {
             let source: String = row.get(1).map_err(err)?;
             let text: Option<String> = row.get(2).map_err(err)?;
             let number: Option<f64> = row.get(3).map_err(err)?;
-            symbols.insert(row.get(0).map_err(err)?, styles[&source].code(text.as_deref(), number));
+            symbols.insert(
+                row.get(0).map_err(err)?,
+                styles[&source].code(text.as_deref(), number),
+            );
         }
         Ok(symbols)
     }

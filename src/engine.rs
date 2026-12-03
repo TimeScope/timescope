@@ -1630,8 +1630,13 @@ impl Engine {
                     });
                 }
                 if !s.project.scene.layer_styles.is_empty() {
-                    let ids = features.iter().map(|feature| feature.id.clone()).collect::<Vec<_>>();
-                    let symbols = s.store.render_symbols(&ids, &s.project.scene.layer_styles)?;
+                    let ids = features
+                        .iter()
+                        .map(|feature| feature.id.clone())
+                        .collect::<Vec<_>>();
+                    let symbols = s
+                        .store
+                        .render_symbols(&ids, &s.project.scene.layer_styles)?;
                     for feature in &mut features {
                         feature.symbol = symbols.get(&feature.id).copied();
                     }
@@ -1832,9 +1837,12 @@ impl Engine {
                     ids.push(e.id.to_string())
                 }
                 use base64::Engine;
-                let symbols = s.store.render_symbols(&ids, &s.project.scene.layer_styles)?;
+                let symbols = s
+                    .store
+                    .render_symbols(&ids, &s.project.scene.layer_styles)?;
                 let symbols = (!symbols.is_empty()).then(|| {
-                    let packed: Vec<_> = ids.iter()
+                    let packed: Vec<_> = ids
+                        .iter()
                         .flat_map(|id| symbols.get(id).copied().unwrap_or(0).to_le_bytes())
                         .collect();
                     base64::engine::general_purpose::STANDARD.encode(packed)

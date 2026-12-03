@@ -24,7 +24,7 @@ export async function trackRendererPage(browser, url, token, report) {
       zIndex: "9999",
     });
     document.body.append(host);
-    const v = new c.view.constructor(host, () => {});
+    const v = new c.view.constructor(host, host, () => {});
     // Exercise the Mac-native position-sharing path in the isolated fixture.
     v.trackPositionSharingEnabled = true;
     window.__reuseView = v;

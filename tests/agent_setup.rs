@@ -111,7 +111,12 @@ fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
     writeln!(input,"{}",json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"agent-setup-test","version":"1"}}})).unwrap();
     writeln!(input,"{}",json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"timescope_snapshot","arguments":{"compact":true}}})).unwrap();
     writeln!(input,"{}",json!({"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"chronoscope://connection"}})).unwrap();
-    writeln!(input,"{}",json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).unwrap();
+    writeln!(
+        input,
+        "{}",
+        json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})
+    )
+    .unwrap();
     writeln!(input,"{}",json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"chronoscope_snapshot","arguments":{"compact":true}}})).unwrap();
     drop(input);
     let result = child.wait_with_output().unwrap();
@@ -138,7 +143,9 @@ fn cli_can_enable_discover_attach_and_disable_without_a_folder_picker() {
     .unwrap();
     assert_eq!(scope["file_root"], enabled["root"]);
     let tools = messages[3]["result"]["tools"].as_array().unwrap();
-    assert!(tools.iter().any(|tool| tool["name"] == "timescope_snapshot"));
+    assert!(tools
+        .iter()
+        .any(|tool| tool["name"] == "timescope_snapshot"));
     assert!(tools.iter().all(|tool| tool["name"]
         .as_str()
         .is_some_and(|name| name.starts_with("timescope_"))));

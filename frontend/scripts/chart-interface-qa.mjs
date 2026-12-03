@@ -138,7 +138,7 @@ try {
     assert(
       buttons.every(
         (r, i) =>
-          Math.abs(r.top - buttons[0].top) < 1 &&
+          Math.abs((r.top + r.bottom - buttons[0].top - buttons[0].bottom) / 2) < 1 &&
           r.content <= r.width &&
           (!i || r.left >= buttons[i - 1].right),
       ),

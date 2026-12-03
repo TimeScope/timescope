@@ -164,6 +164,10 @@ try {
   await session.send("Performance.enable");
   let budget = 20000;
   const measure = async (kind, round) => {
+    if (kind === "playback") {
+      await page.locator("#play").click();
+      await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    }
     const before = (await session.send("Performance.getMetrics")).metrics;
     if (process.env.CHRONOSCOPE_PERF_CPU_PROFILE === "1") {
       await session.send("Profiler.enable");
@@ -250,7 +254,6 @@ try {
               latencies.push(performance.now() - t);
             }
           } else {
-            if (kind === "playback") document.querySelector("#play").click();
             await new Promise((resolve) => {
               let i = 0;
               const frame = (now) => {

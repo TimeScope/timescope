@@ -215,10 +215,6 @@ export class NavigationSphere {
     );
     this.resizeObserver = new ResizeObserver(() => {
       const height = view.controlsHost.clientHeight;
-      host.style.setProperty(
-        "--navigation-height",
-        `${height}px`,
-      );
       host.classList.toggle(
         "compact-sphere-navigation",
         height < 600,

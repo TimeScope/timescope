@@ -18,6 +18,7 @@ await withLocalApp("vfx-resident-local", async ({ page, out, pass }) => {
     document.body.append(host);
     const v = (window.__vfxView = new window.__chronoscope.view.constructor(
       host,
+      host,
       () => {},
     ));
     await v.ready;

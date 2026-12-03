@@ -282,16 +282,13 @@ try {
   if (!process.env.CHRONOSCOPE_QA_POLAR_ONLY) {
     await frame("himalayas-globe", "globe", [85, 27, 89, 29]);
     await navigationContinuity("globe");
-    await page.locator(".cesium-credit-expand-link").click();
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll(".cesium-credit-lightbox")].some(
-        (e) =>
-          e.textContent.includes("USGS/NGA GMTED2010") &&
-          e.getBoundingClientRect().width > 0,
-      ),
-    );
+    await page.locator("#help").press("Enter");
+    await page.getByRole("button", { name: "Data attribution", exact: true }).press("Enter");
+    const credits = page.getByRole("dialog", { name: "Data attribution" });
+    await credits.getByText(/USGS\/NGA GMTED2010/).first().waitFor();
     await page.screenshot({ path: path.join(out, "attribution.png") });
-    await page.locator(".cesium-credit-lightbox-close").click();
+    await page.keyboard.press("Escape");
+    await credits.waitFor({ state: "hidden" });
     await frame("himalayas-map", "map", [85, 27, 89, 29]);
     await navigationContinuity("map");
     await frame("himalayas-space-time", "space-time", [85, 27, 89, 29]);
