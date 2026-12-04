@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { withLocalApp } from "./local-browser.mjs";
 const manifestPath = new URL("../public/demos/manifest.json", import.meta.url);
-const streetDemos = new Set(["noaa-ais", "animal-gps", "local-wildlife", "london-crime"]);
+const streetDemos = new Set(["noaa-ais", "animal-gps", "local-wildlife"]);
 const requested = process.env.CHRONOSCOPE_DEMO_IDS?.split(",");
 const images = requested
   ? JSON.parse(fs.readFileSync(manifestPath)).images.filter(
@@ -28,9 +28,7 @@ await withLocalApp("demo-thumbnails", async ({ page, api, root, pass }) => {
     const prefs = await api("preferences");
     await api("preferences", { preferences: { ...prefs, basemap: streets ? "streets" : "none" } });
     await api("wmts_access", { settings: { offline: false, concurrency: 4, request_interval_ms: 0 } });
-    // Load London streets beneath the density view before capturing its heat overlay.
-    const capturePreviews = demo.id === "london-crime" ? [...demo.previews].reverse() : demo.previews;
-    for (const preview of capturePreviews) {
+    for (const preview of demo.previews) {
       const result = await page.evaluate(
         async ({ index }) => {
           const c = window.__chronoscope;

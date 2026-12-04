@@ -3572,6 +3572,7 @@ function measurementSettings() {
       return;
     }
     void save({
+      ...current,
       title: ($("#measurement-title") as HTMLInputElement).value,
       unit: ($("#measurement-unit") as HTMLInputElement).value,
       minimum,
@@ -4412,16 +4413,15 @@ async function checkForUpdates() {
 async function demoDatasets() {
   const { demos } = await call("demo_catalog");
   const picker = modal(
-    `${head("Demo datasets")}<div class="demo-scroll" role="region" aria-label="${demos.length} demo datasets" tabindex="0"><div class="demo-grid">${demos.map(demo =>
-      `<section class="demo-card"><h3 class="demo-title"><button class="demo-title-button" data-demo-id="${esc(demo.id)}" data-tooltip-disabled aria-label="Open ${esc(demo.name)}">${esc(demo.name)}</button></h3><div class="demo-previews">${demo.previews.map(preview =>
-        `<button class="demo-preview" data-demo-preview="${esc(demo.id)}" data-demo-view="${preview.view_index}" data-tooltip-disabled aria-label="Open ${esc(demo.name)} in ${esc(preview.label)}"><span class="demo-preview-image"><img src="/demos/${esc(demo.id)}-${esc(preview.key)}.jpg" alt="${esc(demo.name)} in ${esc(preview.label)} view" width="480" height="300"></span><span class="demo-preview-label">${esc(preview.label)} ${icon("collapse-right")}</span></button>`
-      ).join("")}</div><details><summary>About &amp; source</summary><p>${esc(demo.description)}</p><p>${esc(demo.license)}</p><p class="demo-source">${esc(demo.source_url)}</p></details></section>`
-    ).join("")}</div></div>`,
+    `${head("Demo datasets")}<div class="demo-scroll" role="region" aria-label="${demos.length} demo datasets" tabindex="0"><div class="demo-grid">${demos.map(demo => {
+      const [hero] = demo.previews;
+      return `<section class="demo-card"><h3 class="demo-title">${esc(demo.name)}</h3><button class="demo-preview" data-demo-id="${esc(demo.id)}" data-demo-preview="${esc(demo.id)}" data-tooltip-disabled aria-label="Open ${esc(demo.name)} in ${esc(hero.label)}"><span class="demo-preview-image"><img src="/demos/${esc(demo.id)}-${esc(hero.key)}.jpg" alt="" width="480" height="300"></span><span class="demo-preview-label">${esc(hero.label)} ${icon("collapse-right")}</span></button><details><summary>About &amp; source</summary><p>${esc(demo.description)}</p><p>${esc(demo.license)}</p><p class="demo-source">${esc(demo.source_url)}</p></details></section>`;
+    }).join("")}</div></div>`,
   );
   picker.querySelector(".modal")!.classList.add("demo-picker");
   picker.querySelectorAll<HTMLImageElement>(".demo-preview img").forEach(cropDemoPreview);
   demos.forEach(demo => {
-    const openDemo = async (viewIndex?: number) => {
+    on(`[data-demo-id="${demo.id}"]`, async () => {
       closeModal();
       await filterIntent.flush();
       if (!(await guardUnsaved("open a demo dataset"))) return;
@@ -4429,12 +4429,10 @@ async function demoDatasets() {
       await task("Opening demo dataset…", async () => {
         await restoreCommand(
           async () => {
-            const result = await call("demo_open", {
+            await call("demo_open", {
               id: demo.id as EngineContracts["demo_open"]["args"]["id"],
             });
-            return viewIndex === undefined
-              ? result
-              : call("restore_view", { index: viewIndex });
+            return call("restore_view", { index: demo.previews[0].view_index });
           },
           () => {
             projectPath = null;
@@ -4443,10 +4441,6 @@ async function demoDatasets() {
           },
         );
       });
-    };
-    on(`[data-demo-id="${demo.id}"]`, () => openDemo());
-    picker.querySelectorAll<HTMLButtonElement>(`[data-demo-preview="${demo.id}"]`).forEach(button => {
-      button.addEventListener("click", () => void openDemo(Number(button.dataset.demoView)).catch(error => toast(String(error), true)));
     });
   });
 }

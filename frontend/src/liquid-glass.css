@@ -118,10 +118,10 @@
   }
   .table-tabs button, .table-header button, .si-chat-header button { border-radius: 8px; }
 
-  .modal.demo-picker { width: min(960px, 94vw); padding: 22px; }
+  .modal.demo-picker { width: min(600px, 94vw); padding: 22px; }
   .demo-picker > .modal-head { margin-bottom: 18px; }
   .demo-picker h2 { font-size: 24px; }
-  .demo-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+  .demo-grid { gap: 12px; }
   .demo-card, .demo-card:last-child {
     padding: 14px;
     border: 1px solid var(--glass-edge);

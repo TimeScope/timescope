@@ -65,7 +65,7 @@ test("bundled previews crop without canvas access in native WebViews", () => {
     complete: true,
     style: {},
     closest: () => frame,
-    getAttribute: () => "/demos/flight-altitude-globe.jpg",
+    getAttribute: () => "/demos/flight-altitude-time.jpg",
     addEventListener() {},
   };
   const before = globalThis.document;

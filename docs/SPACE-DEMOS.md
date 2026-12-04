@@ -1,6 +1,6 @@
 # SpaceX examples and the full Starlink stress fixture
 
-Help → Demo datasets includes **128 Starlinks · global orbits** and **700 Falcon 9 launches · 2010–2026**. Each has two rendered previews that open its exact saved scene. Both portable workspaces include dataset credit, and importable CSVs with attribution sidecars are in `samples/public/`. The former five-JAXA-rocket demo and its shipped assets have been removed.
+**Help → Demo datasets** opens **128 Starlinks · global orbits** in its saved Altitude view. The Time Height view is available in that workspace. The Falcon 9 launch history is available as a portable sample. Both workspaces include dataset credit, and importable CSVs with attribution sidecars are in `samples/public/`.
 
 | Example | Events | Entities / scope | Meaning of positions |
 | --- | ---: | --- | --- |

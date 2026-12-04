@@ -97,6 +97,8 @@ def earthquakes():
     world = {**copy.deepcopy(globe),'mode':'map','bounds':[-180,-65,180,80]}
     world.pop('cesium_camera')
     pacific = {**copy.deepcopy(world),'bounds':[115,-50,179,60]}
+    globe['display']['point_scale'] = .95
+    globe['measurement']['palette'] = 'amber'
     views=[bookmark('Global seismic belts · 2025',globe),bookmark('World epicenters',world),bookmark('Western Pacific',pacific)]
     write('usgs-global-earthquakes-2025','Global earthquakes · 2025 · M ≥4.5',events,views,
           [credit('USGS-authored earthquakes · 2025','U.S. Geological Survey',

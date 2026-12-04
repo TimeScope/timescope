@@ -1,23 +1,18 @@
 # Event and country-statistics demos
 
-Help → Demo datasets includes 13 offline projects. In addition to the six original
-movement demos, the picker now includes the website's January earthquake and
-London theft examples, the shorter hurricane workspace, a new COVID reference
-example, and three priority datasets:
+**Help → Demo datasets** includes the full-year 2025 earthquake workspace. The other examples below are portable projects listed in the [sample directory](../samples/README.md).
 
-| Demo ID | Source observations | Default experience |
+| Sample | Source observations | Opening view |
 |---|---:|---|
-| `earthquakes` | 8,500 USGS-authored events, 2025, reported magnitude ≥4.5 | Pacific globe and world/regional epicenters; fixed magnitude colors |
-| `fire-detections` | 50,713 VIIRS S-NPP detections, 19–25 October 2026 | South America bounding-box heat weighted by reported FRP (MW), plus original detections |
-| `electricity-access` | 5,746 country-year rows, 169 mapped countries, 1990–2023 | Country polygons in a fixed 0–100% scale; 2023 and historical saved views |
-| `covid` | 6,509 cumulative-count observations at 283 administrative reference locations | Sunday snapshots, January–June 2020; starts at 28 June |
-| `earthquakes-january` | 652 events, January 2025 | Original website earthquake showcase, now discoverable in Help |
-| `london-crime` | 4,053 reports, January 2025 | Original website heat/count-cell showcase, plus individual reports |
-| `hurricanes-short` | 1,604 fixes, 38 storms, 2021–2025 | Existing five-season hurricane project |
+| Global earthquakes · 2025 | 8,500 USGS-authored events, reported magnitude ≥4.5 | Pacific globe with a bright, fixed magnitude scale |
+| NASA FIRMS · South America | 50,713 VIIRS S-NPP detections, 19–25 October 2026 | Heat weighted by reported FRP (MW), with original detections in a saved view |
+| Electricity access · 1990–2023 | 5,746 country-year rows across 169 mapped countries | Country polygons in a fixed 0–100% scale, starting in 2023 |
+| COVID reference snapshots | 6,509 cumulative-count observations at 283 administrative reference locations | Sunday snapshots, January–June 2020, starting on 28 June |
+| Global earthquakes · January 2025 | 652 USGS-authored events | Original website earthquake showcase |
+| London theft reports · January 2025 | 4,053 reports | Heat map, with count cells in a saved view |
+| Atlantic hurricanes · 2021–2025 | 1,604 fixes across 38 storms | Five-season hurricane workspace |
 
-The new event and statistical demos have tracks and stems off. Every picker image
-opens its actual saved view and filter, including the year. The original hurricane
-Time image now opens its saved space-time view instead of a second flat map.
+The event and statistical demos have tracks and stems off. The earthquake hero opens the saved Pacific globe and its filter.
 
 ## Measurement colors
 

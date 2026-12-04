@@ -14,7 +14,7 @@ The source positions and numeric values are preserved. TimeScope's event clock n
 
 ## Event and country-statistics demos
 
-The catalog also includes global earthquakes (2025 and the January website sample), NASA FIRMS detections, country electricity access, historical COVID reference snapshots, London theft reports and the shorter hurricane workspace. See [source counts, interpretation and reproduction](PRIORITY-DEMOS.md).
+The picker includes the full-year 2025 global earthquakes on a globe. The January earthquake showcase, NASA FIRMS detections, electricity access, historical COVID snapshots, London theft reports and the shorter hurricane workspace are available as portable sample projects. See [source counts, interpretation and reproduction](PRIORITY-DEMOS.md).
 
 ## NOAA AIS
 

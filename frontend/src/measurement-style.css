@@ -43,14 +43,6 @@
   height: 10px;
   margin: 13px 0 5px;
   border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    #253494,
-    #2c7fb8,
-    #41b6c4,
-    #a1dab4,
-    #ffffcc
-  );
 }
 .measurement-ticks {
   display: flex;

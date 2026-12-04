@@ -9,12 +9,12 @@ await withLocalApp("flight-week", async ({ page, api, out, root, pass }) => {
     (entry) => entry.id === "flight-altitude",
   );
   assert.match(demo.name, /week.*6 Philippine airports/);
-  assert.equal(demo.previews.length, 2);
+  assert.equal(demo.previews.length, 1);
   await page.locator("#help").click();
   await page.locator("#demo-datasets").click();
   const previews = page.locator('[data-demo-preview="flight-altitude"]');
   await previews.first().waitFor();
-  assert.equal(await previews.count(), 2);
+  assert.equal(await previews.count(), 1);
   for (const image of await previews.locator("img").all()) {
     await image.evaluate(async (element) => {
       await element.decode();
@@ -39,12 +39,12 @@ await withLocalApp("flight-week", async ({ page, api, out, root, pass }) => {
     window.__chronoscope.liveViewRequest("view_status"),
   );
   assert.equal(status.diagnostics.pointCount, 11018);
-  assert.equal(status.diagnostics.globeAltitude, true);
-  assert.equal(status.diagnostics.altitude.known, 11018);
+  assert.equal(status.diagnostics.globeTime, true);
+  assert.equal(status.diagnostics.globeAltitude, false);
   assert.equal(status.diagnostics.renderErrorCount, 0);
   await page.screenshot({ path: path.join(out, "full-week.png") });
   pass(
-    "Demo picker opens a complete seven-day, 175-flight altitude dataset with two previews",
+    "The Time Height hero opens the complete seven-day, 175-flight dataset",
   );
 
   await page.evaluate(async () => {
@@ -103,11 +103,10 @@ await withLocalApp("flight-week", async ({ page, api, out, root, pass }) => {
   const bundled = [
     "samples/flights-philippines-week-2026.chronoscope",
     "samples/public/flights-philippines-week-2026.csv.attribution.json",
-    "frontend/public/demos/flight-altitude-globe.jpg",
     "frontend/public/demos/flight-altitude-time.jpg",
   ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0);
   assert(bundled < 5_000_000);
   pass(
-    `Flight workspace, credit and previews remain compact (${bundled} bytes)`,
+    `Flight workspace, credit and hero remain compact (${bundled} bytes)`,
   );
 });

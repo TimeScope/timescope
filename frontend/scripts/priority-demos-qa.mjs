@@ -11,20 +11,26 @@ const receipt =
         (row) => !requested.includes(row.id),
       )
     : [];
-for (const [id, count] of [
+for (const [id, count, sample] of [
   ["earthquakes", 8500],
-  ["fire-detections", 50713],
-  ["electricity-access", 5746],
+  ["fire-detections", 50713, "nasa-firms-south-america-2026-10.chronoscope"],
+  ["electricity-access", 5746, "world-bank-electricity-1990-2023.chronoscope"],
 ].filter(([id]) => !requested || requested.includes(id))) {
   await withLocalApp(
     `priority-${id}`,
     async ({ page, api, out, root, pass }) => {
       await page.setViewportSize({ width: 1920, height: 1200 });
-      await page.locator("#help").click();
-      await page.locator("#demo-datasets").click();
-      await page.locator("[data-demo-id]").first().waitFor();
-      await revealDemo(page,id);
-      await page.locator(`[data-demo-preview="${id}"]`).first().click();
+      if (sample) {
+        await page.evaluate(async filename => {
+          const app = window.__chronoscope;
+          const opened = await app.call("open", { path: filename });
+          await app.restoreScene(opened.scene, opened.revision);
+        }, path.join(root, "samples", sample));
+      } else {
+        await page.locator("#help").click();
+        await page.locator("#demo-datasets").click();
+        await (await revealDemo(page, id)).click();
+      }
       await page.waitForFunction(
         (n) =>
           window.__chronoscope?.snapshot?.count === n &&
@@ -41,8 +47,8 @@ for (const [id, count] of [
       assert.equal(s.count, count);
       assert.equal(s.scene.display.show_tracks, false);
       assert.equal(s.scene.display.show_trails, false);
-      assert.equal((await api("workspace_status")).source, null);
-      pass(`${id}: real picker, source count and line-free display`);
+      if (!sample) assert.equal((await api("workspace_status")).source, null);
+      pass(`${id}: source count and line-free display`);
       if (id === "electricity-access") {
         assert.equal(s.visible, 169);
         assert.equal(s.scene.measurement.maximum, 100);

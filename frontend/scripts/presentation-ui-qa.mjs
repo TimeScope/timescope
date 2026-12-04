@@ -91,7 +91,7 @@ try {
       },
       previewCount,
     );
-    for (const selector of [".demo-title-button", ".demo-preview-label", ".demo-card summary"])
+    for (const selector of [".demo-title", ".demo-preview-label", ".demo-card summary"])
       assert(
         (await contrast(selector, ".demo-picker")) >= 4.5,
         `${theme}: ${selector} contrast`,

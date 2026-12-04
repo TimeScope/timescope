@@ -75,9 +75,17 @@ pub struct MeasurementStyle {
     pub unit: String,
     pub minimum: f64,
     pub maximum: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<MeasurementPalette>,
     /// Country statistics show the latest record in the chosen time window.
     #[serde(default)]
     pub latest_per_entity: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MeasurementPalette {
+    Amber,
 }
 
 /// Renderer-neutral display state, portable across desktop platforms.

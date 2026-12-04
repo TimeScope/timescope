@@ -1,15 +1,20 @@
 use chronoscope::{demos, engine::Engine, project::Project};
 use serde_json::json;
+use std::path::{Path, PathBuf};
+
+fn sample(filename: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("samples").join(filename)
+}
 
 #[test]
 fn priority_sources_preserve_measurements_and_disable_journey_lines() {
     let dir = tempfile::tempdir().unwrap();
-    for (id, count) in [
-        ("earthquakes", 8500),
-        ("fire-detections", 50713),
-        ("electricity-access", 5746),
+    for (id, count, filename) in [
+        ("earthquakes", 8500, "usgs-global-earthquakes-2025.chronoscope"),
+        ("fire-detections", 50713, "nasa-firms-south-america-2026-10.chronoscope"),
+        ("electricity-access", 5746, "world-bank-electricity-1990-2023.chronoscope"),
     ] {
-        let project = demos::load(id, dir.path()).unwrap();
+        let project = chronoscope::project::load_with_resources(&sample(filename), dir.path()).unwrap();
         assert_eq!(project.dataset.events.len(), count);
         assert!(!project.provenance.is_empty());
         for view in &project.views {
@@ -51,7 +56,7 @@ fn country_polygons_keep_values_and_year_filters_through_portable_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::empty(), dir.path().into()).unwrap();
     engine
-        .invoke("demo_open", json!({"id":"electricity-access"}))
+        .invoke("open", json!({"path":sample("world-bank-electricity-1990-2023.chronoscope")}))
         .unwrap();
     let shapes = engine
         .invoke(
@@ -130,9 +135,12 @@ fn every_catalog_preview_points_to_a_real_saved_view() {
     assert_eq!(hurricanes.len(), 1);
     assert_eq!(hurricanes[0].id, "hurricanes");
     assert_eq!(hurricanes[0].name, "Atlantic hurricanes · 2016–2025");
-    assert!(!demos::DEMOS.iter().any(|demo| demo.id == "covid"));
+    for retired in ["fire-detections", "electricity-access", "london-crime", "earthquakes-january", "covid"] {
+        assert!(demos::load(retired, dir.path()).is_err());
+    }
     for demo in demos::DEMOS {
         let project = demos::load(demo.id, dir.path()).unwrap();
+        assert_eq!(demo.previews.len(), 1);
         for preview in demo.previews {
             assert!(
                 preview.view_index < project.views.len(),
@@ -149,7 +157,7 @@ fn heat_only_demo_retains_exact_cells_without_hidden_source_glyphs() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::empty(), dir.path().into()).unwrap();
     engine
-        .invoke("demo_open", json!({"id":"fire-detections"}))
+        .invoke("open", json!({"path":sample("nasa-firms-south-america-2026-10.chronoscope")}))
         .unwrap();
     let view = engine
         .invoke(

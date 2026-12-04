@@ -1047,7 +1047,7 @@ svg {
   padding: 18px 0;
 }
 .modal.demo-picker {
-  width: min(700px, 96vw, max(300px, calc(130dvh - 430px)));
+  width: min(600px, 96vw);
   height: min(780px, calc(100dvh - var(--dialog-top) - var(--dialog-bottom)));
   display: flex;
   flex-direction: column;
@@ -1057,13 +1057,10 @@ svg {
 .demo-picker > .modal-head { flex: none; margin-bottom: 12px; }
 .demo-picker h2 { font-size: 20px; }
 .demo-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-right: 8px; }
-.demo-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.demo-grid { display: grid; gap: 18px; }
 .demo-card { min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .demo-card:last-child { border-bottom: 0; }
-.demo-title { font-size: 13px; font-weight: 500; line-height: 1.4; margin: 0 0 7px; }
-.demo-title-button { font: inherit; text-align: left; padding: 0; background: transparent; border: 0; border-radius: 0; color: var(--text); white-space: normal; }
-.demo-title-button:hover { color: var(--accent); }
-.demo-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.demo-title { font-size: 15px; font-weight: 600; line-height: 1.4; margin: 0 0 7px; }
 .demo-preview { display: block; min-width: 0; width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; }
 .demo-preview-image { display: block; width: 100%; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 4px; }
 .demo-preview img { display: block; width: 100%; max-width: none; height: auto; }

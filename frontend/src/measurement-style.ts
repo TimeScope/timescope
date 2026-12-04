@@ -2,14 +2,19 @@ import type { SceneState } from "./types";
 import "./measurement-style.css";
 
 export type MeasurementStyle = NonNullable<SceneState["measurement"]>;
-export const measurementStops = [
+const measurementStops = [
   "#253494",
   "#2c7fb8",
   "#41b6c4",
   "#a1dab4",
   "#ffffcc",
 ];
+const amberStops = ["#ffb347", "#ffc45e", "#ffd77b", "#ffea9c", "#fffad0"];
 export const missingColor = "#707986";
+
+function stopsFor(style: MeasurementStyle) {
+  return style.palette === "amber" ? amberStops : measurementStops;
+}
 
 /** Fixed domain, including signed values. Missing observations never become zero. */
 export function measurementColor(
@@ -23,8 +28,9 @@ export function measurementColor(
       Math.min(1, (value - style.minimum) / (style.maximum - style.minimum)),
     ) * 4;
   const index = Math.min(3, Math.floor(t));
-  const a = measurementStops[index],
-    b = measurementStops[index + 1];
+  const stops = stopsFor(style);
+  const a = stops[index],
+    b = stops[index + 1];
   return (
     "#" +
     [1, 3, 5]
@@ -91,6 +97,7 @@ export class MeasurementLegend {
     });
     const ramp = document.createElement("div");
     ramp.className = "measurement-ramp";
+    ramp.style.background = `linear-gradient(90deg, ${stopsFor(style).join(", ")})`;
     const ticks = document.createElement("div");
     ticks.className = "measurement-ticks";
     for (const fraction of [0, 0.5, 1]) {

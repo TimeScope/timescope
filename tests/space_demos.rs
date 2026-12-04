@@ -77,7 +77,6 @@ fn retired_rocket_demo_cannot_replace_a_workspace_and_new_ids_are_discoverable()
 fn bundled_starlink_data_previews_and_credit_stay_below_five_megabytes() {
     let bytes = include_bytes!("../samples/starlink-128-predicted-orbits-2024.chronoscope").len()
         + include_bytes!("../frontend/public/demos/starlink-orbits-globe.jpg").len()
-        + include_bytes!("../frontend/public/demos/starlink-orbits-time.jpg").len()
         + include_bytes!(
             "../samples/public/starlink-128-predicted-orbits-2024.csv.attribution.json"
         )

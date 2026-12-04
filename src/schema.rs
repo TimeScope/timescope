@@ -160,6 +160,7 @@ fn measurement_style() -> Value {
             "unit":{"type":"string","maxLength":32},
             "minimum":number(),
             "maximum":number(),
+            "palette":choice(&["amber"]),
             "latest_per_entity":boolean()
         }),
         &["title", "unit", "minimum", "maximum"],

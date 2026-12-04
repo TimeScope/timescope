@@ -4,6 +4,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 from pathlib import Path
 import zipfile
 
@@ -21,6 +22,31 @@ STEMS = [
 ]
 
 
+def add_hurricane_globe(views):
+    name = 'Atlantic hurricane tracks · Globe'
+    if any(view['name'] == name for view in views):
+        return
+    globe = copy.deepcopy(views[0])
+    globe['name'] = name
+    latitude, longitude = map(math.radians, (31, -54))
+    cos_lat, sin_lat = math.cos(latitude), math.sin(latitude)
+    cos_lon, sin_lon = math.cos(longitude), math.sin(longitude)
+    outward = [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat]
+    globe['scene'].update(
+        mode='globe',
+        renderer='cesium',
+        cesium_camera=dict(
+            position=[(6378137 + 12500000) * coordinate for coordinate in outward],
+            direction=[-coordinate for coordinate in outward],
+            up=[-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat],
+        ),
+    )
+    globe['scene']['display'].update(
+        show_tracks=True, show_points=False, show_trails=False, spatial_culling=False,
+    )
+    views.append(globe)
+
+
 def refresh(check=False):
     projects = {}
     for stem in STEMS:
@@ -29,6 +55,8 @@ def refresh(check=False):
             entries = [(entry, archive.read(entry)) for entry in archive.infolist()]
         original = json.loads(next(data for entry, data in entries if entry.filename == 'manifest.json'))
         project = copy.deepcopy(original)
+        if stem == 'atlantic-hurricanes-2016-2025':
+            add_hurricane_globe(project['views'])
         for scene in [project['scene'], *(view['scene'] for view in project['views'])]:
             display = scene.setdefault('display', {})
             display['point_scale'] = max(1.2, display.get('point_scale', 1.0))

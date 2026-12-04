@@ -2,174 +2,145 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { withLocalApp } from "./local-browser.mjs";
 import { revealDemo } from "./demo-picker.mjs";
-await withLocalApp(
-  "demo-picker",
-  async ({ page, api, out, pass }) => {
-    const demos = (await api("demo_catalog")).demos;
-    assert(!demos.some((demo) => /madagascar|uav/i.test(demo.id)));
-    assert.deepEqual(
-      demos.filter((demo) => demo.id.startsWith("hurricanes")).map((demo) => demo.id),
-      ["hurricanes"],
-    );
-    const count = demos.reduce((n, demo) => n + demo.previews.length, 0);
+
+const expected = [
+  ["ancient-y-dna", "time", 1],
+  ["flight-altitude", "time", 1],
+  ["hurricanes", "globe", 4],
+  ["noaa-ais", "map", 1],
+  ["animal-gps", "time", 0],
+  ["local-wildlife", "map", 1],
+  ["stork-migration", "map", 1],
+  ["elephant-seals", "map", 1],
+  ["earthquakes", "globe", 0],
+  ["starlink-orbits", "globe", 0],
+];
+
+await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
+  const { demos } = await api("demo_catalog");
+  assert.deepEqual(demos.map(demo => {
+    assert.equal(demo.previews.length, 1);
+    const [hero] = demo.previews;
+    return [demo.id, hero.key, hero.view_index];
+  }), expected);
+  const picker = page.locator(".demo-picker");
+  const scroller = picker.locator(".demo-scroll");
+  const openPicker = async () => {
     await page.click("#help");
     await page.click("#demo-datasets");
-    await page.locator("[data-demo-id]").first().waitFor();
-    assert.deepEqual(
-      await page
-        .locator("[data-demo-id]")
-        .evaluateAll((buttons) =>
-          buttons.map((button) => button.dataset.demoId),
-        ),
-      demos.map((demo) => demo.id),
-    );
-    assert.equal(
-      await page.locator("#demo-next,#demo-previous,.demo-pagination").count(),
-      0,
-    );
-    await page.locator(".demo-scroll").press("End");
-    await page.waitForFunction(() => {
-      const scroller = document.querySelector(".demo-scroll");
-      return scroller.scrollTop > 0;
-    });
-    const last = await revealDemo(page, demos.at(-1).id);
-    assert.equal(await last.isVisible(), true);
-    pass(
-      "Complete catalog is available by continuous scrolling, without page controls; final demo is reachable by keyboard",
-    );
-    for (const theme of ["dark", "light"]) {
-      await page.keyboard.press("Escape");
-      if (
-        (await page.evaluate(() => document.documentElement.dataset.theme)) !==
-        theme
-      )
-        await page.click("#theme");
-      await page.click("#help");
-      await page.click("#demo-datasets");
-      await page.locator("[data-demo-id]").first().waitFor();
-      for (const image of await page.locator(".demo-preview img").all())
-        await image.evaluate((image) => image.decode());
-      await page.waitForFunction(
-        (n) =>
-          document.querySelectorAll(
-            '.demo-preview-image[data-preview-ready="true"]',
-          ).length === n,
-        count,
-      );
-      for (const [width, height] of [
-        [1400, 950],
-        [820, 650],
-        [420, 850],
-      ]) {
-        await page.setViewportSize({ width, height });
-        await page
-          .locator(".demo-scroll")
-          .evaluate((scroller) => (scroller.scrollTop = 0));
-        const layout = await page
-          .locator(".demo-picker")
-          .evaluate((dialog) => ({
-            overflow: dialog.scrollWidth > dialog.clientWidth,
-            fitBounds: { viewport: dialog.querySelector(".demo-scroll").getBoundingClientRect().toJSON(), cards: [...dialog.querySelectorAll(".demo-card")].slice(0,2).map(card => ({box:card.getBoundingClientRect().toJSON(), title:card.querySelector("h3").getBoundingClientRect().height, views:card.querySelector(".demo-previews").getBoundingClientRect().height, details:card.querySelector("details").getBoundingClientRect().height})) },
-            twoRowsFit: dialog.querySelectorAll(".demo-card")[1].getBoundingClientRect().bottom <= dialog.querySelector(".demo-scroll").getBoundingClientRect().bottom + 1,
-            rows: [...dialog.querySelectorAll(".demo-previews")].every(
-              (views) => {
-                const buttons = [...views.querySelectorAll("button")];
-                return (
-                  buttons.length === 2 &&
-                  buttons[1].getBoundingClientRect().left >
-                    buttons[0].getBoundingClientRect().left
-                );
-              },
-            ),
-            previews: [...dialog.querySelectorAll(".demo-preview")].map(
-              (button) => {
-                const image = button
-                    .querySelector("img")
-                    .getBoundingClientRect(),
-                  frame = button
-                    .querySelector(".demo-preview-image")
-                    .getBoundingClientRect(),
-                  caption = button
-                    .querySelector(".demo-preview-label")
-                    .getBoundingClientRect();
-                return {
-                  below: caption.top >= frame.bottom - 0.5,
-                  cropped:
-                    image.width > frame.width * 1.05 && image.left < frame.left,
-                  width: frame.width,
-                };
-              },
-            ),
-            closed: [...dialog.querySelectorAll("details")].every(
-              (details) => !details.open,
-            ),
-            scrollable:
-              dialog.querySelector(".demo-scroll").scrollHeight >
-              dialog.querySelector(".demo-scroll").clientHeight,
-          }));
-        assert.equal(layout.overflow, false);
-        assert.equal(layout.twoRowsFit, true, `${theme}: two complete demo rows at ${width}×${height}: ${JSON.stringify(layout.fitBounds)}`);
-        assert.equal(layout.closed, true);
-        assert.equal(layout.scrollable, true);
-        assert(
-          layout.previews.every((preview) => preview.below && preview.cropped),
-        );
-        if (width > 520) assert.equal(layout.rows, true);
-        if (width === 1400)
-          assert(layout.previews.every((preview) => preview.width > 300));
-        await page.screenshot({
-          path: path.join(out, `scrolling-rows-${theme}-${width}.png`),
-        });
-      }
-      pass(
-        `${theme}: two complete rows fit at three window sizes; cropped previews and continuous scrolling retained`,
-      );
-      await page.setViewportSize({ width: 1400, height: 950 });
-    }
-    const demo = demos.find((demo) => demo.id === "local-wildlife");
-    const target = await revealDemo(page, demo.id);
-    const card = target.locator(
-      "xpath=ancestor::section[contains(@class,'demo-card')]",
-    );
-    await card.locator("summary").click();
-    assert.equal(await card.locator(".demo-source").isVisible(), true);
-    assert((await card.textContent()).includes(demo.description));
-    assert((await card.textContent()).includes(demo.license));
-    const requests = [];
-    page.on("request", (request) => {
-      if (!request.url().endsWith("/api/invoke") || !request.postData()) return;
-      const body = request.postDataJSON();
-      if (["demo_open", "restore_view"].includes(body.command))
-        requests.push(body);
-    });
-    await page
-      .locator(`[data-demo-preview="${demo.id}"]`)
-      .nth(1)
-      .locator(".demo-preview-label")
-      .click();
-    if (await page.locator("#unsaved-discard").isVisible())
-      await page.click("#unsaved-discard");
+    await picker.waitFor();
     await page.waitForFunction(
-      () =>
-        window.__chronoscope?.snapshot?.count === 3439 &&
-        !window.__chronoscope.busy,
+      n => document.querySelectorAll('.demo-preview-image[data-preview-ready="true"] img').length === n &&
+        [...document.querySelectorAll(".demo-preview img")].every(image => image.naturalWidth === 480),
+      expected.length,
+      { polling: 100 },
     );
-    assert(
-      requests.some(
-        (request) =>
-          request.command === "demo_open" && request.args.id === demo.id,
-      ),
+  };
+  await openPicker();
+  assert.deepEqual(
+    await page.locator("[data-demo-id]").evaluateAll(buttons => buttons.map(button => button.dataset.demoId)),
+    expected.map(([id]) => id),
+  );
+  assert.equal(await page.locator("#demo-next,#demo-previous,.demo-pagination").count(), 0);
+  await scroller.press("End");
+  await page.waitForFunction(() => document.querySelector(".demo-scroll").scrollTop > 0);
+  const last = await revealDemo(page, expected.at(-1)[0]);
+  assert(await last.evaluate(button => {
+    const item = button.getBoundingClientRect();
+    const visible = button.closest(".demo-scroll").getBoundingClientRect();
+    return item.top >= visible.top && item.bottom <= visible.bottom + 1;
+  }));
+  pass("All ten demos are available in picker order, with keyboard access to the last card");
+
+  for (const theme of ["dark", "light"]) {
+    await page.keyboard.press("Escape");
+    if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme)
+      await page.click("#theme");
+    await openPicker();
+    for (const [width, height] of [[1400, 950], [820, 650], [420, 850]]) {
+      await page.setViewportSize({ width, height });
+      await scroller.evaluate(el => { el.scrollTop = 0; });
+      for (const glass of [false, true]) {
+        await page.evaluate(value => document.documentElement.toggleAttribute("data-liquid-glass", value), glass);
+        const layout = await picker.evaluate(dialog => {
+          const list = dialog.querySelector(".demo-scroll");
+          const cards = [...dialog.querySelectorAll(".demo-card")];
+          const boxes = cards.map(card => card.getBoundingClientRect());
+          return {
+            oneColumn: boxes.every((box, index) =>
+              box.left === boxes[0].left && (index === 0 || box.top >= boxes[index - 1].bottom)),
+            noOverflow: dialog.scrollWidth <= dialog.clientWidth && list.scrollWidth <= list.clientWidth,
+            scrollable: list.scrollHeight > list.clientHeight,
+            allClosed: cards.every(card => !card.querySelector("details").open),
+            fullWidthHero: cards.every(card => {
+              const frame = card.querySelector(".demo-preview-image").getBoundingClientRect();
+              const caption = card.querySelector(".demo-preview-label").getBoundingClientRect();
+              const style = getComputedStyle(card);
+              const contentWidth = card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+              return card.querySelectorAll(".demo-preview").length === 1 &&
+                Math.abs(frame.width - contentWidth) <= 1 && caption.top >= frame.bottom - 0.5;
+            }),
+          };
+        });
+        assert(Object.values(layout).every(Boolean), JSON.stringify({ theme, width, glass, layout }));
+      }
+      await page.evaluate(() => document.documentElement.removeAttribute("data-liquid-glass"));
+      if (theme === "light" && width === 420) {
+        await picker.screenshot({ path: path.join(out, "demo-picker-mobile.png"), animations: "disabled" });
+      }
+    }
+    await page.setViewportSize({ width: 1400, height: 950 });
+  }
+  pass("Both appearances use one full-width hero per row at desktop and compact sizes");
+
+  await page.keyboard.press("Escape");
+  if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== "dark") await page.click("#theme");
+  await openPicker();
+  for (const [id, filename] of [
+    ["ancient-y-dna", "demo-picker-top.png"],
+    ["hurricanes", "demo-picker-hurricanes.png"],
+    ["local-wildlife", "demo-picker-wildlife.png"],
+    ["earthquakes", "demo-picker-earthquakes.png"],
+    ["starlink-orbits", "demo-picker-bottom.png"],
+  ]) {
+    const card = picker.locator(".demo-card").filter({ has: page.locator(`[data-demo-id="${id}"]`) });
+    await card.evaluate(el => {
+      const list = el.closest(".demo-scroll");
+      list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    await picker.screenshot({ path: path.join(out, filename), animations: "disabled" });
+  }
+
+  const demo = demos.find(entry => entry.id === "local-wildlife");
+  const target = await revealDemo(page, demo.id);
+  const card = picker.locator(".demo-card").filter({ has: target });
+  await card.locator("summary").click();
+  assert(await card.locator(".demo-source").isVisible());
+  assert((await card.textContent()).includes(demo.description));
+  assert((await card.textContent()).includes(demo.license));
+
+  for (const [id, count, mode] of [["local-wildlife", 3439, "map"], ["hurricanes", 3568, "globe"], ["earthquakes", 8500, "globe"]]) {
+    if (id !== demo.id) await openPicker();
+    await (await revealDemo(page, id)).click();
+    if (await page.locator("#unsaved-discard").isVisible()) await page.click("#unsaved-discard");
+    await page.waitForFunction(
+      ({ count, mode }) => window.__chronoscope?.snapshot?.count === count &&
+        !window.__chronoscope.busy && window.__chronoscope.view.mode === mode,
+      { count, mode },
+      { polling: 100 },
     );
-    assert(
-      requests.some(
-        (request) =>
-          request.command === "restore_view" &&
-          request.args.index === demo.previews[1].view_index,
-      ),
-    );
-    pass(
-      "Collapsed information retains full descriptions and credits; preview caption opens the correct dataset and saved view",
-    );
-  },
-  { demo: true },
-);
+    const snapshot = await api("snapshot", { compact: true });
+    assert.equal(snapshot.scene.mode, mode);
+    assert.equal(snapshot.count, count);
+    if (id === "hurricanes") {
+      assert.equal(snapshot.scene.globe_time, false);
+      assert.equal(snapshot.scene.display.show_tracks, true);
+      assert.equal(snapshot.scene.display.show_points, false);
+    }
+    if (id === "earthquakes") {
+      assert.equal(snapshot.scene.measurement.palette, "amber");
+      assert.equal(snapshot.scene.display.point_scale, 0.95);
+    }
+  }
+  pass("Hero buttons open their saved Map and Globe views, and source details remain accessible");
+});
