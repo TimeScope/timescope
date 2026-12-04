@@ -1,6 +1,6 @@
 # Demo hero thumbnails
 
-These ten 480 × 300 JPEGs are the hero thumbnails for **Help → Demo datasets**. Each thumbnail opens its saved scene and filter. No synthetic observations or AI artwork are used.
+These ten 480 × 300 JPEGs are the hero thumbnails for **Help → Demo datasets**. Each thumbnail opens its saved scene and filter. The picker crops the side margins and navigation rail from these captures and displays the Streets map credit below its thumbnail. No synthetic observations or AI artwork are used.
 
 The background is the bundled **Natural Earth public-domain** reference image. Event source URLs, source licenses/attribution, saved view scenes visible record counts, filters, and image SHA-256 hashes are recorded in `manifest.json`. Source and license details are also available on every demo card in the app. The wildlife data retains its CC BY 4.0 attribution there and in the manifest.
 

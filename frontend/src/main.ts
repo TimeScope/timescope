@@ -8,7 +8,7 @@ import { DroppedFiles } from "./dropped-files";
 import { installFileDrops } from "./file-drop";
 import { runInputJob } from "./input-job";
 import { Welcome } from "./welcome";
-import { cropDemoPreview } from "./demo-preview-crop";
+import { bundledPreviewCrops, cropDemoPreview, streetsPreviewCredit } from "./demo-preview-crop";
 import {
   attributeTableMarkup,
   createAttributeTables,
@@ -4415,7 +4415,11 @@ async function demoDatasets() {
   const picker = modal(
     `${head("Demo datasets")}<div class="demo-scroll" role="region" aria-label="${demos.length} demo datasets" tabindex="0"><div class="demo-grid">${demos.map(demo => {
       const [hero] = demo.previews;
-      return `<section class="demo-card"><h3 class="demo-title">${esc(demo.name)}</h3><button class="demo-preview" data-demo-id="${esc(demo.id)}" data-demo-preview="${esc(demo.id)}" data-tooltip-disabled aria-label="Open ${esc(demo.name)} in ${esc(hero.label)}"><span class="demo-preview-image"><img src="/demos/${esc(demo.id)}-${esc(hero.key)}.jpg" alt="" width="480" height="300"></span><span class="demo-preview-label">${esc(hero.label)} ${icon("collapse-right")}</span></button><details><summary>About &amp; source</summary><p>${esc(demo.description)}</p><p>${esc(demo.license)}</p><p class="demo-source">${esc(demo.source_url)}</p></details></section>`;
+      const file = `${demo.id}-${hero.key}.jpg`;
+      const credit = bundledPreviewCrops[file]?.streets
+        ? `<small class="demo-preview-credit">${streetsPreviewCredit}</small>`
+        : "";
+      return `<section class="demo-card"><h3 class="demo-title">${esc(demo.name)}</h3><button class="demo-preview" data-demo-id="${esc(demo.id)}" data-demo-preview="${esc(demo.id)}" data-tooltip-disabled aria-label="Open ${esc(demo.name)} in ${esc(hero.label)}"><span class="demo-preview-image"><img src="/demos/${esc(file)}" alt="" width="480" height="300"></span><span class="demo-preview-label">${esc(hero.label)} ${icon("collapse-right")}</span></button>${credit}<details><summary>About &amp; source</summary><p>${esc(demo.description)}</p><p>${esc(demo.license)}</p><p class="demo-source">${esc(demo.source_url)}</p></details></section>`;
     }).join("")}</div></div>`,
   );
   picker.querySelector(".modal")!.classList.add("demo-picker");

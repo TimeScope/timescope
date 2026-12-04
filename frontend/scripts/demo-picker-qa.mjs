@@ -72,6 +72,15 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
             noOverflow: dialog.scrollWidth <= dialog.clientWidth && list.scrollWidth <= list.clientWidth,
             scrollable: list.scrollHeight > list.clientHeight,
             allClosed: cards.every(card => !card.querySelector("details").open),
+            railCropped: cards.every(card => {
+              const frame = card.querySelector(".demo-preview-image").getBoundingClientRect();
+              const image = card.querySelector(".demo-preview img").getBoundingClientRect();
+              return image.right - frame.right >= image.width * 0.17;
+            }),
+            streetCredits: cards
+              .filter(card => card.querySelector(".demo-preview-credit"))
+              .map(card => card.querySelector(".demo-preview").dataset.demoId)
+              .join(",") === "noaa-ais,animal-gps,local-wildlife",
             fullWidthHero: cards.every(card => {
               const frame = card.querySelector(".demo-preview-image").getBoundingClientRect();
               const caption = card.querySelector(".demo-preview-label").getBoundingClientRect();
@@ -91,7 +100,7 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
     }
     await page.setViewportSize({ width: 1400, height: 950 });
   }
-  pass("Both appearances use one full-width hero per row at desktop and compact sizes");
+  pass("Full-width heroes omit the navigation rail and keep Streets credits in both appearances");
 
   await page.keyboard.press("Escape");
   if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== "dark") await page.click("#theme");

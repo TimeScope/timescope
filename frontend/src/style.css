@@ -1065,6 +1065,7 @@ svg {
 .demo-preview-image { display: block; width: 100%; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 4px; }
 .demo-preview img { display: block; width: 100%; max-width: none; height: auto; }
 .demo-preview-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.4; white-space: normal; }
+.demo-preview-credit { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; text-align: right; }
 .demo-preview-label svg { width: 12px; height: 12px; }
 .demo-preview:hover .demo-preview-label { color: var(--accent); }
 .demo-preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
