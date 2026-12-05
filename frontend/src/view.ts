@@ -3,7 +3,7 @@ import { call, native } from "./bridge";
 import type { SnapshotArgs, SnapshotModel, SnapshotRequestIntent, SnapshotApplication, SnapshotPublication } from "./view-snapshot";
 import { measurementColor, type MeasurementStyle } from "./measurement-style";
 import { captureCamera, restoreCamera } from "./cesium-camera-state";
-import { applySceneAppearance, eventCircleOutline, lightEventOutline } from "./scene-appearance";
+import { applySceneAppearance, eventCircleOutline } from "./scene-appearance";
 import { TOOLTIP_DELAY_MS } from "./tooltips";
 import { cameraStabilizer } from "./camera-stability";
 import { globeOverviewAngle, keepGlobeInView } from "./globe-framing";
@@ -412,7 +412,7 @@ export class SpaceTimeView {
         points: this.display.show_points,
         tracks: this.display.show_tracks,
         pointScale: this.display.point_scale,
-        pointOutline: this.theme === "light" ? lightEventOutline : undefined,
+        pointOutline: eventCircleOutline(this.theme),
         trackOpacity: this.display.show_tracks
           ? this.display.track_opacity
           : this.display.trail_opacity,
@@ -1393,7 +1393,7 @@ export class SpaceTimeView {
     );
     const colorFor = (entity: number) =>
       colors[entity] || safeColor(String(entity), this.theme);
-    const outlineColor = eventCircleOutline(this.theme);
+    const { color: outlineColor, width: outlineWidth } = eventCircleOutline(this.theme);
     const incomingIds = new Set(this.points.map((p) => p.id));
     for (const id of this.incomingAt.keys())
       if (!incomingIds.has(id)) this.incomingAt.delete(id);
@@ -1431,7 +1431,7 @@ export class SpaceTimeView {
                 color,
                 pixelSize: 8 * this.display.point_scale,
                 outlineColor,
-                outlineWidth: 1,
+                outlineWidth,
               });
           // No pick ID: afterimages never enter selection, queries or analysis.
           this.outgoing.push({
@@ -1561,7 +1561,7 @@ export class SpaceTimeView {
           const point = glyph as PointPrimitive;
           point.pixelSize = 8 * this.display.point_scale;
           point.outlineColor = outlineColor;
-          point.outlineWidth = 1;
+          point.outlineWidth = outlineWidth;
         }
       } else if (billboardMarker(p))
         glyph = (arriving ? this.arrivingTriangles : this.triangles).add({
@@ -1580,7 +1580,7 @@ export class SpaceTimeView {
           color,
           pixelSize: 8 * this.display.point_scale,
           outlineColor,
-          outlineWidth: 1,
+          outlineWidth,
           show,
         });
       if (!resident && arriving) this.arrivalGlyphs.add(glyph);
@@ -2293,7 +2293,7 @@ export class SpaceTimeView {
   }
   private advanceFades() {
     if (this.fadeFrame) return;
-    const outlineAlpha = eventCircleOutline(this.theme).alpha;
+    const outlineAlpha = eventCircleOutline(this.theme).color.alpha;
     const frame = (now: number) => {
       this.fadeFrame = 0;
       if (this.disposed) return;

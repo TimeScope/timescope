@@ -15,6 +15,7 @@ import {
   type Color,
   type Scene,
 } from "cesium";
+import type { EventCircleOutline } from "./scene-appearance";
 import type { Point } from "./types";
 import { ResidentLines } from "./resident-lines";
 import { timeParts, orderedTrackIndices } from "./resident-track-math";
@@ -23,7 +24,7 @@ interface ResidentOptions {
   points: boolean;
   tracks: boolean;
   pointScale: number;
-  pointOutline?: Color;
+  pointOutline?: EventCircleOutline;
   trackOpacity: number;
   gapSeconds: number;
   ground?: (point: Point) => Cartesian3;
@@ -308,7 +309,7 @@ export class ResidentPlayback {
     const timeComponents = isPoint ? 2 : 4;
     const outline = isPoint && !this.options.selection ? this.options.pointOutline : undefined;
     const fillDiameter = 7 * this.options.pointScale;
-    const diameter = fillDiameter + (outline ? 2 : this.options.selection ? 3 : 0);
+    const diameter = fillDiameter + (outline ? outline.width * 2 : this.options.selection ? 3 : 0);
     let pointStyle = "";
     if (this.options.selection) {
       pointStyle = "float radius = length(gl_PointCoord - vec2(0.5)); if (radius > 0.5 || radius < 0.35) discard;";
@@ -335,7 +336,7 @@ export class ResidentPlayback {
             : "ResidentPreviewTracks",
         ...(outline && {
           uniforms: {
-            outlineColor: outline,
+            outlineColor: outline.color,
             innerRadius: 0.5 * fillDiameter / diameter,
           },
         }),

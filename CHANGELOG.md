@@ -4,6 +4,15 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+## 26.12.50 — Windows x64 preview, 2026-12-05
+
+- Give Event markers and clusters a high-contrast one-pixel outline in dark mode, including smooth playback.
+- Keep the picked surface point in place during Shift-drag orbit.
+- Restore workspace controls and GIS layers when the graphics renderer recovers during the first open. Keep tiles without valid terrain cells from interrupting rendering.
+- Put the active demo in a compact carousel above a horizontally scrollable row of previews.
+- Open GeoTIFF raster overlays and connect to WMS, Cloud Optimized GeoTIFF, and OGC API Features sources.
+- Align menus and compact workspace controls.
+
 - Update DOMPurify to 3.5.1 for two upstream sanitization advisories.
 
 - Upgrade CesiumJS to 1.148.1 and backport fixes for planar imagery picking, sparse point uploads, and idle camera drift.

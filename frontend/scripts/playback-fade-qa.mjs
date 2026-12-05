@@ -36,7 +36,7 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
   await page.evaluate(() => window.__chronoscope.sceneIdle());
   const original = (await api("query", { apply_filter: false, limit: 1000 }))
     .events;
-  let style = await page.evaluate(() => {
+  const markerStyle = () => page.evaluate(() => {
     const v = window.__chronoscope.view;
     return {
       theme: v.theme,
@@ -45,9 +45,10 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
         .map((g) => [g.outlineWidth, g.outlineColor.toCssColorString(), g.color.alpha]),
     };
   });
-  assert.equal(style.theme, "light");
-  assert(style.widths.length > 0);
-  assert(style.widths.every(([width, outline, alpha]) =>
+  const lightStyle = await markerStyle();
+  assert.equal(lightStyle.theme, "light");
+  assert(lightStyle.widths.length > 0);
+  assert(lightStyle.widths.every(([width, outline, alpha]) =>
     width === 1 && outline === "rgba(24,32,40,0.8)" && alpha === 1));
   await api("select", { ids: ["1"] });
   await page.evaluate(async () => {
@@ -72,6 +73,83 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
   pass(
     "Light-mode event circles keep opaque fills and a thin dark outline, with a distinct selection edge",
   );
+  await page.locator("#theme").click();
+  await page.waitForFunction(() => {
+    const v = window.__chronoscope.view;
+    return v.theme === "dark" && v.residentPlaybackActive;
+  });
+  const darkStyle = await markerStyle();
+  assert(darkStyle.widths.length > 0);
+  assert(darkStyle.widths.every(([width, outline, alpha]) =>
+    width === 1 && outline === "rgb(24,32,40)" && alpha === 1));
+  const residentOutlines = await page.evaluate(() => window.__chronoscope.view.resident.materials
+    .filter(material => material.type === "ResidentOutlinedPoints")
+    .map(material => {
+      const { red, green, blue, alpha } = material.uniforms.outlineColor;
+      return { color: [red, green, blue, alpha].map(channel => Math.round(channel * 255)), innerRadius: material.uniforms.innerRadius };
+    }));
+  assert(residentOutlines.length > 0);
+  for (const outline of residentOutlines) {
+    assert.deepEqual(outline.color, [24, 32, 40, 255]);
+    const fillDiameter = 7 * 0.4;
+    assert.equal(outline.innerRadius, 0.5 * fillDiameter / (fillDiameter + 2));
+  }
+  pass("Dark mode matches the one-pixel light-mode outline width in both Event renderers");
+  const brightMapContrast = await page.evaluate(() => {
+    const v = window.__chronoscope.view;
+    const canvas = v.viewer.canvas;
+    const gl = canvas.getContext("webgl2");
+    const radius = 4;
+    const side = 2 * radius + 1;
+    const point = v.renderPoints
+      .filter(point => !v.selected.has(point.id))
+      .map(point => v.projectEvent(point.id))
+      .find(p => p && p.x > 10 && p.y > 10 && p.x < canvas.clientWidth - 10 && p.y < canvas.clientHeight - 10);
+    const x = Math.round(point.x * gl.drawingBufferWidth / canvas.clientWidth);
+    const y = gl.drawingBufferHeight - 1 - Math.round(point.y * gl.drawingBufferHeight / canvas.clientHeight);
+    const foreground = new Uint8Array(side * side * 4);
+    const background = new Uint8Array(foreground.length);
+    const read = (buffer) => {
+      v.requestRender();
+      v.viewer.render();
+      gl.readPixels(x - radius, y - radius, side, side, gl.RGBA, gl.UNSIGNED_BYTE, buffer);
+    };
+    const referenceVisible = v.referenceVisible;
+    const originalBackground = v.scene.backgroundColor;
+    const originalSurface = v.scene.globe.baseColor;
+    const layers = v.resident.primitives;
+    const visibility = layers.map(layer => layer.show);
+    try {
+      v.setReferenceVisible(false);
+      const bright = originalBackground.constructor.fromCssColorString("#c9d2df");
+      v.scene.backgroundColor = bright;
+      v.scene.globe.baseColor = bright;
+      read(foreground);
+      layers.forEach(layer => { layer.show = false; });
+      read(background);
+    } finally {
+      layers.forEach((layer, i) => { layer.show = visibility[i]; });
+      v.setReferenceVisible(referenceVisible);
+      v.scene.backgroundColor = originalBackground;
+      v.scene.globe.baseColor = originalSurface;
+      v.requestRender();
+    }
+    const linear = (byte) => {
+      const value = byte / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (rgba, i) =>
+      0.2126 * linear(rgba[i]) + 0.7152 * linear(rgba[i + 1]) + 0.0722 * linear(rgba[i + 2]);
+    let contrast = 1;
+    for (let i = 0; i < foreground.length; i += 4)
+      contrast = Math.max(contrast, (luminance(background, i) + 0.05) / (luminance(foreground, i) + 0.05));
+    return contrast;
+  });
+  assert(brightMapContrast >= 3, "Dark-mode Event rim over bright ground had only " + brightMapContrast + ":1 contrast");
+  pass("Dark-mode Event outlines maintain at least 3:1 edge contrast over bright map pixels");
+  await page.locator("#theme").click();
+  await page.waitForFunction(() => window.__chronoscope.view.theme === "light");
+  await page.evaluate(() => window.__chronoscope.sceneIdle());
   await page.locator("#time-rail-playback").click();
   const slider = page.locator("#playback-fade");
   assert.equal(await slider.getAttribute("type"), "range");

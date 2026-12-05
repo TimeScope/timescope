@@ -354,7 +354,7 @@ export class DisplayLayer {
   private clusters() {
     const p = this.packet!,
       scene = this.view.viewer.scene;
-    const outlineColor = eventCircleOutline(this.view.theme);
+    const { color: outlineColor, width: outlineWidth } = eventCircleOutline(this.view.theme);
     this.points = scene.primitives.add(new PointPrimitiveCollection());
     this.labels = scene.primitives.add(new LabelCollection({ scene }));
     for (const bin of p.bins)
@@ -375,7 +375,7 @@ export class DisplayLayer {
               this.view.theme === "light" ? "#7c4b00" : "#ffd27a",
             )
           : outlineColor,
-        outlineWidth: 1,
+        outlineWidth,
         id: { kind: "cluster", bin },
       });
     const largest = p.bins

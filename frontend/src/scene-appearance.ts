@@ -1,8 +1,13 @@
 import { Color, type Globe, type Scene } from "cesium";
 
-export const lightEventOutline = Color.fromBytes(24, 32, 40, 204);
-const darkEventOutline = Color.BLACK.withAlpha(0.8);
-export function eventCircleOutline(theme: string) {
+export interface EventCircleOutline {
+  color: Color;
+  width: number;
+}
+
+const lightEventOutline = { color: Color.fromBytes(24, 32, 40, 204), width: 1 };
+const darkEventOutline = { ...lightEventOutline, color: Color.fromBytes(24, 32, 40, 255) };
+export function eventCircleOutline(theme: string): EventCircleOutline {
   return theme === "light" ? lightEventOutline : darkEventOutline;
 }
 
