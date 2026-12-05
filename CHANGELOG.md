@@ -12,6 +12,7 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 - Put the active demo in a compact carousel above a horizontally scrollable row of previews.
 - Open GeoTIFF raster overlays and connect to WMS, Cloud Optimized GeoTIFF, and OGC API Features sources.
 - Align menus and compact workspace controls.
+- Update the yanked `pin-project-lite` dependency to its soundness-fixed 0.2.19 release.
 
 - Update DOMPurify to 3.5.1 for two upstream sanitization advisories.
 
