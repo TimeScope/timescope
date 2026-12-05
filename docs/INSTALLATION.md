@@ -4,6 +4,12 @@
 
 The [TimeScope 0.16.18 Windows x64 preview](https://github.com/TimeScope/timescope/releases/tag/v0.16.18) includes Square and Hexagon Density, a lockable count scale, and the Time Spectate camera fix. See its release page for the installer, checksums and local validation.
 
+## Windows x64 preview
+
+[TimeScope 26.12.50](https://github.com/TimeScope/timescope/releases/tag/v26.12.50) includes higher-contrast Event outlines in dark mode, corrected Shift-drag orbit, and expanded GIS support. Extract the [installer ZIP](https://github.com/TimeScope/timescope/releases/download/v26.12.50/chronoscope-windows-x86_64.zip), then run `TimeScope_26.12.50_x64-setup.exe` from the extracted `TimeScope` folder. The unsigned installer installs for the current user and requires Microsoft Edge WebView2 Evergreen Runtime.
+
+The exact installer passed quiet installation and removal, CLI and MCP checks, and workspace restoration in WebView2 on Windows 11 x64. See the [local validation receipt](https://github.com/TimeScope/timescope/releases/download/v26.12.50/WINDOWS-LOCAL-VALIDATION.json), [release manifest](https://github.com/TimeScope/timescope/releases/download/v26.12.50/RELEASE-MANIFEST.json), and [SHA256SUMS.txt](https://github.com/TimeScope/timescope/releases/download/v26.12.50/SHA256SUMS.txt).
+
 ## Current downloads
 
 The [0.16.17 Windows x64 prerelease 2](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2) provides the compact navigation fix. Its unsigned current-user installer requires WebView2 Evergreen Runtime. The exact package passed local quiet install and removal, CLI and MCP checks, and offline map rendering and workspace save/reopen on Windows 11 x64.
