@@ -92,7 +92,7 @@ export class TimeRail {
     for (const kind of ["range", "playback"] as const) {
       const popup = this.popups[kind];
       popup.id = `time-rail-${kind}-popup`;
-      popup.className = "time-rail-popup";
+      popup.className = "time-rail-popup floating-surface";
       popup.hidden = true;
       popup.setAttribute("role", "region");
       popup.setAttribute(
@@ -272,13 +272,6 @@ export class TimeRail {
     fade.title =
       "Higher fade keeps a shorter history and fades entities and trails faster. Maximum keeps the latest few time slices. Zero retains history until the next loop.";
     settings.append(fade);
-    // Menu expansion changes the flyout height. Reposition in the same task,
-    // before the next paint, rather than waiting for the next resize frame.
-    new MutationObserver(() => this.position()).observe(settings, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["hidden"],
-    });
   }
 
   update(
@@ -392,7 +385,9 @@ export class TimeRail {
     if (!this.current) return;
     const kind = this.current;
     this.current = undefined;
-    this.popups[kind].hidden = true;
+    const popup = this.popups[kind];
+    popup.querySelector<HTMLElement>('button[aria-haspopup="menu"][aria-expanded="true"]')?.click();
+    popup.hidden = true;
     this.triggers[kind].setAttribute("aria-expanded", "false");
     this.keyboard = false;
     if (restore) {

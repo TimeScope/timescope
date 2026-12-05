@@ -313,16 +313,18 @@ class NoticePackagingTests(unittest.TestCase):
             target = self.repo / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
-        # This fixture owns notice/resource preparation, without installing a
-        # full Cesium tree. Real version/hash/worker patch behavior is covered
-        # by terrain-picking-test.mjs; retain an observable patch-hook boundary.
-        put(self.repo, 'frontend/scripts/patches/terrain-picker.mjs',
-            'import fs from "node:fs";\n'
-            'export function applyTerrainPickerPatch(root) {\n'
-            '  fs.writeFileSync(root + "/patch-hook-invoked.txt", root);\n'
-            '}\n')
+        # Exercise notice/resource preparation and both patch hooks without
+        # installing Cesium. The Node tests exercise the actual patch contents.
+        patch_hooks = {'terrain-picker': 'applyTerrainPickerPatch', 'cesium-backports': 'applyCesiumBackports'}
+        for script, hook in patch_hooks.items():
+            put(self.repo, f'frontend/scripts/patches/{script}.mjs',
+                'import fs from "node:fs";\n'
+                f'export function {hook}(root) {{\n'
+                f'  fs.writeFileSync(root + "/{script}-invoked.txt", root);\n'
+                '}\n')
         for name in ['Assets', 'ThirdParty', 'Workers', 'Widgets']:
             put(self.repo, 'frontend/node_modules/cesium/Build/Cesium/' + name + '/fixture.txt')
+        stale_worker = put(self.repo, 'frontend/public/cesium/Workers/old-worker.js')
         put(self.repo, 'frontend/node_modules/cesium/LICENSE.md', 'fake vendor license')
         pack = put(self.repo, 'assets/terrain/balanced.cterrain', 'fixture compressed payload')
         receipt = {'bytes': pack.stat().st_size, 'sha256': hashlib.sha256(pack.read_bytes()).hexdigest(),
@@ -338,9 +340,12 @@ class NoticePackagingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         # Windows Node/Python can report short/long spellings of the same
         # temporary directory. Check the actual hook boundary, not its spelling.
-        hook_root = Path((self.repo / 'frontend/patch-hook-invoked.txt').read_text())
-        self.assertTrue(hook_root.samefile(self.repo / 'frontend'),
-                        f'Patch hook targeted the wrong frontend directory: {hook_root}')
+        for script in patch_hooks:
+            hook_root = Path((self.repo / f'frontend/{script}-invoked.txt').read_text())
+            self.assertTrue(hook_root.samefile(self.repo / 'frontend'),
+                            f'{script} targeted the wrong frontend directory: {hook_root}')
+        self.assertFalse(stale_worker.exists())
+        self.assertTrue((self.repo / 'frontend/public/cesium/Workers/fixture.txt').is_file())
         self.assertEqual((self.repo / 'frontend/public/cesium/LICENSE.md').read_text(), 'fake vendor license')
         notices.verify_notices(self.bundle, self.repo)
         # An incomplete or corrupted terrain resource must prevent packaging.

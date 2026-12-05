@@ -69,6 +69,7 @@ pub mod platform;
 pub mod map_servers;
 
 pub mod map_layers;
+mod map_services;
 
 pub mod mcp_client;
 

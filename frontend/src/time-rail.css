@@ -321,11 +321,6 @@
   max-height: calc(100dvh - 16px);
   overflow: auto;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: var(--shadow);
 }
 .time-rail-popup > header {
   display: flex;
@@ -336,6 +331,7 @@
 }
 #time-rail-playback-popup {
   width: min(208px, calc(100vw - 16px));
+  overflow: visible;
 }
 .time-rail-fade {
   display: grid;
@@ -403,16 +399,6 @@
 .time-rail-setting :is(#playback-speed, #playback-increment) {
   min-width: 112px;
   justify-content: flex-start;
-}
-.time-rail :is(#playback-speed-menu, #playback-increment-menu) {
-  position: static;
-  width: 100%;
-  max-height: 210px;
-  overflow: auto;
-  margin-top: 5px;
-}
-.time-rail :is(#playback-speed-menu, #playback-increment-menu)::before {
-  display: none;
 }
 .fullscreen .workspace.workspace-resizable {
   grid-template-columns: 0 0 var(--time-rail-size, 64px) minmax(0, 1fr) 0 0;

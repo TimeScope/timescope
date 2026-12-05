@@ -84,6 +84,7 @@ const cesiumUrl = new URL(
 const resourceUrl = moduleUrl("cesium-resources", (s) =>
   s
     .replace('from "cesium"', `from ${JSON.stringify(cesiumUrl)}`)
+    .replace('from "./geographic"', `from ${JSON.stringify(moduleUrl("geographic"))}`)
     .replace('from "./cesium-resource-math"', `from ${JSON.stringify(mathUrl)}`)
     .replace(/import earthUrl from .*?;/, 'const earthUrl="local-blue-marble";')
     .replace(/import geoidUrl from .*?;/, 'const geoidUrl="local-geoid";'),
@@ -287,6 +288,17 @@ assert.ok(
     ) - 100,
   ) < 0.01,
 );
+// A tile without any complete cells must still supply a renderable surface.
+const emptyProvider = new LocalDtedTerrainProvider(
+  { ...voidGrid, elevations: new Array(33 * 33).fill(null), covered: 0 },
+  undefined,
+  "ellipsoid",
+  1,
+);
+const emptyData = await emptyProvider.requestTileGeometry(voidTile.x, voidTile.y, 2);
+assert.ok(emptyData instanceof HeightmapTerrainData);
+assert.equal(emptyData.interpolateHeight(voidRect, voidPosition.longitude, voidPosition.latitude), 0);
+assert.equal(emptyProvider.sampleHeight(voidLat, -22.5), null);
 // Caller must resolve generic MSL before any terrain is installed. Use the
 // prototype directly to exercise preflight without constructing DOM/CesiumGL.
 await assert.rejects(

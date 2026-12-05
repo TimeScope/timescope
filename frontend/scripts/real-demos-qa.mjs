@@ -93,7 +93,7 @@ try {
     await page.locator("#demo-datasets").click();
     await page.locator("[data-demo-id]").first().waitFor();
     await revealDemo(page,id);
-    await page.locator(`[data-demo-id="${id}"]`).click();
+    await (await revealDemo(page, id)).click();
     await stateReady(
       (n) =>
         window.__chronoscope?.snapshot?.count === n &&

@@ -62,6 +62,21 @@ test("published previews use semantic ordering; drafts, unpublished and tester t
   assert.equal(newestRelease([]), null);
   assert.throws(() => newestRelease({ message: "bad" }), /unexpected/);
 });
+test("calendar versions sort by date and daily revision", async () => {
+  const data = [published("v26.12.51"), published("v0.16.18"), published("v26.12.59")];
+  const f = fixture({ version: "26.12.50", data });
+  const result = await f.updates.check(true);
+  assert.equal(result.release.version, "26.12.59");
+  assert(f.updates.isNewer(result.release));
+  assert.equal(
+    newestRelease([...data, published("v26.12.60")]).version,
+    "26.12.60",
+  );
+  assert.equal(
+    newestRelease([published("v27.1.10"), published("v26.12.319")]).version,
+    "27.1.10",
+  );
+});
 test("API requests omit credentials and open only a constructed Chronoscope release URL", async () => {
   const f = fixture({
     data: [

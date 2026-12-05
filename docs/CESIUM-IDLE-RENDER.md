@@ -1,8 +1,8 @@
 # Idle camera roundoff and unnecessary Cesium renders
 
-This is the handoff for investigating an upstream CesiumJS issue. TimeScope
-ships a small application workaround; a Cesium PR should address the underlying
-camera-state mutation. Upstream [PR #13982](https://github.com/CesiumGS/cesium/pull/13982) is open as checked on 25 October 2026. The pinned application dependency does not include that unmerged change. See the [workaround index](maintenance/WORKAROUNDS.md) for the retirement gate.
+TimeScope backports [Cesium PR #13982](https://github.com/CesiumGS/cesium/pull/13982)
+to CesiumJS 1.148.1 and retains the application camera stabilizer. See the
+[workaround index](maintenance/WORKAROUNDS.md) for the tests needed to retire it.
 
 ## Observed behavior
 
@@ -21,7 +21,7 @@ after the successful hardware measurements and is not evidence of a Cesium bug.
 
 ## Suspected upstream mechanism, with a CPU-only reproduction
 
-The installed versions are CesiumJS **1.146.0** and `@cesium/engine` **26.4.0**.
+The original reproduction used CesiumJS **1.146.0** and `@cesium/engine` **26.4.0**.
 Inspection shows this path:
 
 1. `Scene.initializeFrame` calls `Camera._updateCameraChanged`.

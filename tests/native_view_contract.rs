@@ -31,6 +31,11 @@ fn correlated_receipts_accept_old_cesium_and_explicit_native_backends() {
     for command in ["view_status", "view_navigate"] {
         chronoscope::schema::validate_output(command, &status("cesium", "WebGL2", "unknown"))
             .unwrap();
+        let mut versioned = status("cesium", "WebGL2", "unknown");
+        versioned["renderer_version"] = json!("1.148.1");
+        chronoscope::schema::validate_output(command, &versioned).unwrap();
+        versioned["renderer_version"] = json!(148);
+        assert!(chronoscope::schema::validate_output(command, &versioned).is_err());
         for backend in ["Metal", "Vulkan", "Dx12"] {
             for acceleration in ["unknown", "hardware", "software"] {
                 chronoscope::schema::validate_output(

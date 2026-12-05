@@ -1,0 +1,20 @@
+{
+  "13943": {
+    "revision": "f3ee2ead2d4925b4c04beb0e789c0bf8578a4b50",
+    "path": "Source/Scene/ImageryLayerCollection.js",
+    "originalSha256": "dd07cb408a038279fcca90760882284e4509fc7948001caecc7b43bc052b5718",
+    "patchedSha256": "33c7eee71f00c2d0d135969b33ec71a90b3fc11751eeaba0ddb3c915a03b7e2a"
+  },
+  "13948": {
+    "revision": "92db99351a4c9e3761fd0c4928e3b18cb4fd615e",
+    "path": "Source/Scene/PointPrimitiveCollection.js",
+    "originalSha256": "5ca9aa5a3a011e47e5b450a26ae1f3fc8cd2e7b3d9e8763ca7891cb942bf9e7b",
+    "patchedSha256": "e4a1a120b9bf350e9877f9027176532991fc8578ff2b72d332fe8ed30b39f4aa"
+  },
+  "13982": {
+    "revision": "553275fc3f34ab89c5742fe514fbd8b9b9647761",
+    "path": "Source/Scene/Camera.js",
+    "originalSha256": "251734d5010ea31c762693862b77fa128e82bc58f1221abb2f4e3bbf7dced9df",
+    "patchedSha256": "432b830df02975ded7b7d15f79426a858e19970f7b94a7b80271e95890dfa2ce"
+  }
+}

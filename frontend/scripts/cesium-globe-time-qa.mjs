@@ -312,15 +312,20 @@ try {
   });
   await restore();
   await page.evaluate(async () => {
-    const v = window.__chronoscope.view;
-    v.fit();
-    await v.screenshot();
+    const app = window.__chronoscope;
+    await app.sceneIdle();
+    app.view.fit();
+    await app.view.screenshot();
   });
   await page.screenshot({
     path: path.join(dir, "hurricanes-globe-time-dark.png"),
   });
   await page.click("#theme");
-  await page.evaluate(() => window.__chronoscope.view.screenshot());
+  await page.evaluate(async () => {
+    const app = window.__chronoscope;
+    await app.sceneIdle();
+    await app.view.screenshot();
+  });
   await page.screenshot({
     path: path.join(dir, "hurricanes-globe-time-light.png"),
   });

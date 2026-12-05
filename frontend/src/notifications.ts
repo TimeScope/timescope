@@ -27,7 +27,7 @@ export class NotificationCenter {
     this.badge = trigger.querySelector(".notification-badge")!;
     this.panel = document.createElement("section");
     this.panel.id = "notifications-panel";
-    this.panel.className = "notifications-panel";
+    this.panel.className = "notifications-panel floating-surface";
     this.panel.hidden = true;
     this.panel.setAttribute("role", "dialog");
     this.panel.setAttribute("aria-label", "Notifications");

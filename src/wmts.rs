@@ -51,8 +51,21 @@ fn supported_crs(value: &str) -> Option<SupportedCrs> {
         _ => None,
     }
 }
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MapProtocol {
+    #[default]
+    Wmts,
+    Wms130,
+    Wms111,
+    Cog,
+}
 #[derive(Clone, Debug, Serialize, Deserialize, Default, JsonSchema)]
 pub struct MapConfig {
+    #[serde(default)]
+    pub protocol: MapProtocol,
+    #[serde(default)]
+    pub follow_time: bool,
     pub url: String,
     pub layer: String,
     pub matrix_set: String,
@@ -96,6 +109,7 @@ impl MapConfig {
             time: String::new(),
             enabled: true,
             level: None,
+            ..Default::default()
         }
     }
 }
@@ -381,6 +395,45 @@ pub fn supported_raster_format(format: &str) -> bool {
         "image/png" | "image/jpeg" | "image/jpg" | "image/jpgpng"
     )
 }
+pub(crate) const MERCATOR_LIMIT: f64 = 85.0511287798066;
+
+pub(crate) fn validate_bounds(bounds: [f64; 4]) -> Result<[f64; 4], String> {
+    let [west, south, east, north] = bounds;
+    if !bounds.iter().all(|v| v.is_finite())
+        || !(-180.0..=180.).contains(&west)
+        || !(-180.0..=180.).contains(&east)
+        || south < -90.
+        || north > 90.
+        || south >= north
+        || west == east
+        || west - east == 360.
+    {
+        return Err("Expected nonempty WGS84 bounds [west,south,east,north]".into());
+    }
+    Ok(bounds)
+}
+
+pub(crate) fn longitude_ranges(west: f64, east: f64) -> Vec<(f64, f64)> {
+    if west < east {
+        vec![(west, east)]
+    } else {
+        [(-180., east), (west, 180.)]
+            .into_iter()
+            .filter(|&(w, e)| w < e)
+            .collect()
+    }
+}
+
+impl PlanPage {
+    fn empty() -> Self {
+        Self {
+            tiles: vec![],
+            total_tiles: 0,
+            next_offset: None,
+        }
+    }
+}
+
 pub fn plan(
     c: &Capabilities,
     config: &MapConfig,
@@ -406,19 +459,13 @@ pub fn plan_page(
     limit: usize,
     target_pixels: f64,
 ) -> Result<PlanPage, String> {
+    if config.protocol != MapProtocol::Wmts {
+        return Err("This command requires a WMTS configuration".into());
+    }
     if !target_pixels.is_finite() || !(1.0..=32768.).contains(&target_pixels) {
         return Err("Invalid WMTS target pixel dimension".into());
     }
-    if !bounds.iter().all(|v| v.is_finite())
-        || bounds[0] >= bounds[2]
-        || bounds[1] >= bounds[3]
-        || bounds[0] < -180.
-        || bounds[2] > 180.
-        || bounds[1] < -85.05112878
-        || bounds[3] > 85.05112878
-    {
-        return Err("WMTS requires non-crossing bounds within Web Mercator latitudes".into());
-    }
+    let [west, south, east, north] = validate_bounds(bounds)?;
     let layer = c
         .layers
         .iter()
@@ -450,22 +497,27 @@ pub fn plan_page(
     if set.matrices.is_empty() {
         return Err("Empty matrix set".into());
     }
-    let sw = if geographic {
-        [bounds[0], bounds[1]]
-    } else {
-        crate::coordinates::mercator(bounds[1], bounds[0])
+    let clip = |lat: f64| lat.clamp(-MERCATOR_LIMIT, MERCATOR_LIMIT);
+    if !geographic && clip(south) >= clip(north) {
+        return Ok(PlanPage::empty());
+    }
+    let project = |lon, lat| {
+        if geographic {
+            [lon, lat]
+        } else {
+            crate::coordinates::mercator(clip(lat), lon)
+        }
     };
-    let ne = if geographic {
-        [bounds[2], bounds[3]]
-    } else {
-        crate::coordinates::mercator(bounds[3], bounds[2])
-    };
-    let range = |m: &Matrix| {
+    let longitude_ranges = longitude_ranges(west, east);
+    let (sw, ne) = (project(west, south), project(east, north));
+    let range = |m: &Matrix, west: f64, east: f64| {
         let r = m.scale * 0.00028 / if geographic { 111319.49079327358 } else { 1. };
         let w = r * m.tile_width as f64;
         let h = r * m.tile_height as f64;
-        let mut x0 = ((sw[0] - m.top_left[0]) / w).floor().max(0.) as u32;
-        let mut x1 = ((ne[0] - m.top_left[0]) / w).ceil() as i64 - 1;
+        let mut x0 = ((project(west, south)[0] - m.top_left[0]) / w)
+            .floor()
+            .max(0.) as u32;
+        let mut x1 = ((project(east, north)[0] - m.top_left[0]) / w).ceil() as i64 - 1;
         x1 = x1.min(i64::from(m.width - 1));
         let mut y0 = ((m.top_left[1] - ne[1]) / h).floor().max(0.) as u32;
         let mut y1 = ((m.top_left[1] - sw[1]) / h).ceil() as i64 - 1;
@@ -495,7 +547,11 @@ pub fn plan_page(
     let index = preferred
         .or(config.level)
         .unwrap_or_else(|| {
-            let target = (ne[0] - sw[0]).max(ne[1] - sw[1]) / target_pixels.clamp(1., 32768.);
+            let width = longitude_ranges
+                .iter()
+                .map(|&(w, e)| project(e, north)[0] - project(w, south)[0])
+                .sum::<f64>();
+            let target = width.max(ne[1] - sw[1]) / target_pixels;
             set.matrices
                 .iter()
                 .rposition(|m| {
@@ -505,15 +561,24 @@ pub fn plan_page(
         })
         .min(set.matrices.len() - 1);
     let m = &set.matrices[index];
-    let (x0, x1, y0, y1, w, h) = range(m);
-    if x0 > x1 || y0 > y1 {
-        return Ok(PlanPage {
-            tiles: vec![],
-            total_tiles: 0,
-            next_offset: None,
-        });
+    let mut spans = longitude_ranges
+        .iter()
+        .map(|&(west, east)| range(m, west, east))
+        .filter(|&(x0, x1, y0, y1, _, _)| x0 <= x1 && y0 <= y1)
+        .collect::<Vec<_>>();
+    spans.sort_by_key(|r| r.0);
+    let Some(&(x0, x1, y0, y1, w, h)) = spans.first() else {
+        return Ok(PlanPage::empty());
+    };
+    let mut columns = u64::from(x1 - x0) + 1;
+    let remaining = spans.get(1).and_then(|second| {
+        let start = u64::from(second.0).max(u64::from(x1) + 1);
+        (start <= u64::from(second.1)).then_some((start, u64::from(second.1)))
+    });
+    let first_columns = columns;
+    if let Some((start, end)) = remaining {
+        columns += end - start + 1;
     }
-    let columns = u64::from(x1 - x0) + 1;
     let total_tiles = columns * (u64::from(y1 - y0) + 1);
     let finish = offset
         .saturating_add(limit.clamp(1, 4096) as u64)
@@ -539,7 +604,12 @@ pub fn plan_page(
     let mut result = Vec::new();
     for position in offset..finish {
         let row = y0 + (position / columns) as u32;
-        let col = x0 + (position % columns) as u32;
+        let column = position % columns;
+        let col = if column < first_columns {
+            x0 + column as u32
+        } else {
+            (remaining.expect("second column span").0 + column - first_columns) as u32
+        };
         let url = if let Some(template) = layer.templates.get(&format) {
             let mut url = template.clone();
             for (k, v) in [
@@ -686,6 +756,7 @@ pub struct TileService {
     pub auth: crate::wmts_auth::AuthStore,
     native: crate::wmts_native::Client,
     client: reqwest::Client,
+    service_client: reqwest::Client,
     inflight: Mutex<usize>,
     available: std::sync::Condvar,
     gate: Mutex<Instant>,
@@ -697,6 +768,29 @@ pub struct TileService {
     pub requests: AtomicU64,
     pub hits: AtomicU64,
 }
+pub(crate) struct ServiceResponse {
+    pub status: u16,
+    pub headers: reqwest::header::HeaderMap,
+    pub bytes: Vec<u8>,
+}
+
+pub(crate) fn service_url(input: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(input).map_err(|_| "Invalid GIS service URL")?;
+    if input.len() > 4096
+        || input.chars().any(char::is_control)
+        || !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(
+            "Enter a final HTTP(S) GIS service URL without credentials or a fragment".into(),
+        );
+    }
+    Ok(url)
+}
+
 struct Flight<'a>(&'a TileService);
 impl Drop for Flight<'_> {
     fn drop(&mut self) {
@@ -777,11 +871,22 @@ impl TileService {
             .timeout(Duration::from_secs(40))
             .build()
             .map_err(|e| e.to_string())?;
+        let service_client = reqwest::Client::builder()
+            .user_agent(concat!(
+                "TimeScope/",
+                env!("CARGO_PKG_VERSION"),
+                " (desktop GIS)"
+            ))
+            .timeout(Duration::from_secs(40))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| e.to_string())?;
         Ok(Self {
             cache,
             auth,
             native: crate::wmts_native::Client::default(),
             client,
+            service_client,
             inflight: Mutex::new(0),
             available: std::sync::Condvar::new(),
             gate: Mutex::new(Instant::now()),
@@ -812,7 +917,13 @@ impl TileService {
                 .0;
         }
     }
-    fn download(&self, url: &str, max: u64) -> Result<(u16, Option<u64>, Vec<u8>), String> {
+    fn download(
+        client: &reqwest::Client,
+        uri: &str,
+        max: u64,
+        headers: reqwest::header::HeaderMap,
+        range: bool,
+    ) -> Result<ServiceResponse, String> {
         static RUNTIME: std::sync::OnceLock<Result<tokio::runtime::Runtime, String>> =
             std::sync::OnceLock::new();
         let runtime = RUNTIME
@@ -828,16 +939,20 @@ impl TileService {
         let cancelled = crate::operation::cancellation_flag();
         runtime.block_on(async {
             let work=async {
-                let mut response=self.client.get(url).send().await.map_err(|e|e.to_string())?;
-                let status=response.status().as_u16();
-                let retry=response.headers().get("retry-after").and_then(|h|h.to_str().ok()).and_then(|s|s.parse::<u64>().ok());
+                let mut response = client.get(uri).headers(headers).send().await
+                    .map_err(|e| e.without_url().to_string())?;
+                let status = response.status().as_u16();
+                let headers = response.headers().clone();
+                let mut bytes = Vec::new();
+                if range && status != 206 {
+                    return Ok(ServiceResponse { status, headers, bytes });
+                }
                 if response.content_length().is_some_and(|n|n>max){return Err("Map response exceeds size limit".into());}
-                let mut bytes=Vec::new();
                 while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())? {
                     if bytes.len() as u64+chunk.len() as u64>max{return Err("Map response exceeds size limit".into());}
                     bytes.extend_from_slice(&chunk);
                 }
-                Ok((status,retry,bytes))
+                Ok(ServiceResponse { status, headers, bytes })
             };
             let cancel=async {
                 if let Some(flag)=cancelled {loop{if flag.load(Ordering::Relaxed){break;}tokio::time::sleep(Duration::from_millis(25)).await;}}
@@ -928,6 +1043,77 @@ impl TileService {
     pub fn metadata_key(&self, url: &str) -> Result<String, String> {
         Ok(self.scoped_key(url, &self.auth.get(url)?))
     }
+    fn begin_request(&self, settings: &AccessSettings) -> Result<Flight<'_>, String> {
+        let flight = self.flight()?;
+        let start = {
+            let mut gate = self.gate.lock().map_err(|_| "Map scheduler unavailable")?;
+            let now = Instant::now();
+            if *gate > now && settings.request_interval_ms == 0 {
+                return Err(format!(
+                    "WMTS paused after rate limit; retry after {} seconds",
+                    gate.saturating_duration_since(now).as_secs() + 1
+                ));
+            }
+            let start = (*gate).max(now);
+            *gate = start + Duration::from_millis(settings.request_interval_ms);
+            start
+        };
+        while Instant::now() < start {
+            crate::operation::check()?;
+            std::thread::sleep(
+                start
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(100)),
+            );
+        }
+        crate::operation::check()?;
+        self.requests.fetch_add(1, Ordering::Relaxed);
+        Ok(flight)
+    }
+
+    pub(crate) fn service_get(
+        &self,
+        uri: &reqwest::Url,
+        max: u64,
+        headers: reqwest::header::HeaderMap,
+    ) -> Result<ServiceResponse, String> {
+        service_url(uri.as_str())?;
+        let settings = self.access_settings()?;
+        if settings.offline {
+            return Err("Map access is offline".into());
+        }
+        let _flight = self.begin_request(&settings)?;
+        let range = headers.contains_key(reqwest::header::RANGE);
+        let response = Self::download(&self.service_client, uri.as_str(), max, headers, range)?;
+        self.rate_limit(&response)?;
+        if response.status != if range { 206 } else { 200 } {
+            return Err(if range && response.status == 200 {
+                "The COG server must support HTTP byte ranges".into()
+            } else {
+                format!("GIS service HTTP {}", response.status)
+            });
+        }
+        Ok(response)
+    }
+
+    fn rate_limit(&self, response: &ServiceResponse) -> Result<(), String> {
+        if response.status == 429 {
+            let delay = response
+                .headers
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|h| h.to_str().ok())
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(60)
+                .min(300);
+            *self.gate.lock().map_err(|_| "Map scheduler unavailable")? =
+                Instant::now() + Duration::from_secs(delay);
+            return Err(format!(
+                "Map service rate limited; paused for {delay} seconds"
+            ));
+        }
+        Ok(())
+    }
+
     pub fn fetch(&self, url: &str, max: u64, ttl: Duration) -> Result<(Vec<u8>, bool), String> {
         if url.len() > 4096 || url.chars().any(char::is_control) {
             return Err(
@@ -1024,30 +1210,7 @@ impl TileService {
                     .map_err(|e| e.to_string());
             }
         }
-        let _flight = self.flight()?;
-        let start = {
-            let mut gate = self.gate.lock().map_err(|_| "Map scheduler unavailable")?;
-            let now = Instant::now();
-            if *gate > now && settings.request_interval_ms == 0 {
-                return Err(format!(
-                    "WMTS paused after rate limit; retry after {} seconds",
-                    gate.saturating_duration_since(now).as_secs() + 1
-                ));
-            }
-            let start = (*gate).max(now);
-            *gate = start + Duration::from_millis(settings.request_interval_ms);
-            start
-        };
-        while Instant::now() < start {
-            crate::operation::check()?;
-            std::thread::sleep(
-                start
-                    .saturating_duration_since(Instant::now())
-                    .min(Duration::from_millis(100)),
-            );
-        }
-        crate::operation::check()?;
-        self.requests.fetch_add(1, Ordering::Relaxed);
+        let _flight = self.begin_request(&settings)?;
         let (bytes, authenticated) = if profile.is_some() || automatic {
             #[cfg(target_os = "macos")]
             let response = self.native.fetch(profile, url, max)?;
@@ -1069,19 +1232,12 @@ impl TileService {
             }
             (response.bytes, response.authenticated)
         } else {
-            let (status, retry, bytes) = self.download(url, max)?;
-            if status == 429 {
-                let delay = retry.unwrap_or(60).min(300);
-                *self.gate.lock().map_err(|_| "Map scheduler unavailable")? =
-                    Instant::now() + Duration::from_secs(delay);
-                return Err(format!(
-                    "WMTS rate limited; paused for {delay} seconds. No automatic retry."
-                ));
+            let response = Self::download(&self.client, url, max, Default::default(), false)?;
+            self.rate_limit(&response)?;
+            if !(200..300).contains(&response.status) {
+                return Err(format!("WMTS HTTP {}", response.status));
             }
-            if !(200..300).contains(&status) {
-                return Err(format!("WMTS HTTP {status}"));
-            }
-            (bytes, false)
+            (response.bytes, false)
         };
         if automatic && !authenticated {
             path = anonymous;
@@ -1242,14 +1398,17 @@ impl TileService {
         })
     }
     fn load_tile(&self, request: TileRequest, ttl_days: u64) -> Result<RasterTile, String> {
+        self.load_tile_with_ttl(request, Duration::from_secs(ttl_days * 86400))
+    }
+    pub(crate) fn load_tile_with_ttl(
+        &self,
+        request: TileRequest,
+        ttl: Duration,
+    ) -> Result<RasterTile, String> {
         use base64::Engine;
 
         crate::operation::check()?;
-        let (bytes, hit) = self.fetch(
-            &request.url,
-            4 * 1024 * 1024,
-            Duration::from_secs(ttl_days * 86400),
-        )?;
+        let (bytes, hit) = self.fetch(&request.url, 4 * 1024 * 1024, ttl)?;
         let format = image::guess_format(&bytes).map_err(|_| "WMTS returned non-image tile")?;
         let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
         let mut limits = image::Limits::default();

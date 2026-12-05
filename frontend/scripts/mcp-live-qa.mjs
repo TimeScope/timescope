@@ -10,11 +10,16 @@ await withLocalApp("mcp-live", async ({ page, api, out, pass }) => {
   await page.evaluate(() => window.__chronoscope.ready);
   await api("demo_open", { id: "local-wildlife" });
   await page.evaluate(() => window.__chronoscope.refresh());
-  await request("view_wait", {
+  const settled = await request("view_wait", {
     timeout_ms: 10000,
     imagery: false,
     stable_ms: 50,
   });
+  const cesium = JSON.parse(
+    fs.readFileSync(new URL("../node_modules/cesium/package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(settled.status.renderer_version, cesium.version);
+  assert.equal((await request("view_status")).renderer_version, cesium.version);
   const source = await request("view_playback", { action: "status" });
   await request("view_playback", {
     action: "configure",

@@ -11,6 +11,7 @@
       "cesium-effects-math-test.mjs",
       "cesium-geometry-test.mjs",
       "cesium-resource-test.mjs",
+      "cesium-backports-test.mjs",
       "terrain-picking-test.mjs",
       "controllers-test.mjs",
       "release-updates-test.mjs",
@@ -138,6 +139,9 @@
       "performance-100k-qa.mjs",
       "performance-qa.mjs"
     ],
+    "native_windows": [
+      "windows-workspace-qa.mjs"
+    ],
     "experimental": [
       "webmcp-qa.mjs",
       "interaction-handoff-qa.mjs",
@@ -153,6 +157,7 @@
     "unit": "Node and installed frontend dependencies",
     "browser": "Built CLI/frontend and installed Chromium; local fixtures only",
     "performance": "Opt-in controlled performance run; requires --browser --performance",
+    "native_windows": "Built Windows desktop executable, built CLI/frontend and installed Microsoft Edge WebView2 and Chromium",
     "experimental": "Opt-in WebMCP builds, graphics laboratories, or external local stress fixtures; not part of standard releases"
   },
   "serial_browser": [

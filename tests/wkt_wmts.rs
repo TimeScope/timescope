@@ -460,6 +460,7 @@ fn real_usgs_arcgis_mixed_png_jpeg_format_plans_without_format_rewriting() {
         layer: "USGSImageryOnly".into(), matrix_set: "GoogleMapsCompatible".into(),
         style: "default".into(), format: "image/jpgpng".into(), time: String::new(),
         enabled: true, level: Some(8),
+        ..Default::default()
     };
     let tiles = wmts::plan(&caps, &config, [-122.45, 36.75, -122.35, 36.83], Some(8)).unwrap();
     assert!(!tiles.is_empty());

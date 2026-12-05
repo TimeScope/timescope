@@ -19,6 +19,8 @@ const tabular = ["csv", "tsv", "xlsx", "xls", "xlsb"];
 const gis = [
   "shp",
   "gpkg",
+  "tif",
+  "tiff",
   "geojson",
   "topojson",
   "json",
@@ -43,7 +45,7 @@ export class WorkspaceFiles {
         },
         { name: "TimeScope workspaces", extensions: [...workspaceExtensions, "json"] },
         { name: "CSV and Excel", extensions: tabular },
-        { name: "GIS data and 3D assets", extensions: gis },
+        { name: "GIS data, rasters and 3D assets", extensions: gis },
         { name: "All files", extensions: ["*"] },
       ],
     });

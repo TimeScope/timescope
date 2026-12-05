@@ -5,9 +5,10 @@ Use this for a future preview or production release. Documentation preparation d
 ## Prepare consistent metadata
 
 Run `python3 scripts/release_preflight.py` from the configured local build
-environment. It checks five version manifests and the app entries in both lockfiles.
-Use `--plan-version 0.15.3` (or the chosen new version) for a read-only list of
-metadata/notes to update. It does not bump versions, change tags or publish.
+environment. It checks five version manifests, the app entries in both
+lockfiles, and the macOS bundle build version. Use `--plan-version 26.12.51`
+with the chosen date and revision for a read-only list of metadata and release
+notes to update.
 See the [release/promotion procedure](maintenance/RELEASE-PROCESS.md).
 
 Before release acceptance, move the intended Unreleased notes into the new dated
@@ -29,6 +30,10 @@ packages, native acceptance, rights or publication authorization.
 - Use the documented portable-build wrapper and locked dependencies. Keep GitHub workflows manual-only; do not dispatch hosted runners without explicit owner authorization.
 - Record exact local commands, toolchains, target architectures and outcomes. Run the applicable source/browser suites and the final packaged executable's CLI/MCP checks.
 - Test a fresh download/install/launch on each advertised native platform, with normal download quarantine/trust controls intact. Exercise open/save, demo loading, rendering, offline behavior and uninstall/removal. A local development launch, Wine console run or another OS is not a substitute.
+- On Windows, run `npm --prefix frontend run test:native-windows` from the
+  repository root after building the native desktop app and local CLI/frontend.
+  The test covers workspace open during WebView2 renderer recovery, cursor-centered
+  orbit, time scrubbing, save and offline reopen with packaged GIS and terrain.
 - Distinguish minimum OS claims from the actual tested versions. Verify real GPU and physical certificate/card behavior before claiming them.
 - For a broad macOS distribution, use the owner's Developer ID identity and notarization; verify the final downloaded artifact. Windows signing and native installation acceptance require their own review. Keep unverified builds clearly marked experimental.
 - Inspect extracted final packages for notices, corresponding-source information, unintended home paths, private data and credentials. Verify that the bundled privacy/help documents match that executable.

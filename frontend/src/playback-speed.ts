@@ -51,7 +51,7 @@ class PlaybackChoice {
     this.value = config.value;
     const host = document.createElement("div");
     host.className = "playback-speed";
-    host.innerHTML = `<button id="${config.id}" data-tooltip-disabled aria-label="${config.name}: ${config.label(this.value)}" aria-haspopup="menu" aria-expanded="false" aria-controls="${config.id}-menu">${config.icon}<span>${config.label(this.value)}</span></button><div id="${config.id}-menu" role="menu" aria-label="${config.name}" hidden>${config.values.map((value) => `<button role="menuitemradio" aria-checked="${value === this.value}" data-speed="${value}" tabindex="-1"><span>${config.label(value)}</span><span class="speed-check" aria-hidden="true">✓</span></button>`).join("")}</div>`;
+    host.innerHTML = `<button id="${config.id}" data-tooltip-disabled aria-label="${config.name}: ${config.label(this.value)}" aria-haspopup="menu" aria-expanded="false" aria-controls="${config.id}-menu">${config.icon}<span>${config.label(this.value)}</span></button><div id="${config.id}-menu" class="playback-choice-menu floating-surface" role="menu" aria-label="${config.name}" hidden>${config.values.map((value) => `<button role="menuitemradio" aria-checked="${value === this.value}" data-speed="${value}" tabindex="-1"><span>${config.label(value)}</span><span class="speed-check" aria-hidden="true">✓</span></button>`).join("")}</div>`;
     after.after(host);
     this.trigger = host.querySelector("button")!;
     this.menu = host.querySelector("[role=menu]")!;
@@ -69,6 +69,15 @@ class PlaybackChoice {
       this.trigger.setAttribute("aria-expanded", "false");
       if (restore) this.trigger.focus();
     };
+    const position = () => {
+      if (this.menu.hidden) return;
+      const anchor = this.trigger.getBoundingClientRect();
+      const above = Math.max(0, anchor.top - 8);
+      const below = Math.max(0, innerHeight - anchor.bottom - 8);
+      const placeBelow = above < this.menu.scrollHeight && below > above;
+      this.menu.classList.toggle("opens-below", placeBelow);
+      this.menu.style.maxHeight = `${placeBelow ? below : above}px`;
+    };
     const open = (keyboard = true) => {
       cancelHover();
       document.dispatchEvent(
@@ -76,6 +85,7 @@ class PlaybackChoice {
       );
       openedByHover = !keyboard;
       this.menu.hidden = false;
+      position();
       this.trigger.setAttribute("aria-expanded", "true");
       // Hover should not take keyboard focus away from the current control.
       if (keyboard)
@@ -104,6 +114,7 @@ class PlaybackChoice {
       // Hover leaves focus elsewhere, so Escape must also work outside this host.
       if (event.key === "Escape") close();
     });
+    window.addEventListener("resize", position);
     window.addEventListener("blur", () => close());
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) close();

@@ -23,11 +23,18 @@ in [average's license](licenses/average-LICENSE-MIT.txt) and
 [accurate's license](licenses/accurate-LICENSE-MIT.txt). These are native Rust calculations, shared by the
 UI and agent tools, without a Python runtime or BLAS dependency.
 
-The Cesium prototype uses CesiumJS 1.146.0 (Apache-2.0), with bundled runtime
+TimeScope uses CesiumJS 1.148.1 (Apache-2.0), with bundled runtime
 workers/assets and upstream notices: https://github.com/CesiumGS/cesium .
 The library license is reproduced in [licenses/cesium-LICENSE.md](licenses/cesium-LICENSE.md).
 The local EGM96 geoid grid has separate [provenance and limits](../frontend/src/assets/egm96-15-NOTICE.txt).
 The build makes one guarded compatibility change to Cesium's bundled Knockout 3.5.1 (MIT): its global-object lookup uses `globalThis` instead of `eval`. The upstream license remains intact; `frontend/vite.config.ts` applies and validates the change in production and development builds.
+
+Build preparation also applies the local TerrainPicker lifecycle fix and
+backports Cesium PRs [#13943](https://github.com/CesiumGS/cesium/pull/13943),
+[#13948](https://github.com/CesiumGS/cesium/pull/13948), and
+[#13982](https://github.com/CesiumGS/cesium/pull/13982) to the locked engine.
+The [patch manifest](../frontend/scripts/patches/cesium-backports.json)
+records the upstream revisions and original and modified source checksums.
 
 Display track interpolation uses GeographicLib Geodesic 2.2.0 (MIT/X11), the Karney WGS84 geodesic implementation: https://github.com/geographiclib/geographiclib-js . Its license is in licenses/geographiclib-geodesic-LICENSE.txt. Analytical distances remain in the shared Rust engine.
 
@@ -35,7 +42,7 @@ Renderer test imagery and terrain are first-party generated synthetic fixtures, 
 
 Structured-data analytics additionally incorporates statrs 0.19.1, Linfa and its linear/clustering/reduction crates 0.8.1, ndarray 0.16.1, RustFFT 6.4.1, petgraph 0.8.3, strsim 0.11.1, rand 0.8.6 and rand_xoshiro 0.6.0. Upstream license texts are reproduced in assets/licenses with each crate name. Cargo.lock pins all dependencies; see docs/STATISTICS-CRATES.md for roles and correctness adapters. No native BLAS or Python runtime is required.
 
-Rich SI chat uses Marked 18.1.1 (MIT), DOMPurify 3.4.17 (MPL-2.0 OR Apache-2.0), KaTeX 0.19.0 (MIT), Apache ECharts 6.1.0 (Apache-2.0, with its NOTICE and incorporated d3 notice), and zrender (BSD-3-Clause). Native source links use tauri-plugin-opener 2.7.2 (MIT OR Apache-2.0). Their upstream licenses/notices are bundled in assets/licenses and copied into the app. Formatting/chart modules load on demand; chat captures and rich artifacts remain session-scoped Rust data.
+Rich SI chat uses Marked 18.1.1 (MIT), DOMPurify 3.5.1 (MPL-2.0 OR Apache-2.0), KaTeX 0.19.0 (MIT), Apache ECharts 6.1.0 (Apache-2.0, with its NOTICE and incorporated d3 notice), and zrender (BSD-3-Clause). Native source links use tauri-plugin-opener 2.7.2 (MIT OR Apache-2.0). Their upstream licenses/notices are bundled in assets/licenses and copied into the app. Formatting/chart modules load on demand; chat captures and rich artifacts remain session-scoped Rust data.
 
 ## Bundled Balanced world terrain
 

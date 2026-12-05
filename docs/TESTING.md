@@ -140,7 +140,10 @@ compile/CLI/GUI checks retain their separately reported debug build. Preserve
 debug-profile timeouts when an optimized run passes; they remain debug results.
 
 Build preparation applies the reviewed terrain-picker lifecycle patch in
-`frontend/scripts/patches/terrain-picker.mjs` to Cesium 1.146.0 / engine 26.4.0.
+`frontend/scripts/patches/terrain-picker.mjs` to Cesium 1.148.1 / engine 26.7.0.
+It also applies the three pinned backports in `frontend/scripts/patches/`.
+The frontend suite checks planar imagery misses and the 3D fallback, sparse
+point upload ranges and the bulk threshold, and camera angle reads without drift.
 It rejects unknown versions or source checksums, preserves upstream notices and
 marks the modified source. Both `predev` and `prebuild` apply it; a fresh
 application clears Vite's generated dependency cache once. Build fingerprints

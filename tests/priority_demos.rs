@@ -3,18 +3,33 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 fn sample(filename: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("samples").join(filename)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("samples")
+        .join(filename)
 }
 
 #[test]
 fn priority_sources_preserve_measurements_and_disable_journey_lines() {
     let dir = tempfile::tempdir().unwrap();
     for (id, count, filename) in [
-        ("earthquakes", 8500, "usgs-global-earthquakes-2025.chronoscope"),
-        ("fire-detections", 50713, "nasa-firms-south-america-2026-10.chronoscope"),
-        ("electricity-access", 5746, "world-bank-electricity-1990-2023.chronoscope"),
+        (
+            "earthquakes",
+            8500,
+            "usgs-global-earthquakes-2025.chronoscope",
+        ),
+        (
+            "fire-detections",
+            50713,
+            "nasa-firms-south-america-2026-10.chronoscope",
+        ),
+        (
+            "electricity-access",
+            5746,
+            "world-bank-electricity-1990-2023.chronoscope",
+        ),
     ] {
-        let project = chronoscope::project::load_with_resources(&sample(filename), dir.path()).unwrap();
+        let project =
+            chronoscope::project::load_with_resources(&sample(filename), dir.path()).unwrap();
         assert_eq!(project.dataset.events.len(), count);
         assert!(!project.provenance.is_empty());
         for view in &project.views {
@@ -56,7 +71,10 @@ fn country_polygons_keep_values_and_year_filters_through_portable_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::empty(), dir.path().into()).unwrap();
     engine
-        .invoke("open", json!({"path":sample("world-bank-electricity-1990-2023.chronoscope")}))
+        .invoke(
+            "open",
+            json!({"path":sample("world-bank-electricity-1990-2023.chronoscope")}),
+        )
         .unwrap();
     let shapes = engine
         .invoke(
@@ -135,7 +153,13 @@ fn every_catalog_preview_points_to_a_real_saved_view() {
     assert_eq!(hurricanes.len(), 1);
     assert_eq!(hurricanes[0].id, "hurricanes");
     assert_eq!(hurricanes[0].name, "Atlantic hurricanes · 2016–2025");
-    for retired in ["fire-detections", "electricity-access", "london-crime", "earthquakes-january", "covid"] {
+    for retired in [
+        "fire-detections",
+        "electricity-access",
+        "london-crime",
+        "earthquakes-january",
+        "covid",
+    ] {
         assert!(demos::load(retired, dir.path()).is_err());
     }
     for demo in demos::DEMOS {
@@ -157,7 +181,10 @@ fn heat_only_demo_retains_exact_cells_without_hidden_source_glyphs() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::empty(), dir.path().into()).unwrap();
     engine
-        .invoke("open", json!({"path":sample("nasa-firms-south-america-2026-10.chronoscope")}))
+        .invoke(
+            "open",
+            json!({"path":sample("nasa-firms-south-america-2026-10.chronoscope")}),
+        )
         .unwrap();
     let view = engine
         .invoke(

@@ -29,7 +29,7 @@ fn inspect_limit(path: &Path, workspace_limit: Option<u64>) -> Result<Admission,
         "csv" | "tsv" | "timescope" | "chronoscope" => MAX_INPUT,
         "xls" | "xlsx" | "xlsb" => 100 * MIB,
         "kmz" => 256 * MIB,
-        "glb" => 256 * MIB,
+        "glb" | "tif" | "tiff" => 256 * MIB,
         _ => 64 * MIB,
     });
     let reason = if !meta.is_file() {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check release metadata or preview a version plan. Never edits or publishes."""
 import argparse
+from datetime import date
 import json
 from pathlib import Path
 import re
@@ -10,7 +11,19 @@ import tomllib
 ROOT = Path(__file__).resolve().parent.parent
 MANIFESTS = ['Cargo.toml', 'src-tauri/Cargo.toml', 'package.json',
              'frontend/package.json', 'src-tauri/tauri.conf.json']
-VERSION = r'\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?'
+LEGACY_VERSION = r'0\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?'
+CALENDAR_VERSION = r'([1-9][0-9]?)\.([1-9][0-9]?)\.([1-9][0-9]{1,2})'
+MACOS_CONFIG = 'src-tauri/tauri.macos.conf.json'
+
+
+def macos_bundle_version(version):
+    match = re.fullmatch(CALENDAR_VERSION, version)
+    if not match:
+        raise ValueError('Use unpadded YY.M.patch with patch equal to day times 10 plus revision')
+    year, month, patch = map(int, match.groups())
+    day, revision = divmod(patch, 10)
+    date(2000 + year, month, day)
+    return f'{year * 100 + month}.{day}.{revision}'
 
 
 def literal(block, key):
@@ -47,8 +60,13 @@ def check_metadata(root=ROOT, for_release=False):
     if len(set(versions.values())) != 1:
         raise ValueError('Version mismatch: '+json.dumps(versions, sort_keys=True))
     version = next(iter(versions.values()))
-    if not isinstance(version, str) or not re.fullmatch(VERSION, version):
+    if not isinstance(version, str):
         raise ValueError('Invalid application version')
+    if not re.fullmatch(LEGACY_VERSION, version):
+        expected = macos_bundle_version(version)
+        actual = json.loads((root/MACOS_CONFIG).read_text())['bundle']['macOS'].get('bundleVersion')
+        if actual != expected:
+            raise ValueError(f'{MACOS_CONFIG} bundleVersion mismatch: expected {expected}')
     changelog = (root/'CHANGELOG.md').read_text()
     if changelog.count('## Unreleased\n') != 1:
         raise ValueError('Changelog needs one Unreleased section')
@@ -63,10 +81,11 @@ def check_metadata(root=ROOT, for_release=False):
 
 
 def version_plan(metadata, version):
-    if not re.fullmatch(VERSION, version) or version == metadata['version']:
+    if version == metadata['version']:
         raise ValueError('Choose a valid new version instead of replacing the existing download version')
     return {'current_version': metadata['version'], 'proposed_version': version,
-            'files_to_update': MANIFESTS+['Cargo.lock', 'frontend/package-lock.json'],
+            'files_to_update': MANIFESTS+['Cargo.lock', 'frontend/package-lock.json', MACOS_CONFIG],
+            'macos_bundle_version': macos_bundle_version(version),
             'notes_to_move': metadata['unreleased_notes'], 'edits_performed': False,
             'publication_performed': False}
 

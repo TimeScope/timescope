@@ -78,3 +78,22 @@
     padding: 9px 7px;
   }
 }
+
+.modal.map-server-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.map-server-dialog > :is(.modal-head, footer) {
+  flex: none;
+}
+.map-server-dialog > footer {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.map-server-fields {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline: 2px;
+}

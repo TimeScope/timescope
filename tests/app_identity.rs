@@ -3,6 +3,19 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, process::Command, sync::Arc};
 
 #[test]
+fn cli_version_uses_the_timescope_product_command_name() {
+    let output = Command::new(env!("CARGO_BIN_EXE_timescope"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        concat!("timescope ", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
 fn timescope_registration_preserves_the_legacy_profile_and_documents() {
     let expected = directories::ProjectDirs::from("org", "Chronoscope", "Chronoscope")
         .map(|d| PathBuf::from(d.data_local_dir()))

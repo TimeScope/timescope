@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 #[derive(Parser)]
 #[command(
+    name = "timescope",
     version,
     about = "TimeScope: spatial-temporal engine, CLI and MCP server"
 )]

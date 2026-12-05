@@ -7,7 +7,7 @@ Automatic memory/graphics throttling needs no new settings. `timescope call syst
 Build the CLI without a graphical toolkit:
 
 ```sh
-cargo build --locked --release -p timescope --bin timescope
+cargo build --locked --release -p chronoscope --bin timescope
 timescope --help
 timescope schema
 timescope schema query
@@ -28,9 +28,11 @@ timescope --attach --json call field_profile --args '{"fields":["attribute:Tempe
 
 Replace imported names with columns from your project. `timescope_field_profile` is the equivalent read-only MCP tool and is also available to hosted SI. It returns exact scoped present/null/empty/distinct/finite-numeric counts and bounded examples with exact Event IDs. Imported display names resolve when unambiguous; explicit `attribute:<name>` resolves collisions. `scope` is `visible` (default), `all`, or `selected`; selected respects current filters. Optional `source` and `expected_revision` constrain the read. `example_limit` is 0–5 per field, with at most four fields per call. `sampled:false` refers to counts; examples do not establish frequencies. Long values are explicitly omitted. Unknown fields fail; they are not reported as empty. No analysis artifact or source edit is created. Large inspections can use `job_start` with progress and cancellation.
 
-## Live Cesium view (0.14.1)
+## Live Cesium view
 
 Attach to the running desktop to inspect or navigate its actual view. `capabilities.renderer` advertises Cesium/WebGL2 and live commands; it does not prove hardware acceleration. `view_status` (also the MCP resource `chronoscope://view`) returns actual camera/scene state, backend, WebGPU API availability, viewport, renderer diagnostics, imagery/effect loading and native GIS readiness. A WebGPU API may exist even though this Cesium implementation uses WebGL2. `snapshot.scene` is stored workspace state; use live status for rendering evidence. Native camera coordinates are mode-specific display state, never measured Event coordinates.
+
+`timescope --version` and MCP `initialize` report the TimeScope application version. An attached Cesium desktop reports its loaded Cesium release in `renderer_version` on `view_status`, `view_navigate`, and `view_reset`. Older desktop responses may omit that field.
 
 ```sh
 timescope --attach view status
@@ -390,7 +392,7 @@ The default maximum time offset is 12% of study extent, capped at 50 km. The log
 
 ## Native GIS operations (TimeScope 0.14)
 
-See [GIS file workflows](GIS-FILES.md#cli-and-mcp). `file_probe` distinguishes workspace JSON from GIS; `gis_load` adds local GeoJSON/TopoJSON/KML/KMZ/CZML/GPX/3D Tiles/glTF/GLB. `gis_layers`, `gis_set`, `gis_remove`, bounded `gis_table` and chunked `gis_read` expose the same reference layers as desktop. `gis_import_preview` prepares a standard import ticket from a packaged source, even when its original files are absent. `gis_table.feature_id` links a native object to source samples. `view_set {"gis_table":"LAYER_ID","table_open":true}` opens its table. Use source bounds with ordinary `view_set` to frame a study; model placement is explicit WGS84 longitude/latitude/ellipsoidal height. Jobs support `gis_load` and `gis_import_preview`.
+See [GIS file workflows](GIS-FILES.md#cli-and-mcp). `file_probe` distinguishes workspace JSON from GIS; `gis_load` adds local GeoJSON/TopoJSON/KML/KMZ/CZML/GPX/GeoTIFF and 3D Tiles/glTF/GLB. `gis_layers`, `gis_set`, `gis_remove`, bounded `gis_table` and chunked `gis_read` expose the same reference layers as desktop. `gis_import_preview` prepares a standard import ticket from a packaged source, even when its original files are absent. `gis_table.feature_id` links a native object to source samples. `view_set {"gis_table":"LAYER_ID","table_open":true}` opens its table. Use source bounds with ordinary `view_set` to frame a study; model placement is explicit WGS84 longitude/latitude/ellipsoidal height. Jobs support `gis_load` and `gis_import_preview`.
 
 Event `location_kind: "shape-center"` identifies coordinates calculated from the shape’s surface area. `render_data.shape_center_ids` labels these in the bounded packet. Original polygons remain available through `render_geometries`, WKT and source attributes. Exact spatial filters still use full polygon intersection; point-based analyses/display grids use the center. `display.show_shape_centers` defaults true and controls marker/track visibility separately from retained geometry. CSV exports also identify the derived location kind.
 
@@ -472,3 +474,23 @@ Charts exposes eight UI starters backed by the shared `chart_data` command: comp
 `snapshot.workspace_id` is an opaque, session-local document token. Supply it as `expected_workspace` on a mutation when the request may wait while the user opens another project. It complements `expected_revision`: identity prevents retargeting a different document; revision prevents applying an edit to a newer state. Reopening a file or undoing a workspace replacement invalidates earlier document tokens. Do not persist these tokens in portable projects.
 
 SI runs and asynchronous jobs bind their document identity automatically before waiting. If the document changes, stale operations return `CONFLICT`; start a new request for the current workspace. File-root restrictions remain independent and continue to apply to imported resources, startup project files and recovery.
+
+### Online GIS layers
+
+Use `preferences` with `map_layers` to persist WMS and COG settings. Set
+`config.protocol` to `wms130`, `wms111`, or `cog`. For WMS, `config.layer`
+is the published layer ID, `matrix_set` is the CRS, and `time` is the optional
+server Time parameter. Set `follow_time` to true on a dated WMS or WMTS layer
+to use the attached UI's UTC calendar day. `map_rasters` accepts `config`,
+WGS84 `bounds` in west/south/east/north order and optional `target_pixels`.
+A west value greater than east selects a viewport crossing the date line.
+`job_start` accepts `map_rasters`. MCP omits raster bytes by default. Pass
+`include_data: true` on a direct request or `job_result` when the image is needed.
+
+`gis_connect` accepts a `url` to an OGC API Features collection's items
+endpoint and a layer `name`. Both `gis_connect` and `gis_refresh` run as jobs
+and accept optional `bounds` and `datetime` filters. `gis_refresh` takes the
+layer `id`. Omitted filters reuse the saved query and a null filter clears it.
+The operation replaces the portable snapshot after a successful fetch and
+retains the layer ID and any selected feature IDs still present. See
+[GIS service requirements](GIS-FILES.md#raster-files-and-online-services).

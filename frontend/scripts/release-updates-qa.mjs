@@ -132,12 +132,10 @@ await withLocalApp("release-updates", async ({ page, out, pass }) => {
   while (!delayed) await new Promise((resolve) => setTimeout(resolve, 10));
   delayed();
   await page.waitForTimeout(300);
-  assert.equal(
-    await page.getByRole("heading", { name: "Help", exact: true }).count(),
-    1,
-  );
+  assert(await page.getByRole("menu", { name: "Help", exact: true }).isVisible());
+  assert.equal(await page.locator(".modal-backdrop").count(), 0);
   pass(
-    "A late response cannot reopen a closed update dialog or replace another dialog",
+    "A late response cannot reopen a closed update dialog or replace the Help menu",
   );
   await page.keyboard.press("Escape");
   await page.locator("#settings").click();

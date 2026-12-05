@@ -58,7 +58,10 @@ test("bundled crop bounds match every thumbnail capture", () => {
   }
 });
 test("bundled previews crop without canvas access in native WebViews", () => {
-  const frame = { style: {}, dataset: {} };
+  const frame = {
+    style: { setProperty(name, value) { this[name] = value; } },
+    dataset: {},
+  };
   const image = {
     naturalWidth: 480,
     naturalHeight: 300,
@@ -79,6 +82,7 @@ test("bundled previews crop without canvas access in native WebViews", () => {
     assert(Number.parseFloat(image.style.width) > 110);
     assert(Number.parseFloat(image.style.marginLeft) < -5);
     assert.notEqual(frame.style.aspectRatio, undefined);
+    assert(Number(frame.style["--demo-preview-ratio"]) > 1);
     assert.equal(frame.dataset.previewReady, "true");
   } finally {
     globalThis.document = before;

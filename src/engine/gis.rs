@@ -45,6 +45,26 @@ impl Engine {
         }
         Ok(features)
     }
+    fn fetch_feature_service(&self, service: crate::gis::FeatureService) -> Result<Layer, String> {
+        service.validate()?;
+        let features = crate::map_services::ogc_features(
+            &self.maps,
+            &service.url,
+            service.bounds,
+            service.datetime.as_deref(),
+        )?;
+        let dir = tempfile::tempdir_in(&self.data_dir).map_err(|e| e.to_string())?;
+        let path = dir.path().join("features.geojson");
+        serde_json::to_writer(
+            std::fs::File::create(&path).map_err(|e| e.to_string())?,
+            &features,
+        )
+        .map_err(|e| e.to_string())?;
+        let mut layer = crate::gis::load(&path, &self.data_dir, None, 1.)?;
+        layer.service = Some(service);
+        Ok(layer)
+    }
+
     pub(super) fn invoke_gis(&self, command: &str, args: Value) -> Result<Value, String> {
         match command {
             "file_probe" => {
@@ -70,7 +90,7 @@ impl Engine {
                     return Ok(json!({"kind":"data","format":null}));
                 }
                 let mut probe = vec![];
-                if ext == "json" {
+                if matches!(ext.as_str(), "json" | "gltf") {
                     probe = crate::input_limits::read_bounded(
                         path,
                         crate::gis::MAX_SOURCE,
@@ -78,7 +98,8 @@ impl Engine {
                     )?;
                     let v: Value =
                         serde_json::from_slice(&probe).map_err(|e| format!("Invalid JSON: {e}"))?;
-                    if v.get("dataset").is_some()
+                    if ext == "json"
+                        && v.get("dataset").is_some()
                         && (v.get("version").is_some() || v.get("format").is_some())
                     {
                         return Ok(json!({"kind":"workspace","format":null}));
@@ -130,6 +151,76 @@ impl Engine {
                 crate::gis::validate_layers(&layers)?;
                 s.project.gis_layers = layers;
                 s.project.version = 5;
+                Ok(json!({"layer":layer}))
+            }
+            "gis_connect" | "gis_refresh" => {
+                let previous = if command == "gis_refresh" {
+                    Some(self.gis_layer(&arg::<String>(&args, "id")?)?)
+                } else {
+                    None
+                };
+                let mut service = if let Some(layer) = &previous {
+                    layer
+                        .service
+                        .clone()
+                        .ok_or("This GIS layer has no live service")?
+                } else {
+                    if self
+                        .state
+                        .lock()
+                        .map_err(|_| "Workspace unavailable")?
+                        .project
+                        .gis_layers
+                        .len()
+                        >= crate::gis::MAX_LAYERS
+                    {
+                        return Err("GIS layer limit is 64".into());
+                    }
+                    crate::gis::FeatureService {
+                        url: arg(&args, "url")?,
+                        bounds: None,
+                        datetime: None,
+                    }
+                };
+                if let Some(value) = args.get("bounds") {
+                    service.bounds =
+                        serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+                }
+                if let Some(value) = args.get("datetime") {
+                    service.datetime =
+                        serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+                }
+                let mut layer = self.fetch_feature_service(service)?;
+                if let Some(previous) = previous {
+                    layer.id = previous.id;
+                    layer.name = previous.name;
+                    layer.enabled = previous.enabled;
+                    if !previous.selected.is_empty() {
+                        let features = self.gis_features(&layer)?;
+                        let ids: BTreeSet<_> = features.iter().map(|row| row.id.as_str()).collect();
+                        layer.selected = previous
+                            .selected
+                            .into_iter()
+                            .filter(|id| ids.contains(id.as_str()))
+                            .collect();
+                    }
+                } else {
+                    layer.name = arg(&args, "name")?;
+                }
+                let mut state = self.state.lock().map_err(|_| "Workspace unavailable")?;
+                let mut layers = state.project.gis_layers.clone();
+                if command == "gis_refresh" {
+                    let previous = layers
+                        .iter_mut()
+                        .find(|l| l.id == layer.id)
+                        .ok_or("GIS layer not found")?;
+                    *previous = layer.clone();
+                } else {
+                    layers.push(layer.clone());
+                }
+                crate::gis::validate_layers(&layers)?;
+                state.project.gis_layers = layers;
+                state.project.version = 5;
                 Ok(json!({"layer":layer}))
             }
             "gis_set" => {
@@ -196,8 +287,15 @@ impl Engine {
             "gis_read" => {
                 let id: String = arg(&args, "id")?;
                 let resource: String = arg(&args, "resource")?;
+                let layer = self.gis_layer(&id)?;
+                if args["expected_sha256"]
+                    .as_str()
+                    .is_some_and(|hash| hash != layer.sha256)
+                {
+                    return Err("CONFLICT: GIS package changed while reading".into());
+                }
                 crate::gis::read(
-                    &self.gis_layer(&id)?,
+                    &layer,
                     &resource,
                     args["offset"].as_u64().unwrap_or(0),
                     args["limit"].as_u64().unwrap_or(1024 * 1024) as usize,

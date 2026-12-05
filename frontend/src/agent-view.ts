@@ -141,6 +141,7 @@ export function createAgentView(host: ViewHost) {
       ...(kind === "view_reset" ? { reset: true } : {}),
       revision: host.snapshot().revision,
       renderer: "cesium",
+      renderer_version: view.rendererVersion,
       backend: "WebGL2",
       webgpu_api_available: !!(navigator as Navigator & { gpu?: unknown }).gpu,
       hardware_acceleration: "unknown",

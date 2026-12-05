@@ -1,6 +1,6 @@
 {
   "name": "chronoscope-ui",
-  "version": "0.16.18",
+  "version": "26.12.50",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,6 +19,7 @@
     "prebuild": "node scripts/prepare-cesium.mjs",
     "test:cesium-context": "node scripts/cesium-context-qa.mjs",
     "test:effects-pixels": "node scripts/cesium-effects-pixels-qa.mjs",
+    "test:native-windows": "node scripts/windows-workspace-qa.mjs",
     "test:cesium-terrain": "node scripts/cesium-terrain-qa.mjs",
     "test:balanced-terrain": "node scripts/balanced-terrain-qa.mjs",
     "test:cesium-scale": "node scripts/cesium-scale-qa.mjs",
@@ -84,8 +85,8 @@
   "dependencies": {
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-dialog": "^2",
-    "cesium": "1.146.0",
-    "dompurify": "^3.4.17",
+    "cesium": "1.148.1",
+    "dompurify": "3.5.1",
     "echarts": "^6.1.0",
     "geographiclib-geodesic": "2.2.0",
     "katex": "^0.19.0",

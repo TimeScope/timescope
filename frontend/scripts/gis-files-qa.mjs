@@ -151,7 +151,7 @@ try {
     assert(state.loaded, JSON.stringify({ format, ...state }));
     assert(!state.error, JSON.stringify(state));
     assert.equal(layer.format, format);
-    if (format === "tiles3d") {
+    if (format === "tiles3d" && file !== "tileset-2.gltf") {
       report.tileStart = await page.evaluate((id) => {
         const v = window.__chronoscope.view,
           t = v.gis.loaded.get(id).object;
@@ -541,6 +541,45 @@ try {
     assert(navigation.error < 1, JSON.stringify(navigation));
     check("Agent geographic camera target is centred in " + mode, navigation);
   }
+  const tiff = await load("overlay.tif", "geotiff");
+  const pixels = await page.evaluate(async (id) => {
+    const imagery = window.__chronoscope.view.gis.loaded.get(id).object.imageryProvider;
+    const image = await imagery.requestImage(0, 0, 0);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    return Array.from(ctx.getImageData(0, 0, 2, 1).data);
+  }, tiff.id);
+  assert.deepEqual(pixels, [23, 23, 23, 255, 81, 81, 81, 255]);
+  check("GeoTIFF uses the packaged georeferenced imagery", pixels);
+  const tileset2 = await load("tileset-2.gltf", "tiles3d");
+  assert.equal(tileset2.position, null);
+  check("3D Tiles glTF entry opens without model placement", { format: tileset2.format });
+  const polar = await page.evaluate(async () => {
+    const v = window.__chronoscope.view;
+    const image = document.createElement("canvas");
+    image.width = 20;
+    image.height = 1;
+    const ctx = image.getContext("2d");
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, 10, 1);
+    ctx.fillStyle = "#00ff00";
+    ctx.fillRect(10, 0, 10, 1);
+    await v.setRasters({
+      tiles: [{ request: { bounds: [170, 80, -170, 90], geographic: true },
+        image, data_url: "", cache_hit: false }],
+      attribution: "fixture", requests: 0, cache_hits: 0,
+    });
+    const layers = v.gis.viewer.imageryLayers;
+    const provider = Array.from({ length: layers.length }, (_, i) => layers.get(i).imageryProvider)
+      .find((item) => item.requestedTiles !== undefined);
+    const sample = async (tile, col) => Array.from((await provider.requestImage(tile, 0, 0))
+      .getContext("2d").getImageData(col, 4, 1, 1).data);
+    return [await sample(0, 4), await sample(1, 251)];
+  });
+  assert.deepEqual(polar, [[0, 255, 0, 255], [255, 0, 0, 255]]);
+  check("Wrapped geographic imagery renders on both sides of the date line above 85 degrees", polar);
   assert.deepEqual(
     report.requests,
     [],

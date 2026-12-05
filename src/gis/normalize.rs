@@ -911,11 +911,27 @@ pub(super) fn parse(
         )?,
         Format::Tiles3d | Format::Gltf => {
             let v: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-            if v["asset"].is_null() || *format == Format::Tiles3d && v["root"].is_null() {
+            if super::is_gltf_tileset(&v) {
+                let root = v["scenes"][0]["nodes"][0]
+                    .as_u64()
+                    .and_then(|index| v["nodes"].get(index as usize));
+                if !root.is_some_and(|node| {
+                    node["boundingVolume"].is_object()
+                        && node["extensions"]["3DTILES_tileset"].is_object()
+                }) || !v["extensions"]["3DTILES_tileset"]["geometricError"]
+                    .as_f64()
+                    .is_some_and(|n| n >= 0.)
+                {
+                    return Err("Invalid 3D Tiles glTF entry document".into());
+                }
+            } else if !v["asset"].is_object()
+                || *format == Format::Tiles3d && !v["root"].is_object()
+            {
                 return Err("Invalid tileset/glTF document".into());
             }
             vec![]
         }
+        Format::Geotiff => vec![],
         Format::Glb => {
             if bytes.len() < 20
                 || &bytes[..4] != b"glTF"
@@ -980,14 +996,14 @@ pub fn raw_import(path: &Path) -> Result<RawImport, String> {
     // Use the same bounded reader/package validation for CLI and desktop conversions.
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let layer = assets::load(path, dir.path(), None, 1.)?;
-    if layer.format.is_3d() {
-        return Err("Models and 3D Tiles are reference layers, not timestamped Events".into());
-    }
     raw_from_layer(&layer)
 }
 pub fn raw_from_layer(layer: &Layer) -> Result<RawImport, String> {
     if layer.format.is_3d() {
         return Err("3D assets do not contain tabular Events".into());
+    }
+    if layer.format == Format::Geotiff {
+        return Err("Raster reference layers do not contain tabular Events".into());
     }
     let features = assets::features(layer)?;
     let mut keys = std::collections::BTreeSet::new();

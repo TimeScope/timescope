@@ -29,7 +29,7 @@ interface Host {
   notice(message: string): void;
 }
 const displayOnly = (format?: string) =>
-  ["tiles3d", "gltf", "glb"].includes(format || "");
+  ["tiles3d", "gltf", "glb", "geotiff"].includes(format || "");
 const terminal = (entry: Entry) =>
   ["Imported", "Displayed", "Skipped", "Companion file"].includes(entry.status);
 /** One reviewed file at a time; engine tickets, validation and commits stay shared. */

@@ -1,7 +1,7 @@
 # Balanced terrain — real pack validation
 
 The real GMTED2010 pack is built on `feat/bundled-balanced-terrain` in
-private development repository. Raw inputs, Python/SDK/compiler caches and native packages stay
+timescope-dev. Raw inputs, Python/SDK/compiler caches and native packages stay
 outside Git. No Public promotion, merge, release or hosted workflow was performed.
 The original [handoff](../../handoffs/2026-10-24-balanced-terrain-clawcomp.md)
 records the earlier synthetic-only checks and blocked cloud download.

@@ -397,3 +397,431 @@ fn timeline_bin_selection_uses_enabled_reference_layer_time_bounds() {
         );
     }
 }
+
+#[test]
+fn gltf_tileset_is_detected_packaged_with_companions_and_reopened_without_placement() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("tiles.gltf");
+    std::fs::write(temp.path().join("mesh.bin"), b"fixture").unwrap();
+    std::fs::write(
+        &source,
+        serde_json::to_vec(&json!({
+            "asset":{"version":"2.1"},
+            "extensionsUsed":["3DTILES_tileset"],
+            "extensions":{"3DTILES_tileset":{"geometricError":100}},
+            "scenes":[{"nodes":[0]}],
+            "nodes":[{"extensions":{"3DTILES_tileset":{"geometricError":0,"refine":"ADD"}},
+                "boundingVolume":{"shape":0}}],
+            "shapes":[{"type":"box","box":{"size":[1,1,1]}}],
+            "buffers":[{"uri":"mesh.bin","byteLength":7}]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let e = engine(temp.path());
+    assert_eq!(
+        invoke(&e, "file_probe", json!({"path":source}))["format"],
+        "tiles3d"
+    );
+    let layer = invoke(&e, "gis_load", json!({"path":source}))["layer"].clone();
+    assert_eq!(layer["resource_count"], 2);
+    assert_eq!(layer["entrypoint"], "tiles.gltf");
+    assert!(layer["position"].is_null());
+    let saved = temp.path().join("tiles.timescope");
+    invoke(&e, "save", json!({"path":saved}));
+    std::fs::remove_file(source).unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let reopened = engine(other.path());
+    invoke(&reopened, "open", json!({"path":saved}));
+    assert_eq!(
+        invoke(
+            &reopened,
+            "gis_read",
+            json!({"id":layer["id"],"resource":"mesh.bin"})
+        )["total"],
+        7
+    );
+}
+
+#[test]
+fn geotiff_is_portable_and_preserves_original_bytes_and_nodata() {
+    use base64::Engine as _;
+    use tiff::{
+        encoder::{colortype::Gray8, TiffEncoder},
+        tags::Tag,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("survey.tif");
+    let mut tiff = TiffEncoder::new(std::fs::File::create(&path).unwrap()).unwrap();
+    let mut image = tiff.new_image::<Gray8>(2, 2).unwrap();
+    image
+        .encoder()
+        .write_tag(
+            Tag::GeoKeyDirectoryTag,
+            &[
+                1u16, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326,
+            ][..],
+        )
+        .unwrap();
+    image
+        .encoder()
+        .write_tag(Tag::ModelPixelScaleTag, &[0.5f64, 0.5, 0.][..])
+        .unwrap();
+    image
+        .encoder()
+        .write_tag(Tag::ModelTiepointTag, &[0f64, 0., 0., -80., 44., 0.][..])
+        .unwrap();
+    image.encoder().write_tag(Tag::GdalNodata, "0").unwrap();
+    image.write_data(&[0, 25, 99, 255]).unwrap();
+    drop(tiff);
+    let original = std::fs::read(&path).unwrap();
+    let e = engine(temp.path());
+    assert_eq!(
+        invoke(&e, "file_probe", json!({"path":path}))["format"],
+        "geotiff"
+    );
+    let layer = invoke(&e, "gis_load", json!({"path":path}))["layer"].clone();
+    assert_eq!(layer["bounds"], json!([-80., 43., -79., 44.]));
+    assert_eq!(layer["feature_count"], 0);
+    let id = &layer["id"];
+    let save = temp.path().join("raster.timescope");
+    invoke(&e, "save", json!({"path":save}));
+    std::fs::remove_file(path).unwrap();
+
+    let other = tempfile::tempdir().unwrap();
+    let reopened = engine(other.path());
+    invoke(&reopened, "open", json!({"path":save}));
+    let read = |resource| {
+        let result = invoke(&reopened, "gis_read", json!({"id":id,"resource":resource}));
+        base64::engine::general_purpose::STANDARD
+            .decode(result["data"].as_str().unwrap())
+            .unwrap()
+    };
+    assert_eq!(read("survey.tif"), original);
+    let overlay = image::load_from_memory(&read(layer["entrypoint"].as_str().unwrap()))
+        .unwrap()
+        .to_rgba8();
+    assert_eq!(overlay.get_pixel(0, 0).0, [0, 0, 0, 0]);
+    assert_eq!(overlay.get_pixel(1, 0).0, [25, 25, 25, 255]);
+    assert!(reopened
+        .invoke("gis_import_preview", json!({"id":id}))
+        .is_err());
+}
+
+fn local_service(
+    requests: usize,
+    response: impl Fn(&str) -> (String, Vec<u8>) + Send + 'static,
+) -> (String, std::thread::JoinHandle<()>) {
+    use std::{
+        io::{BufRead, BufReader},
+        net::TcpListener,
+        time::{Duration, Instant},
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let addr = format!("http://{}", listener.local_addr().unwrap());
+    let thread = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        for _ in 0..requests {
+            let mut stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::WouldBlock
+                            && Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(Duration::from_millis(5))
+                    }
+                    Err(e) => panic!("Missing expected GIS service request: {e}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut headers = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+                headers.push_str(&line);
+            }
+            let (response_headers, bytes) = response(&headers);
+            write!(
+                stream,
+                "HTTP/1.1 {response_headers}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                bytes.len()
+            )
+            .unwrap();
+            stream.write_all(&bytes).unwrap();
+        }
+    });
+    (addr, thread)
+}
+
+#[test]
+fn ogc_features_pages_and_refreshes_a_portable_snapshot_by_exact_id() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let count = AtomicUsize::new(0);
+    let (url, server) = local_service(4, move |headers| {
+        let request = headers.lines().next().unwrap();
+        let page = count.fetch_add(1, Ordering::Relaxed);
+        let first_page = page.is_multiple_of(2);
+        assert!(request.starts_with("GET /collections/trees/items?"));
+        if first_page {
+            assert!(request.contains("bbox=170%2C-8%2C-170%2C9"));
+            assert!(request.contains("datetime=2026-12-05"));
+        }
+        let features = json!({
+            "type":"FeatureCollection",
+            "features":[{"type":"Feature","id":if first_page { 9_007_199_254_740_993u64 } else { 2 },
+                "properties":{"visit":page},"geometry":{"type":"Point","coordinates":[179,4]}}],
+            "links":if first_page {json!([{"rel":"next","href":"?page=2"}])} else { json!([]) },
+        });
+        (
+            "200 OK\r\nContent-Type: application/geo+json".into(),
+            serde_json::to_vec(&features).unwrap(),
+        )
+    });
+    let temp = tempfile::tempdir().unwrap();
+    let e = engine(temp.path());
+    let layer = invoke(
+        &e,
+        "gis_connect",
+        json!({
+            "url":format!("{url}/collections/trees/items"), "name":"Trees",
+            "bounds":[170., -8., -170., 9.], "datetime":"2026-12-05"
+        }),
+    )["layer"]
+        .clone();
+    let id = &layer["id"];
+    let table = invoke(
+        &e,
+        "gis_table",
+        json!({"id":id,"feature_id":"9007199254740993"}),
+    );
+    assert_eq!(table["rows"][0]["properties"]["visit"], "0");
+    invoke(
+        &e,
+        "gis_set",
+        json!({"id":id,"selected":["9007199254740993"]}),
+    );
+    let updated = invoke(&e, "gis_refresh", json!({"id":id}));
+    assert_eq!(updated["layer"]["id"], *id);
+    assert_eq!(updated["layer"]["selected"], json!(["9007199254740993"]));
+    assert_eq!(updated["layer"]["feature_count"], 2);
+    assert_ne!(layer["sha256"], updated["layer"]["sha256"]);
+    let save = temp.path().join("live.timescope");
+    invoke(&e, "save", json!({"path":save}));
+    server.join().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let reopened = engine(other.path());
+    invoke(&reopened, "open", json!({"path":save}));
+    let table = invoke(
+        &reopened,
+        "gis_table",
+        json!({"id":id,"feature_id":"9007199254740993"}),
+    );
+    assert_eq!(table["rows"][0]["properties"]["visit"], "2");
+}
+
+#[test]
+fn wms_axis_order_and_wrapped_rasters_follow_the_configured_date() {
+    use chronoscope::wmts::{MapConfig, MapProtocol};
+    let png = image::DynamicImage::new_rgb8(2, 2);
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    png.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    let (url, server) = local_service(3, move |headers| {
+        let path = headers
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap();
+        let uri = reqwest::Url::parse(&format!("http://localhost{path}")).unwrap();
+        let query: std::collections::BTreeMap<_, _> = uri.query_pairs().collect();
+        assert_eq!(query["TIME"], "2026-12-05");
+        assert_eq!(query["LAYERS"], "ice");
+        assert_eq!(query["token"], "fixture");
+        if query["VERSION"] == "1.3.0" {
+            assert_eq!(query["CRS"], "EPSG:4326");
+            assert!(["80,-180,90,-170", "80,170,90,180"].contains(&query["BBOX"].as_ref()));
+        } else {
+            assert_eq!(query["SRS"], "EPSG:4326");
+            assert_eq!(query["BBOX"], "170,80,175,90");
+        }
+        (
+            "200 OK\r\nContent-Type: image/png".into(),
+            bytes.get_ref().clone(),
+        )
+    });
+    let temp = tempfile::tempdir().unwrap();
+    let e = engine(temp.path());
+    let mut config = MapConfig {
+        protocol: MapProtocol::Wms130,
+        url: format!("{url}/wms?token=fixture&REQUEST=GetCapabilities"),
+        matrix_set: "EPSG:4326".into(),
+        layer: "ice".into(),
+        time: "2026-12-05".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    let wrapped = invoke(
+        &e,
+        "map_rasters",
+        json!({"config":config,"bounds":[170.,80.,-170.,90.]}),
+    );
+    assert_eq!(wrapped["total_tiles"], 2);
+    assert_eq!(wrapped["tiles"][0]["request"]["geographic"], true);
+    config.protocol = MapProtocol::Wms111;
+    let legacy = invoke(
+        &e,
+        "map_rasters",
+        json!({"config":config,"bounds":[170.,80.,175.,90.]}),
+    );
+    assert_eq!(legacy["total_tiles"], 1);
+    server.join().unwrap();
+}
+
+// Classic little-endian TIFF with four uncompressed 512x512 tiles and WGS84 tags.
+fn tiled_geotiff() -> Vec<u8> {
+    let u16s = |values: &[u16]| {
+        values
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect::<Vec<_>>()
+    };
+    let u32s = |values: &[u32]| {
+        values
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect::<Vec<_>>()
+    };
+    let f64s = |values: &[f64]| {
+        values
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect::<Vec<_>>()
+    };
+    let tile = 512 * 512;
+    let tiles_at = 4096;
+    let tags = [
+        (256, 4, 1, u32s(&[1024])),
+        (257, 4, 1, u32s(&[1024])),
+        (258, 3, 1, u16s(&[8])),
+        (259, 3, 1, u16s(&[1])),
+        (262, 3, 1, u16s(&[1])),
+        (277, 3, 1, u16s(&[1])),
+        (322, 4, 1, u32s(&[512])),
+        (323, 4, 1, u32s(&[512])),
+        (
+            324,
+            4,
+            4,
+            u32s(&[
+                tiles_at,
+                tiles_at + tile,
+                tiles_at + 2 * tile,
+                tiles_at + 3 * tile,
+            ]),
+        ),
+        (325, 4, 4, u32s(&[tile; 4])),
+        (33550, 12, 3, f64s(&[1. / 1024., 1. / 1024., 0.])),
+        (33922, 12, 6, f64s(&[0., 0., 0., -80., 44., 0.])),
+        (
+            34735,
+            3,
+            12,
+            u16s(&[1, 1, 0, 2, 1024, 0, 1, 2, 2048, 0, 1, 4326]),
+        ),
+    ];
+    let mut bytes = b"II*\x00\x08\x00\x00\x00".to_vec();
+    bytes.extend((tags.len() as u16).to_le_bytes());
+    let mut extra = Vec::new();
+    let ifd_end = 10 + tags.len() * 12 + 4;
+    for (id, kind, count, value) in tags {
+        bytes.extend(u16s(&[id, kind]));
+        bytes.extend(u32s(&[count]));
+        if value.len() <= 4 {
+            bytes.extend(&value);
+            bytes.resize(bytes.len() + 4 - value.len(), 0);
+        } else {
+            bytes.extend(u32s(&[(ifd_end + extra.len()) as u32]));
+            extra.extend(value);
+        }
+    }
+    bytes.extend([0; 4]);
+    bytes.extend(extra);
+    bytes.resize(tiles_at as usize, 0);
+    for n in [25, 75, 150, 225] {
+        bytes.resize(bytes.len() + tile as usize, n);
+    }
+    bytes
+}
+
+#[test]
+fn cog_viewport_reads_only_required_byte_ranges_and_refuses_full_responses() {
+    use base64::Engine as _;
+    use chronoscope::wmts::{MapConfig, MapProtocol};
+    let fixture = tiled_geotiff();
+    let (url, server) = local_service(2, move |headers| {
+        let range = headers
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("range: bytes=")
+                    .map(str::to_owned)
+            })
+            .unwrap();
+        let (start, end) = range.split_once('-').unwrap();
+        let start: usize = start.parse().unwrap();
+        let end = end.parse::<usize>().unwrap().min(fixture.len() - 1);
+        assert!(
+            [0, 524288].contains(&start),
+            "unexpected data range {start}..{end}"
+        );
+        if start != 0 {
+            assert!(headers
+                .to_ascii_lowercase()
+                .contains("if-match: \"fixture\""));
+        }
+        (
+            format!(
+                "206 Partial Content\r\nETag: \"fixture\"\r\nContent-Range: bytes {start}-{end}/{}",
+                fixture.len()
+            ),
+            fixture[start..=end].to_vec(),
+        )
+    });
+    let temp = tempfile::tempdir().unwrap();
+    let e = engine(temp.path());
+    let mut config = MapConfig {
+        protocol: MapProtocol::Cog,
+        url: format!("{url}/image.tif"),
+        ..Default::default()
+    };
+    let bounds = json!([-79.88, 43.15, -79.81, 43.22]);
+    let image = invoke(
+        &e,
+        "map_rasters",
+        json!({"config":config,"bounds":bounds,"target_pixels":16}),
+    );
+    let uri = image["tiles"][0]["data_url"].as_str().unwrap();
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(uri.split_once(',').unwrap().1)
+        .unwrap();
+    let pixels = image::load_from_memory(&data).unwrap().to_rgba8();
+    assert!(pixels.pixels().all(|p| p.0 == [150, 150, 150, 255]));
+    assert_eq!(image["requests"], 2);
+    server.join().unwrap();
+    let (url, server) = local_service(1, |_| ("200 OK".into(), vec![]));
+    config.url = format!("{url}/image.tif");
+    let error = e
+        .invoke("map_rasters", json!({"config":config,"bounds":bounds}))
+        .unwrap_err();
+    assert!(error.contains("HTTP byte ranges"), "{error}");
+    server.join().unwrap();
+}

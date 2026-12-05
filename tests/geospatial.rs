@@ -422,3 +422,40 @@ fn wide_mesh_decodes_each_tile_once_even_beyond_the_four_tile_cache() {
     assert_eq!(mesh.covered, 257 * 257);
     assert_eq!(mesh.decoded_tiles, 5);
 }
+
+#[test]
+fn wmts_wrapped_bounds_page_the_two_edge_columns_once_and_keep_geographic_poles() {
+    let xml = CAPS
+        .replace("EPSG::3857", "EPSG:4326")
+        .replace("559082264.0287178", "139770566.00717945")
+        .replace("-20037508.342789244 20037508.342789244", "90 -180")
+        .replace("<MatrixWidth>1", "<MatrixWidth>4")
+        .replace("<MatrixHeight>1", "<MatrixHeight>2");
+    let config = MapConfig {
+        layer: "earth".into(),
+        matrix_set: "world".into(),
+        ..Default::default()
+    };
+    let geographic = wmts::parse(&xml).unwrap();
+    let area = [173., 86., -172., 90.];
+    let first = wmts::plan_page(&geographic, &config, area, Some(0), 0, 1, 512.).unwrap();
+    assert_eq!(first.total_tiles, 2);
+    assert_eq!(first.next_offset, Some(1));
+    assert_eq!(first.tiles[0].col, 0);
+    let second = wmts::plan_page(&geographic, &config, area, Some(0), 1, 1, 512.).unwrap();
+    assert_eq!(second.next_offset, None);
+    assert_eq!(second.tiles[0].col, 3);
+    assert_eq!(second.tiles[0].bounds[3], 90.);
+    assert!(second.tiles[0].geographic);
+
+    let mercator = wmts::parse(CAPS).unwrap();
+    assert!(wmts::plan(&mercator, &config, area, Some(0))
+        .unwrap()
+        .is_empty());
+    let clipped = wmts::plan(&mercator, &config, [173., 80., -172., 90.], Some(0)).unwrap();
+    assert_eq!(
+        clipped.len(),
+        1,
+        "both halves resolve to the same tile at level zero"
+    );
+}

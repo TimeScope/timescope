@@ -96,7 +96,7 @@ Open a bundled demo from **Help → Demo datasets**, or import CSV, TSV, Excel o
 
 [Windows x64 prerelease 2](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2) includes the compact navigation fix and the current Help attribution menu.
 
-Build with Rust 1.96+, Node 22+ and [platform prerequisites](docs/INSTALLATION.md):
+Build with Rust 1.96+, Node 22.17+ and [platform prerequisites](docs/INSTALLATION.md):
 
 ```sh
 npm --prefix frontend ci

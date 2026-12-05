@@ -361,6 +361,21 @@ try {
     "Attribute table shares map height while the time rail spans the workspace",
   );
 
+  const previousViewport = page.viewportSize();
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.click("#time-rail-playback");
+  const beforeSpeed = await page.locator("#time-rail-playback-popup").boundingBox();
+  await page.locator("#playback-speed").press("ArrowDown");
+  const afterSpeed = await page.locator("#time-rail-playback-popup").boundingBox();
+  assert.deepEqual(afterSpeed, beforeSpeed, "Opening Speed must leave the Playback panel in place");
+  const speedMenu = await page.locator("#playback-speed-menu").boundingBox();
+  const fastest = await page.locator('#playback-speed-menu [data-speed="2"]').boundingBox();
+  assert(speedMenu.y >= 0 && fastest.y + fastest.height <= speedMenu.y + speedMenu.height);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize(previousViewport);
+  check("Speed keeps the compact Playback panel in place and exposes 2×");
+
   await page.click("#time-rail-playback");
   await page.click("#playback-speed");
   await page.locator('#playback-speed-menu [data-speed="1.5"]').click();

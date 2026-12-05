@@ -32,6 +32,72 @@ try {
   page.on("pageerror", (e) => report.errors.push(e.message));
   await blockExternalRequests(page, url, () => report.publicRequests++);
   await openWorkspacePage(page, url, token, { count: 192 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert(await page.locator("#open .toolbar-label").isVisible());
+  assert(await page.locator("#save .toolbar-label").isVisible());
+  await page.setViewportSize({ width: 820, height: 700 });
+  await page.locator("#open .toolbar-label").waitFor({ state: "hidden" });
+  assert(await page.locator("#open").isVisible());
+  pass("Open and Save keep their labels until the toolbar runs out of room");
+
+  await page.setViewportSize({ width: 1000, height: 700 });
+  const name = await page.locator("#entity-sort-name").boundingBox();
+  const entity = await page.locator("#entities .entity-name").first().boundingBox();
+  assert(Math.abs(name.x - entity.x) < 1);
+  await page.click("#toggle-table");
+  await page.locator("#tables-menu [data-table-layer-source]").first().click();
+  await page.locator("#table-body [data-event]").first().waitFor();
+  const tableHeader = await page.locator("#table-panel .table-header").boundingBox();
+  assert(tableHeader.height < 50, "Compact table header fits on one row");
+  assert(await page.locator("#table-options").isVisible());
+  assert(!(await page.locator("#table-popout").isVisible()));
+  await page.click("#table-options");
+  await page.locator("#table-popout").waitFor();
+  assert(await page.locator("#table-respect-filters").isVisible());
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#table-options").getAttribute("aria-expanded"), "false");
+  await page.click("#close-table");
+  pass("Compact workspace aligns entity names and keeps table actions in Options");
+
+  const layer = await api("gis_load", { path: path.join(root, "tests/fixtures/gis/boundaries.topojson") });
+  await page.evaluate(() => window.__chronoscope.refresh());
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.locator("#toggle-liquid-glass").click();
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-liquid-glass"));
+  const menuStyle = (selector) => page.locator(selector).evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.borderRadius, style.borderTopColor, style.boxShadow, style.backgroundColor];
+  });
+  await page.locator("#notifications").click();
+  const notificationsStyle = await menuStyle("#notifications-panel");
+  await page.keyboard.press("Escape");
+  await page.locator("#toggle-table").click();
+  assert.deepEqual(await menuStyle("#tables-menu"), notificationsStyle);
+  await page.keyboard.press("Escape");
+  await page.locator("#help").click();
+  assert.deepEqual(await menuStyle("#help-menu"), notificationsStyle);
+  await page.keyboard.press("Escape");
+  const dataActions = page.locator("[data-layer-menu]").first();
+  await dataActions.click();
+  assert.deepEqual(await menuStyle("#layer-actions-menu"), notificationsStyle);
+  await page.keyboard.press("Escape");
+  const gisActions = page.locator(`[data-gis-options="${layer.layer.id}"]`);
+  await gisActions.click();
+  await page.locator("#gis-layer-fit").waitFor();
+  assert.deepEqual(await menuStyle("#layer-actions-menu"), notificationsStyle);
+  assert.equal(await page.locator(".modal-backdrop").count(), 0);
+  await page.locator("#gis-layer-settings").click();
+  await page.locator("#gis-layer-apply").waitFor();
+  await page.locator(".modal-backdrop [data-close]").first().click();
+  await page.locator("#time-rail-playback").click();
+  await page.locator("#playback-speed").press("ArrowDown");
+  assert.deepEqual(await menuStyle("#playback-speed-menu"), notificationsStyle);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("#toggle-liquid-glass").click();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-liquid-glass"));
+  pass("Layer actions use anchored menus and all floating menus share Liquid Glass styling");
+
   const layouts = [];
   const measure = async (name, selector) => {
     const dialog = page.locator(selector);
@@ -84,7 +150,6 @@ try {
       ["Aggregate", "#aggregate-events"],
       ["Map", "#settings"],
       ["Terrain", "#settings"],
-      ["Help", "#help"],
       ["Preferences", "#settings"],
     ]) {
       await page.locator(trigger).click();
@@ -139,13 +204,35 @@ try {
       .locator(".modal h2")
       .filter({ hasText: /^Map server$/ })
       .waitFor();
-    await measure("Maps", ".modal");
+    const mapDialog = await measure("Maps", ".modal");
+    const frame = await mapDialog.boundingBox();
+    const footer = await page.locator(".map-server-dialog > footer").boundingBox();
+    assert(footer.y + footer.height <= frame.y + frame.height);
+    if (viewport.height <= 650) {
+      const scrolled = await page.locator(".map-server-fields").evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+        return element.scrollTop;
+      });
+      assert(scrolled > 0);
+      const unchangedFooter = await page.locator(".map-server-dialog > footer").boundingBox();
+      assert(Math.abs(unchangedFooter.y - footer.y) < 1);
+    }
     assert.equal(await page.locator("#apply-map").isDisabled(), true);
     assert.equal(await page.locator("#add-map-layer").isDisabled(), true);
     assert.equal(await page.locator(".modal > footer #map-credits").count(), 0);
     await page.locator(".modal-backdrop [data-close]").first().click();
     await page.locator("#preferences-tab-maps[aria-selected=true]").waitFor();
     await close();
+    await page.locator("#help").click();
+    const help = await page.locator("#help-menu").boundingBox();
+    const helpTrigger = await page.locator("#help").boundingBox();
+    assert(help.y >= helpTrigger.y + helpTrigger.height);
+    assert(help.y + help.height <= viewport.height);
+    assert.equal(await page.locator(".modal-backdrop").count(), 0);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "demo-datasets");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "help");
     for (const [name, action] of [
       ["User guide", "#user-guide"],
       ["About", "#about-app"],

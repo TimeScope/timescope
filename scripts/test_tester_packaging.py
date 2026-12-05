@@ -15,6 +15,7 @@ import package_tester as tester
 from unittest.mock import patch
 from package_tester import architecture
 from package_dependency_sources import download
+from release_preflight import macos_bundle_version
 
 class TesterTests(unittest.TestCase):
     def header(self, data):
@@ -519,12 +520,13 @@ class MacBundleStagingTests(unittest.TestCase):
         with patch.object(tester, 'MAC_MAX_BYTES', 1):
             self.assert_refused_empty('inventory byte cap exceeded')
 
-    def test_mac_config_changes_only_ad_hoc_identity(self):
-        # Compare against the retained resource/target configuration, not a mock.
-        config = json.loads((Path(__file__).resolve().parent.parent / 'src-tauri/tauri.macos.conf.json').read_text())
+    def test_mac_config_retains_resources_and_sets_signing_and_version(self):
+        tauri = Path(__file__).resolve().parent.parent / 'src-tauri'
+        config = json.loads((tauri / 'tauri.macos.conf.json').read_text())
+        version = json.loads((tauri / 'tauri.conf.json').read_text())['version']
         self.assertEqual(config, {'bundle': {
             'targets': ['app', 'dmg'],
-            'macOS': {'signingIdentity': '-'},
+            'macOS': {'signingIdentity': '-', 'bundleVersion': macos_bundle_version(version)},
             'resources': {'../assets/terrain/': 'terrain/',
                           'resources/Metadata.appintents/': 'Metadata.appintents/',
                           '../frontend/dist/third-party/': 'third-party/'}}})

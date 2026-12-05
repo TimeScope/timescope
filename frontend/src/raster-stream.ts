@@ -1,23 +1,23 @@
 import type { Raster } from "./types";
-import { latitudeAt } from "./geographic";
-const R = 6378137;
-const y = (latitude: number) =>
-  R * Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360));
+import { drawRaster, mercatorLimit, mercatorY } from "./geographic";
 /** One viewport canvas, independent of the number of provider tiles. Tile data
  * URLs are released after compositing; the disk cache retains reusable data. */
 export class RasterStream {
   readonly canvas = document.createElement("canvas");
   readonly result: Raster;
   hasContent = false;
+  private readonly geographic: boolean;
   private context: CanvasRenderingContext2D;
   constructor(
     readonly bounds: number[],
     pixels: number,
     maxSize = 4096,
   ) {
-    const aspect =
-      ((((bounds[2] - bounds[0]) * Math.PI) / 180) * R) /
-      (y(bounds[3]) - y(bounds[1]));
+    this.geographic = bounds[1] < -mercatorLimit || bounds[3] > mercatorLimit;
+    const longitude = bounds[2] - bounds[0] + (bounds[2] < bounds[0] ? 360 : 0);
+    const aspect = this.geographic
+      ? longitude / (bounds[3] - bounds[1])
+      : longitude * Math.PI / 180 / (mercatorY(bounds[3]) - mercatorY(bounds[1]));
     const size = Math.min(
       maxSize,
       Math.max(512, 2 ** Math.ceil(Math.log2(Math.max(1, pixels)))),
@@ -35,7 +35,7 @@ export class RasterStream {
             row: 0,
             col: 0,
             matrix: "viewport",
-            geographic: false,
+            geographic: this.geographic,
           },
           data_url: "",
           image: this.canvas,
@@ -47,35 +47,16 @@ export class RasterStream {
       attribution: "",
     };
   }
-  /** Reproject a bounded prior viewport canvas into this viewport in Mercator. */
+  /** Reproject a bounded prior viewport canvas into this viewport. */
   seed(previous: RasterStream) {
     if (!previous.hasContent) return;
-    const b = previous.bounds,
-      target = this.bounds;
-    if (
-      b[2] <= target[0] ||
-      b[0] >= target[2] ||
-      b[3] <= target[1] ||
-      b[1] >= target[3]
-    )
-      return;
-    const width = target[2] - target[0],
-      height = y(target[3]) - y(target[1]);
-    this.context.drawImage(
-      previous.canvas,
-      ((b[0] - target[0]) / width) * this.canvas.width,
-      ((y(target[3]) - y(b[3])) / height) * this.canvas.height,
-      ((b[2] - b[0]) / width) * this.canvas.width,
-      ((y(b[3]) - y(b[1])) / height) * this.canvas.height,
+    this.hasContent = drawRaster(
+      this.context, previous.canvas, previous.bounds, this.bounds,
+      previous.geographic, this.geographic,
     );
-    this.result.attribution = previous.result.attribution;
-    this.hasContent = true;
+    if (this.hasContent) this.result.attribution = previous.result.attribution;
   }
   async append(page: Raster, current: () => boolean) {
-    const west = ((this.bounds[0] * Math.PI) / 180) * R,
-      south = y(this.bounds[1]),
-      north = y(this.bounds[3]);
-    const width = (((this.bounds[2] - this.bounds[0]) * Math.PI) / 180) * R;
     for (const tile of page.tiles) {
       if (!current()) return;
       const image = new Image();
@@ -85,47 +66,11 @@ export class RasterStream {
         image.src = "";
         return;
       }
-      const b = tile.request.bounds,
-        x = ((((b[0] * Math.PI) / 180) * R - west) / width) * this.canvas.width;
-      const top = ((north - y(b[3])) / (north - south)) * this.canvas.height;
-      const w =
-        (((((b[2] - b[0]) * Math.PI) / 180) * R) / width) * this.canvas.width;
-      const h = ((y(b[3]) - y(b[1])) / (north - south)) * this.canvas.height;
-      // A transparent replacement must erase the older pixels of this layer.
-      this.context.clearRect(x, top, w, h);
-      if (tile.request.geographic) {
-        // Row-reproject geographic pixels into the same Mercator viewport used
-        // by terrain and flat maps. Never stretch latitude-linear rows.
-        const first = Math.max(0, Math.floor(top)),
-          last = Math.min(this.canvas.height, Math.ceil(top + h));
-        for (let row = first; row < last; row++) {
-          const lat = latitudeAt(
-            this.bounds[3],
-            this.bounds[1],
-            (row + 0.5) / this.canvas.height,
-            true,
-          );
-          const sourceY = Math.max(
-            0,
-            Math.min(
-              image.height - 1,
-              ((b[3] - lat) / (b[3] - b[1])) * image.height - 0.5,
-            ),
-          );
-          this.context.drawImage(
-            image,
-            0,
-            sourceY,
-            image.width,
-            1,
-            x,
-            row,
-            w,
-            1,
-          );
-        }
-      } else this.context.drawImage(image, x, top, w, h);
-      this.hasContent = true;
+      const drawn = drawRaster(
+        this.context, image, tile.request.bounds, this.bounds,
+        !!tile.request.geographic, this.geographic, true,
+      );
+      this.hasContent ||= drawn;
       image.src = "";
       tile.data_url = "";
     }

@@ -13,7 +13,10 @@ export async function withLocalApp(name, run, { demo = false, launch = () => chr
     process.env.CHRONOSCOPE_QA_DATA_DIR ||
     fs.mkdtempSync(path.join(out, "profile-"));
   fs.mkdirSync(profile, { recursive: true });
-  const { server, connect, token } = startLocalServer(profile, { demo });
+  const { server, connect, token } = startLocalServer(profile, {
+    demo,
+    frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+  });
   let browser;
   const errors = [],
     report = { passed: false, checks: [], publicRequests: 0, errors };

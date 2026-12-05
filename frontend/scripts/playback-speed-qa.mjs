@@ -373,7 +373,7 @@ try {
   assert.equal(await page.locator("#geography-readout").count(), 0);
   assert(await page.locator("#cesium-credits .cesium-credit-expand-link").isHidden());
   await page.locator("#help").press("Enter");
-  await page.getByRole("button", { name: "Data attribution", exact: true }).press("Enter");
+  await page.getByRole("menuitem", { name: "Data attribution", exact: true }).press("Enter");
   const credits = page.getByRole("dialog", { name: "Data attribution" });
   await credits.waitFor();
   assert(await credits.getByText(/Natural Earth/).isVisible());

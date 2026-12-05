@@ -33,13 +33,14 @@ export class GisResource extends Resource {
     name: string,
     readonly alive: () => boolean,
     readonly wake: () => void = () => {},
+    readonly sha256?: string,
   ) {
     super({
       url: `${origin}/${layerId}/${name.split("/").map(encodeURIComponent).join("/")}`,
     });
   }
   override clone(_result?: Resource): GisResource {
-    const r = new GisResource(this.layerId, this.name, this.alive, this.wake);
+    const r = new GisResource(this.layerId, this.name, this.alive, this.wake, this.sha256);
     r.url = this.url;
     return r;
   }
@@ -67,7 +68,7 @@ export class GisResource extends Resource {
   }
   private async bytes(): Promise<Uint8Array> {
     if (!this.alive()) throw Error("GIS layer unloaded");
-    const key = this.layerId + "/" + this.name;
+    const key = this.layerId + "/" + (this.sha256 || "") + "/" + this.name;
     const hit = cache.get(key);
     if (hit) {
       cache.delete(key);
@@ -82,6 +83,7 @@ export class GisResource extends Resource {
         if (!this.alive()) throw Error("GIS layer unloaded");
         const part = await call("gis_read", {
           id: this.layerId,
+          expected_sha256: this.sha256,
           resource: this.name,
           offset,
           limit: 1024 * 1024,

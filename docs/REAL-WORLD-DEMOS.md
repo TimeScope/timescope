@@ -1,6 +1,6 @@
 # Real-world demo datasets
 
-Open **Help → Demo datasets** in any installed TimeScope build. These offline examples are compiled into the engine and work through the desktop, CLI and MCP. Each opens a new editable workspace; **Save** asks for your own file. Bundled originals are never overwritten. Normal startup remains empty. Map imagery may need network access or a previously populated cache.
+Open **Help → Demo datasets**. Use the arrows beside the thumbnail row to see more demos. Select a thumbnail or press **Left** or **Right** to change the main preview, then click it to open the dataset in its saved view. These offline examples are compiled into the engine and work through the desktop, CLI and MCP. Each opens a new editable workspace; **Save** asks for your own file. Bundled originals are never overwritten. Normal startup remains empty. Map imagery may need network access or a previously populated cache.
 
 | Demo | Observations | Entities | Period | Canonical Value |
 |---|---:|---:|---|---|

@@ -11,6 +11,7 @@ import { idleSceneUpdates } from "./idle-scene-updates";
 import { ResourceGovernor, resolutionFor, activeCadenceCost } from "./resource-governor";
 import { fadeAmount, departureDuration, recentHistorySpan } from "./playback-window";
 import { GisLayers } from "./gis";
+import { version as cesiumVersion } from "cesium/package.json";
 import {
   Viewer,
   Cartesian2,
@@ -39,7 +40,9 @@ import {
   EllipsoidalOccluder,
   HeadingPitchRange,
   Transforms,
+  Matrix3,
   Matrix4,
+  Quaternion,
   BoundingSphere,
   ScreenSpaceEventType,
   CameraEventType,
@@ -102,6 +105,15 @@ type PickId =
   | { kind: "event" | "geometry"; id: string }
   | { kind: "cluster"; bin: DisplayBin }
   | { kind: "gis"; layer: string; id: string };
+interface PointerOrbit {
+  pivot: Cartesian3;
+  offset: Cartesian3;
+  vertical: Cartesian3;
+  pitchAxis: Cartesian3;
+  tilt: number;
+  direction: Cartesian3;
+  up: Cartesian3;
+}
 type Glyph = PointPrimitive | Billboard;
 const safeColor = (name: string, theme: string) =>
   Color.fromCssColorString(entityColor(name, theme)) || Color.CYAN;
@@ -138,6 +150,7 @@ const finite = (v: unknown): v is number =>
 
 /** One Cesium scene drives Globe, 2D and Columbus space-time. Rust remains the source of truth. */
 export class SpaceTimeView {
+  readonly rendererVersion = cesiumVersion;
   viewer!: Viewer;
   resources!: CesiumResources;
   private basemap: "streets" | "none" = "none";
@@ -594,6 +607,7 @@ export class SpaceTimeView {
     navigation?: "orbit" | "zoom" | "tilt";
     moved?: boolean;
     anchor: Cartesian2;
+    pointerOrbit?: PointerOrbit;
     rotation?: {
       target: Cartesian3;
       range: number;
@@ -3018,6 +3032,80 @@ export class SpaceTimeView {
       ),
     };
   }
+  private startPointerOrbit(pixel: Cartesian2): PointerOrbit | undefined {
+    const picked =
+      (this.scene.pickPositionSupported && this.scene.pickPosition(pixel)) ||
+      this.groundAt(pixel);
+    if (!picked) return;
+    const pivot = this.cameraWorldPosition(picked);
+    const offset = Cartesian3.subtract(
+      this.camera.positionWC,
+      pivot,
+      new Cartesian3(),
+    );
+    if (Cartesian3.magnitudeSquared(offset) < 1e-6) return;
+    const vertical =
+      this.mode === "globe"
+        ? Ellipsoid.WGS84.geodeticSurfaceNormal(picked, new Cartesian3())
+        : Cartesian3.UNIT_X;
+    if (!vertical) return;
+    const pitchAxis = Cartesian3.cross(vertical, offset, new Cartesian3());
+    const tilt = Math.atan2(
+      Cartesian3.magnitude(pitchAxis),
+      Cartesian3.dot(vertical, offset),
+    );
+    if (Cartesian3.magnitudeSquared(pitchAxis) < 1e-8)
+      Cartesian3.clone(this.camera.rightWC, pitchAxis);
+    return {
+      pivot,
+      offset,
+      vertical,
+      pitchAxis: Cartesian3.normalize(pitchAxis, pitchAxis),
+      tilt,
+      direction: Cartesian3.clone(this.camera.directionWC),
+      up: Cartesian3.clone(this.camera.upWC),
+    };
+  }
+
+  private orbitAroundPointer(orbit: PointerOrbit, dx: number, dy: number) {
+    const tilt = CesiumMath.clamp(
+      orbit.tilt - CesiumMath.toRadians(dy * 0.2),
+      0,
+      Math.max(orbit.tilt, CesiumMath.toRadians(85)),
+    );
+    const yaw = Quaternion.fromAxisAngle(
+      orbit.vertical,
+      CesiumMath.toRadians(-dx * 0.3),
+    );
+    const pitch = Quaternion.fromAxisAngle(orbit.pitchAxis, tilt - orbit.tilt);
+    const rotation = Matrix3.fromQuaternion(Quaternion.multiply(yaw, pitch, yaw));
+
+    // Rotate the eye and its viewing axes together so the picked surface point
+    // projects to the pointer-down pixel, even when it is off-center.
+    const destination = Matrix3.multiplyByVector(
+      rotation,
+      orbit.offset,
+      new Cartesian3(),
+    );
+    Cartesian3.add(orbit.pivot, destination, destination);
+    const direction = Matrix3.multiplyByVector(
+      rotation,
+      orbit.direction,
+      new Cartesian3(),
+    );
+    const up = Matrix3.multiplyByVector(rotation, orbit.up, new Cartesian3());
+    this.camera.worldToCameraCoordinatesPoint(destination, destination);
+    this.camera.worldToCameraCoordinatesVector(direction, direction);
+    this.camera.worldToCameraCoordinatesVector(up, up);
+    Cartesian3.clone(destination, this.camera.position);
+    Cartesian3.clone(direction, this.camera.direction);
+    Cartesian3.clone(up, this.camera.up);
+    Cartesian3.cross(direction, up, this.camera.right);
+    this.requestRender();
+    this.controls.dispatchEvent(new Event("change"));
+    this.onSceneChange();
+  }
+
   private rotationAnchor() {
     const target = Cartesian3.clone(this.centerGround());
     // Retain one focus for the whole gesture instead of picking the ground
@@ -3607,7 +3695,7 @@ export class SpaceTimeView {
       ),
     );
   }
-  private projectedViewport(includeTime: boolean): Bounds | null {
+  private projectedViewport(includeTime: boolean, wrapLongitude = false): Bounds | null {
     const terrain = this.terrain;
     const minHeight = terrain
       ? Math.min(0, terrain.minimum * this.exaggeration - 120)
@@ -3656,8 +3744,11 @@ export class SpaceTimeView {
       west -= copy;
       east -= copy;
       if (east > 180 + epsilon) {
-        west = -180;
-        east = 180;
+        if (wrapLongitude && east - west < 360 - epsilon) east -= 360;
+        else {
+          west = -180;
+          east = 180;
+        }
       }
     }
     return [
@@ -3668,15 +3759,15 @@ export class SpaceTimeView {
     ];
   }
 
-  visibleBounds(): Bounds | null {
+  visibleBounds(wrapLongitude = false): Bounds | null {
     if (!this.viewer) return null;
     if (this.scene.mode !== SceneMode.SCENE3D)
-      return this.projectedViewport(false);
+      return this.projectedViewport(false, wrapLongitude);
     const rect = this.camera.computeViewRectangle(Ellipsoid.WGS84);
     if (!rect) return null;
     const west = CesiumMath.toDegrees(rect.west),
       east = CesiumMath.toDegrees(rect.east);
-    if (east < west)
+    if (east < west && !wrapLongitude)
       return [
         -180,
         CesiumMath.toDegrees(rect.south),
@@ -4498,6 +4589,11 @@ export class SpaceTimeView {
                 ? "tilt"
                 : "orbit"
               : undefined;
+        const anchor = new Cartesian2(e.clientX - r.left, e.clientY - r.top);
+        const pointerOrbit =
+          navigation === "orbit" || navigation === "tilt"
+            ? this.startPointerOrbit(anchor)
+            : undefined;
         this.drag = {
           x: e.clientX,
           y: e.clientY,
@@ -4508,9 +4604,10 @@ export class SpaceTimeView {
           pointer: e.pointerId,
           button: e.button,
           navigation,
-          anchor: new Cartesian2(e.clientX - r.left, e.clientY - r.top),
+          anchor,
+          pointerOrbit,
           rotation:
-            this.mode !== "map" && navigation
+            this.mode !== "map" && navigation && !pointerOrbit
               ? this.rotationAnchor()
               : undefined,
         };
@@ -4543,6 +4640,15 @@ export class SpaceTimeView {
             dy = e.clientY - drag.lastY;
           drag.lastX = e.clientX;
           drag.lastY = e.clientY;
+          if (!drag.moved) return;
+          if (drag.pointerOrbit) {
+            this.orbitAroundPointer(
+              drag.pointerOrbit,
+              e.clientX - drag.x,
+              e.clientY - drag.y,
+            );
+            return;
+          }
           if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 5) return;
           const rotation = drag.rotation;
           if (rotation) {

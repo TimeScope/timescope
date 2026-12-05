@@ -12,7 +12,7 @@ import type { GisLayer } from "./gis";
 import type { DisplayCell } from "./display-options";
 import type { Snapshot } from "./types";
 import { displayTime } from "./types";
-export const attributeTableMarkup = `<div class="table-tabs" role="tablist" aria-label="Open attribute tables" id="table-tabs"></div><div class="table-header"><input id="table-search" type="search" maxlength="1024" placeholder="Search this table…" aria-label="Search this table" title="Search record text and original attribute values in this table"><small class="muted" id="table-count" role="status"></small><span class="spacer"></span><label class="check-row" id="table-filter-option" hidden><input id="table-respect-filters" type="checkbox"> Respect workspace filters</label><label class="check-row" id="table-selected-option" hidden title="Show only selected events within this table’s source, search and filter scope; the map is unchanged"><input id="table-selected-only" type="checkbox"> Show selected</label><button id="table-all" title="Open a combined table of all imported Event layers. Each table has its own search and filter options; GIS layers have separate tables." hidden>All sources</button><button id="table-popout" title="Move all attribute tabs to a separate window" aria-label="Detach attribute tables">Detach</button></div><div class="table-scroll"><table><colgroup></colgroup><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>`;
+export const attributeTableMarkup = `<div class="table-tabs" role="tablist" aria-label="Open attribute tables" id="table-tabs"></div><div class="table-header"><input id="table-search" type="search" maxlength="1024" placeholder="Search this table…" aria-label="Search this table" title="Search record text and original attribute values in this table"><small class="muted" id="table-count" role="status"></small><button type="button" id="table-options" data-tooltip-disabled aria-controls="table-actions" aria-expanded="false">Options</button><div id="table-actions" class="table-actions floating-surface" role="group" aria-label="Attribute table options"><label class="check-row" id="table-filter-option" hidden><input id="table-respect-filters" type="checkbox"> Respect workspace filters</label><label class="check-row" id="table-selected-option" hidden title="Show only selected events within this table’s source, search and filter scope; the map is unchanged"><input id="table-selected-only" type="checkbox"> Show selected</label><button id="table-all" title="Open a combined table of all imported Event layers. Each table has its own search and filter options; GIS layers have separate tables." hidden>All sources</button><button id="table-popout" title="Move all attribute tabs to a separate window" aria-label="Detach attribute tables">Detach</button></div></div><div class="table-scroll"><table><colgroup></colgroup><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>`;
 
 export type AttributeTab = {
   key: string;
@@ -62,6 +62,37 @@ export function createAttributeTables(
     $(selector).addEventListener("click", () => {
       void Promise.resolve().then(action).catch(hooks.error);
     });
+  const options = $("#table-options");
+  const actions = $("#table-actions");
+  const closeOptions = (restoreFocus = false) => {
+    if (options.getAttribute("aria-expanded") !== "true") return;
+    options.setAttribute("aria-expanded", "false");
+    if (restoreFocus) options.focus({ preventScroll: true });
+  };
+  options.addEventListener("click", () => {
+    if (options.getAttribute("aria-expanded") === "true") {
+      closeOptions();
+    } else {
+      options.setAttribute("aria-expanded", "true");
+      actions.querySelector<HTMLElement>("label:not([hidden]) input, button:not([hidden]):not(:disabled)")?.focus({ preventScroll: true });
+    }
+  });
+  host.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || options.getAttribute("aria-expanded") !== "true") return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeOptions(true);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!actions.contains(event.target as Node) && !options.contains(event.target as Node)) closeOptions();
+  });
+  host.addEventListener("focusout", (event) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && !actions.contains(next) && !options.contains(next)) closeOptions();
+  });
+  new ResizeObserver(() => {
+    if (options.offsetWidth === 0) closeOptions();
+  }).observe(host);
   let storedTop = 0, storedLeft = 0;
   let tableColumnOffset = 0, tableColumnCount = 0;
   let tableSearch = "";
@@ -408,7 +439,10 @@ export function createAttributeTables(
       receiving = false;
     }
   }
-  on("#table-popout", () => hooks.detach?.());
+  on("#table-popout", () => {
+    closeOptions(true);
+    return hooks.detach?.();
+  });
   $("#table-tabs").addEventListener("click", (event) => {
     const target = (event.target as Element).closest<HTMLElement>("button");
     if (target?.dataset.tableTab)
@@ -666,7 +700,10 @@ export function createAttributeTables(
     resetTableScroll();
     table().catch((e) => toast(String(e), true));
   });
-  on("#table-all", () => openAttributes(null));
+  on("#table-all", () => {
+    closeOptions(true);
+    return openAttributes(null);
+  });
   $("#table-selected-only").addEventListener("change", () => {
     tableSelectedOnly = check("#table-selected-only");
     tableSelection.anchor = tableSelection.activeId = null;

@@ -85,12 +85,15 @@
   }
   .workspace .inspector-tabs button { border-radius: 9px; }
   .navigation-toolbar, .scene-container .legend-panel, .time-elevation-popup, .modal, .workflow-dialog, .popover,
-  .notifications-panel, .pane-collapsed .pane-content {
+  .floating-surface, .pane-collapsed .pane-content {
     background: var(--glass-fill);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
     border-color: var(--glass-edge);
     box-shadow: var(--glass-rim), var(--glass-shadow);
+  }
+  .floating-surface {
+    border-radius: 12px;
   }
   .modal, .workflow-dialog {
     border-radius: 18px;
@@ -118,22 +121,12 @@
   }
   .table-tabs button, .table-header button, .si-chat-header button { border-radius: 8px; }
 
-  .modal.demo-picker { width: min(600px, 94vw); padding: 22px; }
-  .demo-picker > .modal-head { margin-bottom: 18px; }
-  .demo-picker h2 { font-size: 24px; }
-  .demo-grid { gap: 12px; }
-  .demo-card, .demo-card:last-child {
-    padding: 14px;
-    border: 1px solid var(--glass-edge);
-    border-radius: 13px;
-    background: color-mix(in srgb, var(--panel) 78%, transparent);
+  .demo-rail-arrow,
+  .demo-thumbnail:not([aria-pressed="true"]) {
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-rim);
   }
-  .demo-title { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
-  .demo-preview-image { border-radius: 7px; }
-  .demo-preview-label { padding-top: 7px; }
-  .demo-scroll { padding: 2px; }
   @media (max-width: 520px) {
-    .modal.demo-picker { padding: 14px; }
     .topbar { padding-inline: 6px; }
   }
   /* The live map fills the window. Its tools stay in the space between panes. */

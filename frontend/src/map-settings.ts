@@ -9,6 +9,7 @@ type MapPreset = Exclude<
 >["presets"][number];
 interface Host {
   preferences: Preferences;
+  editService: (layer: MapLayer) => void;
   mapPresets: MapPreset[];
   capabilities: any;
   capabilitiesURL: string;
@@ -107,7 +108,7 @@ export function createMapSettings(host: Host) {
     const render = () => {
       const zoom = currentMapZoom();
       modal(
-        `${head("Map layers")}<p class="description">Bottom to top drawing order. Enable layers from any saved server. Zoom uses the standard 256-pixel Web Mercator scale; minimum is inclusive and maximum exclusive. Street imagery can cover 0–14, with aerial imagery at 14–30.</p><div class="notice">Current zoom: ${zoom.toFixed(2)} · approximately 1:${Math.round(591657527.6 / 2 ** zoom).toLocaleString()} at the equator, 96 dpi. Zoom controls visibility; the server matrix setting controls requested resolution.</div><div id="map-stack-list">${stack.map((l, i) => `<section class="map-stack-row" data-map-stack="${esc(l.id)}"><div class="row"><label class="check-row grow"><input data-map-enabled type="checkbox" ${l.config.enabled ? "checked" : ""}> ${esc(l.server_name)} · ${esc(l.config.layer)}</label><button data-map-up="${i}" title="Move layer up in drawing order" ${i === stack.length - 1 ? "disabled" : ""}>↑</button><button data-map-down="${i}" title="Move layer down in drawing order" ${i === 0 ? "disabled" : ""}>↓</button><button data-map-edit="${i}">Edit source</button><button data-map-remove="${i}" aria-label="Remove ${esc(l.name)}">×</button></div><label class="field">Layer name<input data-map-name value="${esc(l.name)}"></label><div class="modal-grid"><label class="field">Opacity / %<input data-map-opacity type="number" min="0" max="100" step="1" value="${l.opacity * 100}"></label><label class="field">Show from zoom<input data-map-min type="number" min="0" max="30" step="0.1" value="${l.min_zoom}"></label><label class="field">Hide at zoom<input data-map-max type="number" min="0" max="30" step="0.1" value="${l.max_zoom}"></label></div><small>${layerVisible(l, zoom) ? "Visible at current zoom" : "Hidden at current zoom"} · ${esc(l.config.time || "Default date")}</small></section>`).join("") || "<p>No map layers. Add layers using Map servers.</p>"}</div><footer><button id="stack-add">Map servers / add layer</button><span class="spacer"></span><button data-close>Cancel</button><button id="save-map-stack" class="primary">Apply layers</button></footer>`,
+        `${head("Map layers")}<p class="description">Bottom to top drawing order. Enable layers from any saved server. Zoom uses the standard 256-pixel Web Mercator scale; minimum is inclusive and maximum exclusive. Street imagery can cover 0–14, with aerial imagery at 14–30.</p><div class="notice">Current zoom: ${zoom.toFixed(2)} · approximately 1:${Math.round(591657527.6 / 2 ** zoom).toLocaleString()} at the equator, 96 dpi. Zoom controls visibility; the server matrix setting controls requested resolution.</div><div id="map-stack-list">${stack.map((l, i) => `<section class="map-stack-row" data-map-stack="${esc(l.id)}"><div class="row"><label class="check-row grow"><input data-map-enabled type="checkbox" ${l.config.enabled ? "checked" : ""}> ${esc(l.server_name)} · ${esc(l.config.layer)}</label><button data-map-up="${i}" title="Move layer up in drawing order" ${i === stack.length - 1 ? "disabled" : ""}>↑</button><button data-map-down="${i}" title="Move layer down in drawing order" ${i === 0 ? "disabled" : ""}>↓</button><button data-map-edit="${i}">Edit source</button><button data-map-remove="${i}" aria-label="Remove ${esc(l.name)}">×</button></div><label class="field">Layer name<input data-map-name value="${esc(l.name)}"></label><div class="modal-grid"><label class="field">Opacity / %<input data-map-opacity type="number" min="0" max="100" step="1" value="${l.opacity * 100}"></label><label class="field">Show from zoom<input data-map-min type="number" min="0" max="30" step="0.1" value="${l.min_zoom}"></label><label class="field">Hide at zoom<input data-map-max type="number" min="0" max="30" step="0.1" value="${l.max_zoom}"></label></div><small>${layerVisible(l, zoom) ? "Visible at current zoom" : "Hidden at current zoom"}${l.config.protocol === "cog" ? "" : ` · ${esc(l.config.follow_time ? "Timeline UTC day" : l.config.time || "Default date")}`}</small>${!l.config.protocol || l.config.protocol === "wmts" ? `<label class="check-row"><input data-map-follow type="checkbox" ${l.config.follow_time ? "checked" : ""}> Follow the timeline by UTC day</label>` : ""}</section>`).join("") || "<p>No map layers. Add layers using Map servers.</p>"}</div><footer><button id="stack-add">Map servers / add layer</button><span class="spacer"></span><button data-close>Cancel</button><button id="save-map-stack" class="primary">Apply layers</button></footer>`,
         true,
       );
       const capture = () => {
@@ -120,6 +121,8 @@ export function createMapSettings(host: Host) {
             stack[i].config.enabled = (
               row.querySelector("[data-map-enabled]") as HTMLInputElement
             ).checked;
+            const follow = row.querySelector<HTMLInputElement>("[data-map-follow]");
+            if (follow) stack[i].config.follow_time = follow.checked;
             stack[i].name = value("name");
             stack[i].opacity = Number(value("opacity")) / 100;
             stack[i].min_zoom = Number(value("min"));
@@ -144,7 +147,8 @@ export function createMapSettings(host: Host) {
           if (b.dataset.mapEdit !== undefined) {
             await save();
             const l = stack[Number(b.dataset.mapEdit)];
-            await mapMenu(undefined, l);
+            if (l.config.protocol && l.config.protocol !== "wmts") host.editService(l);
+            else await mapMenu(undefined, l);
             return;
           }
           const up = b.dataset.mapUp,
@@ -289,10 +293,11 @@ export function createMapSettings(host: Host) {
     let caps: any = host.capabilitiesURL === c.url ? host.capabilities : null;
     let requestGeneration = 0;
     const selectedLayers = new Map<string, { name: string; server_name: string; config: Preferences["map"] }>();
-    modal(
-      `${head("Map server")}<p class="description">Choose a saved service or enter its URL, read the available layers, then select one or more layers. Switch servers to select layers from several services before adding them.</p><div class="row"><label class="field grow">Map source<select id="wmts-server"></select></label><button id="add-wmts-server">Add server</button><button id="remove-wmts-server">Remove</button></div><div class="row map-navigation"><button id="map-stack-settings">Map layers…</button><button id="map-credits">Map credits</button></div><div id="wmts-source-info" class="notice" hidden></div><label class="field">Server name<input id="wmts-server-name"></label><label class="field">Capabilities or service URL<input id="wmts-url" placeholder="https://…/WMTSCapabilities.xml"></label><div class="row"><button id="inspect-wmts">Find available layers</button><span class="spacer"></span><label class="check-row"><input id="map-enabled" type="checkbox"> Show map</label></div><div id="wmts-layer-status" role="status" class="description"></div><div id="wmts-fields" style="margin-top:12px"></div><fieldset id="wmts-multi-layers" hidden><legend>Add layers from this server</legend><div id="wmts-layer-choices"></div></fieldset><p id="wmts-selected-count" role="status" class="description"></p><details class="map-connection-options"><summary>Connection options</summary><div class="row"><button id="wmts-auth">Authentication…</button><button id="wmts-cache">Loading and cache…</button><button id="save-wmts-server">Save connection only</button></div><p class="description">Connections stay on this computer. Layer order, opacity and zoom limits are in Manage layers.</p></details><footer><button data-close>Back to Maps</button><span class="spacer"></span><button id="add-map-layer">Add selected layers</button><button id="apply-map" class="primary">Use this map</button></footer>`,
+    const dialog = modal(
+      `${head("Map server")}<div class="map-server-fields"><p class="description">Choose a saved service or enter its URL, read the available layers, then select one or more layers. Switch servers to select layers from several services before adding them.</p><div class="row"><label class="field grow">Map source<select id="wmts-server"></select></label><button id="add-wmts-server">Add server</button><button id="remove-wmts-server">Remove</button></div><div class="row map-navigation"><button id="map-stack-settings">Map layers…</button><button id="map-credits">Map credits</button></div><div id="wmts-source-info" class="notice" hidden></div><label class="field">Server name<input id="wmts-server-name"></label><label class="field">Capabilities or service URL<input id="wmts-url" placeholder="https://…/WMTSCapabilities.xml"></label><div class="row"><button id="inspect-wmts">Find available layers</button><span class="spacer"></span><label class="check-row"><input id="map-enabled" type="checkbox"> Show map</label></div><div id="wmts-layer-status" role="status" class="description"></div><div id="wmts-fields" style="margin-top:12px"></div><fieldset id="wmts-multi-layers" hidden><legend>Add layers from this server</legend><div id="wmts-layer-choices"></div></fieldset><p id="wmts-selected-count" role="status" class="description"></p><details class="map-connection-options"><summary>Connection options</summary><div class="row"><button id="wmts-auth">Authentication…</button><button id="wmts-cache">Loading and cache…</button><button id="save-wmts-server">Save connection only</button></div><p class="description">Connections stay on this computer. Layer order, opacity and zoom limits are in Manage layers.</p></details></div><footer><button data-close>Back to Maps</button><span class="spacer"></span><button id="add-map-layer">Add selected layers</button><button id="apply-map" class="primary">Use this map</button></footer>`,
       false,
     );
+    dialog.querySelector(".modal")!.classList.add("map-server-dialog");
     const menuOwner = $("#wmts-server");
     const alive = () => document.querySelector("#wmts-server") === menuOwner;
     const server = () => servers.find((s) => s.id === selected)!;
@@ -508,6 +513,8 @@ export function createMapSettings(host: Host) {
       if (servers.length >= 32) throw new Error("At most 32 saved map servers");
       selected = `server-${crypto.randomUUID()}`;
       c = {
+        protocol: "wmts",
+        follow_time: false,
         url: "",
         layer: "",
         matrix_set: "",

@@ -283,7 +283,7 @@ try {
     await frame("himalayas-globe", "globe", [85, 27, 89, 29]);
     await navigationContinuity("globe");
     await page.locator("#help").press("Enter");
-    await page.getByRole("button", { name: "Data attribution", exact: true }).press("Enter");
+    await page.getByRole("menuitem", { name: "Data attribution", exact: true }).press("Enter");
     const credits = page.getByRole("dialog", { name: "Data attribution" });
     await credits.getByText(/USGS\/NGA GMTED2010/).first().waitFor();
     await page.screenshot({ path: path.join(out, "attribution.png") });

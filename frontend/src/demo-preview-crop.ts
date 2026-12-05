@@ -144,6 +144,7 @@ export function cropDemoPreview(image: HTMLImageElement) {
       image.style.width = `${(100 * width) / croppedWidth}%`;
       image.style.marginLeft = `${(-100 * left) / croppedWidth}%`;
       frame.style.aspectRatio = `${croppedWidth} / ${croppedHeight}`;
+      frame.style.setProperty("--demo-preview-ratio", String(croppedWidth / croppedHeight));
     } catch {
       // Preserve the full preview if a future image cannot be read as pixels.
     } finally {

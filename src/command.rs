@@ -115,6 +115,8 @@ commands! {
     RenderGeometries => "render_geometries", Never, false, false, false, true, false;
     FileProbe => "file_probe", Never, false, false, false, true, false;
     GisLayers => "gis_layers", Never, false, false, false, true, false;
+    GisConnect => "gis_connect", Always, false, false, true, true, false;
+    GisRefresh => "gis_refresh", Always, false, false, true, true, false;
     GisLoad => "gis_load", Always, false, false, true, true, false;
     GisSet => "gis_set", Always, true, true, true, true, false;
     GisRemove => "gis_remove", Always, true, true, true, true, false;
@@ -164,6 +166,7 @@ commands! {
     BasemapResource => "basemap_resource", Never, false, false, false, false, true;
     WmtsAccess => "wmts_access", MapAccess, false, false, false, true, false;
     WmtsCacheClear => "wmts_cache_clear", Always, false, false, false, true, false;
+    MapRasters => "map_rasters", Never, false, false, false, true, true;
     WmtsRasters => "wmts_rasters", Never, false, false, false, true, true;
     Preferences => "preferences", Preferences, false, false, true, true, false;
     Demo => "demo", Always, false, false, true, false, false;

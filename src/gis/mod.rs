@@ -2,6 +2,7 @@
 //! are addressed by hash and fetched in bounded chunks without a listening proxy.
 mod assets;
 mod normalize;
+pub(crate) mod raster;
 mod vector;
 pub(crate) use assets::validate_scoped_package;
 pub use assets::{features, load, read, validate_package};
@@ -28,6 +29,7 @@ pub enum Format {
     Tiles3d,
     Gltf,
     Glb,
+    Geotiff,
 }
 impl Format {
     pub fn is_model(&self) -> bool {
@@ -44,6 +46,32 @@ pub enum SourceFormat {
     Geopackage,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureService {
+    pub url: String,
+    #[serde(default)]
+    pub bounds: Option<[f64; 4]>,
+    #[serde(default)]
+    pub datetime: Option<String>,
+}
+impl FeatureService {
+    pub fn validate(&self) -> Result<(), String> {
+        crate::wmts::service_url(&self.url)?;
+        if let Some(bounds) = self.bounds {
+            crate::wmts::validate_bounds(bounds)?;
+        }
+        if self
+            .datetime
+            .as_ref()
+            .is_some_and(|s| s.len() > 128 || s.chars().any(char::is_control))
+        {
+            return Err("Invalid OGC API Features datetime filter".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Layer {
     pub id: String,
     pub name: String,
@@ -51,6 +79,8 @@ pub struct Layer {
     /// Original binary format; presentation and portable geometry remain GeoJSON.
     #[serde(default)]
     pub source_format: Option<SourceFormat>,
+    #[serde(default)]
+    pub service: Option<FeatureService>,
     pub enabled: bool,
     #[serde(default)]
     pub selected: Vec<String>,
@@ -91,6 +121,12 @@ impl Layer {
             || !(0.000001..=1e6).contains(&self.scale)
         {
             return Err("Invalid GIS layer descriptor".into());
+        }
+        if let Some(service) = &self.service {
+            if self.format != Format::Geojson || self.source_format.is_some() {
+                return Err("Invalid OGC API Features descriptor".into());
+            }
+            service.validate()?;
         }
         if self.position.is_some_and(|[x, y, z]| {
             !x.is_finite()
@@ -147,6 +183,10 @@ pub fn safe_name(name: &str) -> bool {
             .split('/')
             .all(|p| !p.is_empty() && p != "." && p != "..")
 }
+fn is_gltf_tileset(document: &serde_json::Value) -> bool {
+    document["asset"]["version"] == "2.1" && document["extensions"]["3DTILES_tileset"].is_object()
+}
+
 pub fn format(path: &Path, bytes: &[u8]) -> Result<Format, String> {
     let ext = path
         .extension()
@@ -155,14 +195,19 @@ pub fn format(path: &Path, bytes: &[u8]) -> Result<Format, String> {
         .to_ascii_lowercase();
     match ext.as_str() {
         "shp" | "gpkg" => Ok(Format::Geojson), // Bounded readers produce portable GeoJSON.
+        "tif" | "tiff" => Ok(Format::Geotiff),
         "geojson" => Ok(Format::Geojson), "topojson"=>Ok(Format::Topojson),
         "kml"=>Ok(Format::Kml),"kmz"=>Ok(Format::Kmz),"gpx"=>Ok(Format::Gpx),
-        "czml"=>Ok(Format::Czml),"gltf"=>Ok(Format::Gltf),"glb"=>Ok(Format::Glb),
+        "czml"=>Ok(Format::Czml),"glb"=>Ok(Format::Glb),
+        "gltf" => {
+            let document = serde_json::from_slice(bytes).unwrap_or_default();
+            Ok(if is_gltf_tileset(&document) { Format::Tiles3d } else { Format::Gltf })
+        },
         "json"=> { let v:serde_json::Value=serde_json::from_slice(bytes).map_err(|e|format!("Invalid JSON: {e}"))?;
             match v["type"].as_str() { Some("Topology")=>Ok(Format::Topojson),Some("Feature"|"FeatureCollection"|"Point"|"MultiPoint"|"LineString"|"MultiLineString"|"Polygon"|"MultiPolygon"|"GeometryCollection")=>Ok(Format::Geojson),_=>{
-                if v.is_array() && v[0]["id"]=="document" {Ok(Format::Czml)} else if v["asset"].is_object() && v["root"].is_object() {Ok(Format::Tiles3d)} else if v["asset"]["version"]=="2.0" {Ok(Format::Gltf)} else {Err("JSON is not a supported GIS document".into())}
+                if v.is_array() && v[0]["id"]=="document" {Ok(Format::Czml)} else if is_gltf_tileset(&v) || v["asset"].is_object() && v["root"].is_object() {Ok(Format::Tiles3d)} else if v["asset"]["version"]=="2.0" {Ok(Format::Gltf)} else {Err("JSON is not a supported GIS document".into())}
             }}
-        }, _=>Err("Unsupported GIS format; use Shapefile, vector GeoPackage, GeoJSON, TopoJSON, KML/KMZ, CZML, GPX, tileset.json or glTF/GLB".into())
+        }, _=>Err("Unsupported GIS format; use Shapefile, vector GeoPackage, GeoJSON, TopoJSON, KML/KMZ, CZML, GPX, GeoTIFF, tileset.json or glTF/GLB".into())
     }
 }
 pub fn mime(name: &str) -> &'static str {

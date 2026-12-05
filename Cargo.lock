@@ -1034,7 +1034,7 @@ dependencies = [
 
 [[package]]
 name = "chronoscope"
-version = "0.16.18"
+version = "26.12.50"
 dependencies = [
  "accurate",
  "async-executor",
@@ -1084,6 +1084,7 @@ dependencies = [
  "strsim",
  "sysinfo",
  "tempfile",
+ "tiff",
  "tokio",
  "wkt",
  "zip",
@@ -1095,7 +1096,7 @@ version = "0.1.0"
 
 [[package]]
 name = "chronoscope-desktop"
-version = "0.16.18"
+version = "26.12.50"
 dependencies = [
  "base64 0.22.1",
  "chronoscope",

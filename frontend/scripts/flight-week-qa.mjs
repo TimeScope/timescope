@@ -1,3 +1,4 @@
+import { revealDemo } from "./demo-picker.mjs";
 import { withLocalApp } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,7 +13,7 @@ await withLocalApp("flight-week", async ({ page, api, out, root, pass }) => {
   assert.equal(demo.previews.length, 1);
   await page.locator("#help").click();
   await page.locator("#demo-datasets").click();
-  const previews = page.locator('[data-demo-preview="flight-altitude"]');
+  const previews = await revealDemo(page, "flight-altitude");
   await previews.first().waitFor();
   assert.equal(await previews.count(), 1);
   for (const image of await previews.locator("img").all()) {

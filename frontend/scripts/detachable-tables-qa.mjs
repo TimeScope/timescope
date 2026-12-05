@@ -414,6 +414,13 @@ try {
     "The single left-aligned tab title and per-table search retain independent scope and survive detachment",
   );
 
+  const tableReady = (name) =>
+    page.waitForFunction((label) => {
+      const panel = document.querySelector("#table-panel");
+      return panel?.getAttribute("aria-label") === label &&
+        panel.querySelector(".table-scroll")?.getAttribute("aria-busy") === "false";
+    }, name);
+  await tableReady(wideSource);
   await page.locator(".table-scroll").evaluate((el) => {
     el.scrollTop = 0;
   });
@@ -428,12 +435,14 @@ try {
     .locator("#table-tabs [role=tab]")
     .filter({ hasText: "All sources" })
     .click();
+  await tableReady("All sources");
   await page.locator("#table-body [data-event]").nth(4).click();
   await page.evaluate(() => window.__chronoscope.selectionIdle());
   await page
     .locator("#table-tabs [role=tab]")
     .filter({ hasText: wideSource })
     .click();
+  await tableReady(wideSource);
   const range = page.waitForRequest(
     (r) =>
       r.url().endsWith("/api/invoke") &&

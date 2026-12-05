@@ -1,3 +1,4 @@
+import { drawRaster, mercatorLimit } from "./geographic";
 /** Rust owns WMTS authentication, caching, layer opacity and composition.
  * Cesium receives local pixels, never a server URL, token or smartcard handle. */
 import {
@@ -23,7 +24,6 @@ import {
 import type { Bounds, Raster, Terrain, Point } from "./types";
 import {
   geoidUndulation,
-  mercatorNorthing,
   sampleTerrain,
   terrainMaximumLevel,
   validateTerrain,
@@ -75,7 +75,7 @@ function loadGeoid() {
 /** Bounded viewport imagery provider. Snapshots prevent streamed canvas edits
  * racing texture uploads. Its only requests are in-memory crops, never HTTP. */
 export class RasterPacketImageryProvider implements ImageryProvider {
-  readonly tilingScheme = new WebMercatorTilingScheme();
+  readonly tilingScheme: WebMercatorTilingScheme | GeographicTilingScheme;
   readonly tileWidth = 256;
   readonly tileHeight = 256;
   readonly minimumLevel = 0;
@@ -95,24 +95,22 @@ export class RasterPacketImageryProvider implements ImageryProvider {
     }[],
     attribution: string,
   ) {
-    const b = [
+    const b = tiles.length === 1 ? tiles[0].bounds : [
       Math.min(...tiles.map((t) => t.bounds[0])),
       Math.min(...tiles.map((t) => t.bounds[1])),
       Math.max(...tiles.map((t) => t.bounds[2])),
       Math.max(...tiles.map((t) => t.bounds[3])),
     ];
+    this.tilingScheme = b[1] < -mercatorLimit || b[3] > mercatorLimit
+      ? new GeographicTilingScheme()
+      : new WebMercatorTilingScheme();
     const requested = Rectangle.fromDegrees(b[0], b[1], b[2], b[3]);
-    const clipped = Rectangle.intersection(
-      requested,
-      this.tilingScheme.rectangle,
-    );
-    if (!clipped)
-      throw new Error(
-        "Raster coverage lies outside the Web Mercator display extent",
-      );
+    const clipped = Rectangle.intersection(requested, this.tilingScheme.rectangle);
+    if (!clipped) throw new Error("Raster coverage lies outside the display extent");
     this.rectangle = clipped;
     const pixelsPerWorld = Math.max(
-      ...tiles.map((t) => (t.image.width * 360) / (t.bounds[2] - t.bounds[0])),
+      ...tiles.map((t) => (t.image.width * 360) /
+        (t.bounds[2] - t.bounds[0] + (t.bounds[2] < t.bounds[0] ? 360 : 0))),
     );
     this.maximumLevel = Math.min(
       24,
@@ -130,59 +128,12 @@ export class RasterPacketImageryProvider implements ImageryProvider {
     this.requestedTiles++;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext("2d")!,
-      r = this.tilingScheme.tileXYToRectangle(x, y, level),
-      west = r.west / DEG,
-      east = r.east / DEG,
-      north = mercatorNorthing(r.north / DEG),
-      south = mercatorNorthing(r.south / DEG);
-    for (const tile of this.tiles) {
-      const b = tile.bounds,
-        w = Math.max(b[0], west),
-        e = Math.min(b[2], east),
-        n = Math.min(b[3], r.north / DEG),
-        s = Math.max(b[1], r.south / DEG);
-      if (w >= e || s >= n) continue;
-      const dx = ((w - west) / (east - west)) * 256,
-        dw = ((e - w) / (east - west)) * 256,
-        sx = ((w - b[0]) / (b[2] - b[0])) * tile.image.width,
-        sw = ((e - w) / (b[2] - b[0])) * tile.image.width,
-        top = ((north - mercatorNorthing(n)) / (north - south)) * 256,
-        bottom = ((north - mercatorNorthing(s)) / (north - south)) * 256;
-      if (!tile.geographic) {
-        const tn = mercatorNorthing(b[3]),
-          ts = mercatorNorthing(b[1]),
-          sy = ((tn - mercatorNorthing(n)) / (tn - ts)) * tile.image.height,
-          sh =
-            ((mercatorNorthing(n) - mercatorNorthing(s)) / (tn - ts)) *
-            tile.image.height;
-        ctx.drawImage(tile.image, sx, sy, sw, sh, dx, top, dw, bottom - top);
-      } else {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(dx, top, dw, bottom - top);
-        ctx.clip();
-        for (
-          let row = Math.max(0, Math.floor(top));
-          row < Math.min(256, Math.ceil(bottom));
-          row++
-        ) {
-          const latitude =
-              Math.atan(
-                Math.sinh(north - ((row + 0.5) / 256) * (north - south)),
-              ) / DEG,
-            sy = Math.max(
-              0,
-              Math.min(
-                tile.image.height - 1,
-                ((b[3] - latitude) / (b[3] - b[1])) * tile.image.height - 0.5,
-              ),
-            );
-          ctx.drawImage(tile.image, sx, sy, sw, 1, dx, row, dw, 1);
-        }
-        ctx.restore();
-      }
-    }
+    const context = canvas.getContext("2d")!;
+    const r = this.tilingScheme.tileXYToRectangle(x, y, level);
+    const bounds = [r.west / DEG, r.south / DEG, r.east / DEG, r.north / DEG];
+    for (const tile of this.tiles)
+      drawRaster(context, tile.image, tile.bounds, bounds, tile.geographic,
+        this.tilingScheme instanceof GeographicTilingScheme);
     return Promise.resolve(canvas);
   }
   dispose() {
@@ -429,9 +380,12 @@ export class LocalDtedTerrainProvider implements TerrainProvider {
     // Quantized root meshes could therefore get culled with all descendants
     // when broad real terrain reaches a root sample. Cesium's heightmap worker
     // computes conservative root bounds; retain the real heights in that path.
-    if (!holes && (!changed || level <= 1))
+    // Cesium cannot upload an empty index buffer. A tile with no complete
+    // terrain cells uses the same ellipsoid surface as an uncovered tile.
+    const hasTerrain = indices.length > 0;
+    if (!hasTerrain || (!holes && (!changed || level <= 1)))
       result = new HeightmapTerrainData({
-        buffer: Float32Array.from(heights),
+        buffer: hasTerrain ? Float32Array.from(heights) : new Float32Array(count),
         width,
         height: n,
         childTileMask,
@@ -741,7 +695,7 @@ export class CesiumResources {
       if (
         b.length !== 4 ||
         !b.every(Number.isFinite) ||
-        b[0] >= b[2] ||
+        (b[0] === b[2] || b[0] - b[2] === 360) ||
         b[1] >= b[3] ||
         b[0] < -180 ||
         b[2] > 180 ||
@@ -781,17 +735,16 @@ export class CesiumResources {
       return false;
     const provider = new RasterPacketImageryProvider(tiles, data.attribution);
     let insertAt = this.viewer.imageryLayers.length;
-    for (let i = 0; i < this.viewer.imageryLayers.length; i++)
-      if (
-        (
-          this.viewer.imageryLayers.get(i) as ImageryLayer & {
-            chronoscopeEffects?: boolean;
-          }
-        ).chronoscopeEffects
-      ) {
+    for (let i = 0; i < this.viewer.imageryLayers.length; i++) {
+      const existing = this.viewer.imageryLayers.get(i) as ImageryLayer & {
+        chronoscopeEffects?: boolean;
+        timescopeReferenceRaster?: boolean;
+      };
+      if (existing.chronoscopeEffects || existing.timescopeReferenceRaster) {
         insertAt = i;
         break;
       }
+    }
     const layer = this.viewer.imageryLayers.addImageryProvider(
       provider,
       insertAt,

@@ -9,10 +9,14 @@ checksums, notes and downloads.
    intended changes into main, and run applicable local verification. Keep one
    heavy guarded run active. Record failures and platform limitations, including
    UI/GPU checks that cannot run while the screen is locked.
-2. **Choose a new download version.** Run
-   `python3 scripts/release_preflight.py --plan-version 0.15.3` using the intended
-   version. The plan makes no edits. Update the five manifests and corresponding
-   application entries in Cargo.lock/frontend/package-lock.json together. Preserve
+2. **Choose a new download version.** Use three numeric fields for the two-digit
+   year, month, and day times 10 plus the daily revision. Start the revision at
+   `0` each day and increment it through `9`. For December 5, 2026, use
+   `26.12.50` through `26.12.59`. Omit leading zeros in each field and prefix the
+   app version with `v` for the release tag.
+   Run `python3 scripts/release_preflight.py --plan-version 26.12.51` with the
+   intended version. Update the five manifests, application entries in both
+   lockfiles, and the macOS bundle build version printed by the plan. Preserve
    unrelated locked dependency versions. Move the intended Unreleased summary into
    a dated version section, leave Unreleased empty, and retain historical notes.
    Run the normal metadata preflight and local checks again. Do not label a newer

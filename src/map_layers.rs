@@ -35,15 +35,7 @@ pub fn validate(layers: &[MapLayer]) -> Result<(), String> {
         {
             return Err("INVALID_ARGUMENT: map layers need unique IDs, names, opacity 0–1 and 0 ≤ minimum zoom < maximum zoom ≤ 30".into());
         }
-        crate::wmts::capability_url(&layer.config.url)?;
-        if layer.config.enabled
-            && (layer.config.layer.is_empty() || layer.config.matrix_set.is_empty())
-        {
-            return Err("INVALID_ARGUMENT: enabled map layers need a layer and matrix set".into());
-        }
-        if !layer.config.fields_within_budget() {
-            return Err("RESOURCE_LIMIT: map layer field exceeds 16 KiB".into());
-        }
+        crate::map_services::validate_map(&layer.config)?;
     }
     Ok(())
 }

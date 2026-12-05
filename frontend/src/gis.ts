@@ -4,6 +4,8 @@ import {
   CzmlDataSource,
   GpxDataSource,
   Cesium3DTileset,
+  ImageryLayer,
+  SingleTileImageryProvider,
   Model,
   Transforms,
   Cartesian3,
@@ -29,7 +31,7 @@ export type GisFeature = Exclude<
 >["rows"][number];
 type NativeLayer = {
   descriptor: GisLayer;
-  object: DataSource | Cesium3DTileset | Model;
+  object: DataSource | Cesium3DTileset | Model | ImageryLayer;
   primitive: boolean;
   features: Map<string, Entity[]>;
 };
@@ -122,6 +124,11 @@ export class GisLayers {
   }
   async sync(layers: GisLayer[]) {
     if (this.disposed) return;
+    for (const layer of layers) {
+      const previous = this.descriptors.find((item) => item.id === layer.id);
+      if (previous && this.signature(previous) !== this.signature(layer))
+        this.errors.delete(layer.id);
+    }
     this.descriptors = layers.map((l) => structuredClone(l));
     const wanted = new Map(layers.map((l) => [l.id, l]));
     for (const [id, entry] of this.loaded) {
@@ -155,6 +162,8 @@ export class GisLayers {
         this.loading.set(loadKey, load);
       }
       await load;
+      // Renderer recovery may replace the viewer while a layer is loading.
+      if (this.disposed) return;
     }
     this.selection.entities.removeAll();
     for (const layer of layers)
@@ -172,6 +181,7 @@ export class GisLayers {
         if (!this.disposed && !this.viewer.isDestroyed())
           this.viewer.scene.requestRender();
       },
+      layer.sha256,
     );
     let object: NativeLayer["object"];
     if (layer.format === "geojson" || layer.format === "topojson") {
@@ -264,6 +274,12 @@ export class GisLayers {
         sourceUri: resource as any,
         clampToGround: false,
       });
+    } else if (layer.format === "geotiff") {
+      if (!layer.bounds) throw Error("GeoTIFF bounds are missing");
+      const provider = await SingleTileImageryProvider.fromUrl(resource, {
+        rectangle: Rectangle.fromDegrees(...layer.bounds),
+      });
+      object = Object.assign(new ImageryLayer(provider), { timescopeReferenceRaster: true });
     } else if (layer.format === "tiles3d") {
       object = await Cesium3DTileset.fromUrl(resource, {
         maximumScreenSpaceError: 16,
@@ -317,6 +333,10 @@ export class GisLayers {
         this.onError(layer.id, String(error)),
       );
       await this.viewer.dataSources.add(object);
+      if (this.disposed) return;
+    } else if (object instanceof ImageryLayer) {
+      object.show = layer.enabled;
+      this.viewer.imageryLayers.add(object);
     } else {
       object.show = layer.enabled;
       this.viewer.scene.primitives.add(object);
@@ -353,7 +373,7 @@ export class GisLayers {
           : entry.descriptor.time_bounds[0],
       );
     }
-    if (isSource(entry.object)) {
+    if (isSource(entry.object) || entry.object instanceof ImageryLayer) {
       if (entry.descriptor.bounds) {
         const [w, s, e, n] = entry.descriptor.bounds;
         const width = Math.max(0.01, e - w),
@@ -367,7 +387,7 @@ export class GisLayers {
           ),
           duration: 0,
         });
-      } else await this.viewer.zoomTo(entry.object);
+      } else if (isSource(entry.object)) await this.viewer.zoomTo(entry.object);
     } else {
       const model = entry.object instanceof Model ? entry.object : null;
       if (model && !model.ready)
@@ -465,7 +485,8 @@ export class GisLayers {
   remove(id: string) {
     const entry = this.loaded.get(id);
     if (entry) {
-      if (entry.primitive) this.viewer.scene.primitives.remove(entry.object);
+      if (entry.object instanceof ImageryLayer) this.viewer.imageryLayers.remove(entry.object, true);
+      else if (entry.primitive) this.viewer.scene.primitives.remove(entry.object);
       else this.viewer.dataSources.remove(entry.object as DataSource, true);
     }
     this.loaded.delete(id);

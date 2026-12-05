@@ -67,9 +67,6 @@ try {
           b = lum(getComputedStyle(el.closest(bg)).backgroundColor);
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       }, background);
-  const previewCount = (await api("demo_catalog")).demos.reduce(
-    (count, demo) => count + demo.previews.length, 0,
-  );
   for (const theme of ["dark", "light"]) {
     if (
       (await page.evaluate(() => document.documentElement.dataset.theme)) !==
@@ -83,15 +80,12 @@ try {
     await page.locator("#help").click();
     await page.locator("#demo-datasets").click();
     await page.locator(".demo-picker").waitFor();
-    await page.waitForFunction(
-      (count) => {
-        const images = [...document.querySelectorAll(".demo-preview img")];
-        return images.length === count &&
-          images.every((image) => image.complete && image.naturalWidth === 480);
-      },
-      previewCount,
-    );
-    for (const selector of [".demo-title", ".demo-preview-label", ".demo-card summary"])
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll(".demo-carousel img")];
+      return images.length === document.querySelectorAll(".demo-thumbnail").length + 1 &&
+        images.every((image) => image.complete && image.naturalWidth === 480);
+    });
+    for (const selector of [".demo-title", ".demo-description", ".demo-preview-label", ".demo-card summary"])
       assert(
         (await contrast(selector, ".demo-picker")) >= 4.5,
         `${theme}: ${selector} contrast`,

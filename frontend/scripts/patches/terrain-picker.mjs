@@ -6,12 +6,12 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export const TERRAIN_PICKER_PATCH = Object.freeze({
-  cesiumVersion: "1.146.0",
-  engineVersion: "26.4.0",
+  cesiumVersion: "1.148.1",
+  engineVersion: "26.7.0",
   originalSha256:
-    "24907bf36a1e67500aaf5213a59ef02f74941c920928bbc7ab134db7beaa55cc",
+    "0c04011ec407555cb5bb99dea333bf648cfb279c5283fd4f552d2f86923b058c",
   patchedSha256:
-    "198f7ed298ee6e97f6e1a625f12f8b8391079c859a0f929c63d20bcaf7385568",
+    "84583de12b01c347d3020272a15d947f1f2eac2c1d9cc64c896e52e62e04041a",
 });
 
 export const TERRAIN_PICKER_EDITS = Object.freeze([

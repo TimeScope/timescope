@@ -14,14 +14,14 @@ fn derived(command: &str) -> Option<Value> {
         "system_resources" => schema!(crate::system_resources::Resources),
         "statistics" => schema!(crate::store::statistics::Report),
         "analysis_prepare" => schema!(crate::analysis_assist::Plan),
-        "gis_load" | "gis_set" => schema!(crate::gis::LayerResult),
+        "gis_load" | "gis_set" | "gis_connect" | "gis_refresh" => schema!(crate::gis::LayerResult),
         "gis_layers" => schema!(crate::gis::LayersResult),
         "gis_table" => schema!(crate::gis::TableResult),
         "basemap_resource" => schema!(crate::basemap::Resource),
         "wmts_capabilities" => schema!(crate::wmts::Capabilities),
         "wmts_plan" => schema!(Vec<crate::wmts::TileRequest>),
         "wmts_plan_page" => schema!(crate::wmts::PlanPage),
-        "wmts_rasters" => schema!(crate::wmts::RasterResult),
+        "wmts_rasters" | "map_rasters" => schema!(crate::wmts::RasterResult),
         "terrain_info" => schema!(Option<crate::api::TerrainInfo>),
         "terrain_mesh" => schema!(crate::terrain::TerrainMesh),
         "coordinates" => schema!(crate::coordinates::Converted),
@@ -599,6 +599,8 @@ pub fn domain_output_schema(command: &str) -> Value {
         // contracts as well as correlating renderer/backend at runtime.
         let mut cesium = output.clone();
         cesium["properties"]["renderer"] = json!({"const":"cesium"});
+        // Optional so older desktop receipts still satisfy the live contract.
+        cesium["properties"]["renderer_version"] = string();
         cesium["properties"]["backend"] = json!({"const":"WebGL2"});
         cesium["properties"]["hardware_acceleration"] = json!({"const":"unknown"});
         output["properties"]["renderer"] = json!({"const":"wgpu-native"});
@@ -650,7 +652,7 @@ pub fn output_schema(command: &str) -> Value {
             }
             output
         }
-        "wmts_rasters" => {
+        "wmts_rasters" | "map_rasters" => {
             if let Some(required) = output["$defs"]["RasterTile"]["required"].as_array_mut() {
                 required.retain(|v| v != "data_url");
             }

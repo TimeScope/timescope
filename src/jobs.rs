@@ -15,6 +15,7 @@ use std::{
 };
 pub const COMMANDS: &[&str] = &[
     "wmts_rasters",
+    "map_rasters",
     "terrain_mesh",
     "si_run",
     "assist_explain",
@@ -24,6 +25,8 @@ pub const COMMANDS: &[&str] = &[
     "import_preview",
     "file_probe",
     "gis_load",
+    "gis_connect",
+    "gis_refresh",
     "gis_import_preview",
     "import_validate",
     "import_review",
@@ -145,7 +148,7 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
         }
         // Reserve space before starting writes. A read completing concurrently
         // must never consume the space needed to report a committed operation.
-        let result_limit = if command == "wmts_rasters" {
+        let result_limit = if matches!(command.as_str(), "wmts_rasters" | "map_rasters") {
             8 * 1024 * 1024
         } else {
             DEFAULT_RESULT_LIMIT

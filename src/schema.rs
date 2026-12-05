@@ -183,7 +183,7 @@ pub fn changes() -> Value {
 }
 fn map_config() -> Value {
     object(
-        json!({"url":string(),"layer":string(),"matrix_set":string(),"style":string(),"format":string(),"time":string(),"enabled":boolean(),"level":nullable(integer(0,64))}),
+        json!({"url":string(),"layer":string(),"matrix_set":string(),"style":string(),"format":string(),"time":string(),"enabled":boolean(),"level":nullable(integer(0,64)),"protocol":choice(&["wmts","wms130","wms111","cog"]),"follow_time":boolean()}),
         &[
             "url",
             "layer",
@@ -429,13 +429,21 @@ pub fn command_schema(command: &str) -> Option<Value> {
             json!({"path":string(),"name":string(),"position":vector(3),"scale":{"type":"number","minimum":0.000001,"maximum":1e6}}),
             vec!["path"],
         ),
+        "gis_connect" => (
+            json!({"url":string(),"name":string(),"bounds":nullable(vector(4)),"datetime":nullable(string())}),
+            vec!["url", "name"],
+        ),
+        "gis_refresh" => (
+            json!({"id":string(),"bounds":nullable(vector(4)),"datetime":nullable(string())}),
+            vec!["id"],
+        ),
         "gis_set" => (
             json!({"id":string(),"enabled":boolean(),"selected":list(string(),1000),"name":string(),"position":vector(3),"scale":{"type":"number","minimum":0.000001,"maximum":1e6}}),
             vec!["id"],
         ),
         "gis_remove" | "gis_import_preview" => (json!({"id":string()}), vec!["id"]),
         "gis_read" => (
-            json!({"id":string(),"resource":string(),"offset":integer(0,i64::MAX),"limit":integer(1,1048576)}),
+            json!({"id":string(),"resource":string(),"expected_sha256":{"type":"string","pattern":"^[0-9a-fA-F]{64}$"},"offset":integer(0,i64::MAX),"limit":integer(1,1048576)}),
             vec!["id", "resource"],
         ),
         "gis_table" => (
@@ -540,6 +548,10 @@ pub fn command_schema(command: &str) -> Option<Value> {
         "basemap_resource" => (json!({"url":string()}), vec!["url"]),
         "wmts_cache_clear" => (json!({}), vec![]),
         "wmts_capabilities" => (json!({"url":string()}), vec!["url"]),
+        "map_rasters" => (
+            json!({"config":map_config(),"bounds":vector(4),"include_data":boolean(),"target_pixels":integer(1,32768)}),
+            vec!["config", "bounds"],
+        ),
         "wmts_plan" | "wmts_plan_page" | "wmts_rasters" => (
             json!({"config":map_config(),"bounds":vector(4),"level":integer(0,64),"include_data":boolean(),"offset":integer(0,i64::MAX),"limit":integer(1,4096),"target_pixels":{"type":"number","minimum":1,"maximum":32768}}),
             vec!["config", "bounds"],

@@ -8,7 +8,7 @@ import { DroppedFiles } from "./dropped-files";
 import { installFileDrops } from "./file-drop";
 import { runInputJob } from "./input-job";
 import { Welcome } from "./welcome";
-import { bundledPreviewCrops, cropDemoPreview, streetsPreviewCredit } from "./demo-preview-crop";
+import { mountDemoCarousel } from "./demo-carousel";
 import {
   attributeTableMarkup,
   createAttributeTables,
@@ -148,6 +148,8 @@ let customEntityColors: Record<string, string> = {};
 let layerStyles: LayerStyles = {};
 let displayPreserveFrame = false;
 let layerMenu: HTMLElement | null = null;
+let layerMenuTrigger: HTMLElement | null = null;
+let layerMenuListeners: AbortController | null = null;
 let spectateRequest = 0;
 let findings: any[] = [];
 let findingsRevision = -1;
@@ -302,8 +304,8 @@ let timeScrubbing = false;
 let timeScrubGeneration = 0;
 let timeScrubCommit = -Infinity;
 $("#app").innerHTML = `
-<header class="topbar"><div class="toolbar-main"><div class="brand"><div class="brand-mark">${brandMark}</div><div><div class="brand-name" title="TimeScope">Time<span>Scope</span></div></div></div><button id="open" aria-label="Open workspace or data">${icon("folder")} <span class="toolbar-label">Open</span></button><button id="save" aria-label="Save workspace">${icon("save")} <span class="toolbar-label">Save</span></button><nav class="viewbar" aria-label="Views and data actions"><div class="view-switch" role="group" aria-label="Scene view"><button class="active" data-view="space-time">${icon("view-clock")} Time</button><button data-view="map">${icon("map")} Map</button><button data-view="globe">${icon("globe")} Globe</button></div><button id="aggregate-events" title="Preview and summarize visible records by time and proximity">Aggregate</button><button id="export">Export CSV</button><button id="toggle-table" aria-haspopup="menu" aria-controls="tables-menu" aria-expanded="false">${icon("table")} Tables</button></nav><button id="help">Help</button><button class="icon" id="theme" title="Switch theme">${icon("sun")}</button><button type="button" class="icon" id="toggle-liquid-glass" aria-label="Liquid Glass" aria-pressed="false" title="Toggle Liquid Glass">${icon("droplet")}</button><button class="icon" id="settings" title="Preferences and interfaces">${icon("settings")}</button><button type="button" class="icon renderer-status" id="backend" aria-label="Reset map" title="Reset map"></button><button type="button" class="icon notification-trigger" id="notifications" title="Notifications" aria-label="Notifications" aria-controls="notifications-panel" aria-expanded="false">${icon("bell")}<span class="notification-badge" aria-hidden="true" hidden></span></button></div></header>
-<main class="workspace"><aside class="sidebar"><section class="sidebar-pinned" id="search-section" aria-label="Search and selection"><input id="search" placeholder="Search events…" aria-label="Search events"><button id="reset-filters">Reset filters</button><div class="selection-tools" id="selection-tools"><div class="selection-summary"><strong id="pinned-selection-count" role="status">0 selected</strong><button id="clear" aria-label="Clear selection">Clear</button></div><div class="selection-actions"><button class="secondary" id="select-all">Select visible</button><label class="check-row"><input type="checkbox" id="selected-only" aria-label="Selected events only"> Show only</label></div></div></section><div class="sidebar-scroll"><details open class="sidebar-facet" id="entity-section"><summary><span>Entities</span><select id="entity-field" aria-label="Entity list field" title="Group the list by another column; source track identities stay unchanged"><option value="entity">Entity</option></select></summary><div class="facet-sort" role="group" aria-label="Sort entities"><button id="entity-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="entity-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div class="facet-controls"><input id="entity-search" placeholder="Find an entity…" aria-label="Find entity"><button id="all-entities">Enable all</button></div><div id="entities"></div><div class="facet-footer"><small id="entity-list-count"></small><button id="entity-show-all">Show all</button></div></details><details open class="sidebar-facet" id="category-section"><summary><span>Categories</span><select id="category-field" aria-label="Category list field" title="Group the list by another column"><option value="category">Category</option></select></summary><div class="facet-sort" role="group" aria-label="Sort categories"><button id="category-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="category-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div id="categories"></div><div class="facet-footer"><small id="category-list-count"></small><button id="category-show-all">Show all</button></div></details><div class="divider"></div><details id="time-section"><summary>Exact time range</summary><label class="field">Start / UTC<input id="exact-start" placeholder="Unbounded"></label><label class="field">End / UTC<input id="exact-end" placeholder="Unbounded"></label><button id="exact-apply" class="secondary">Apply range</button></details><details id="rules-section"><summary>Attribute rules</summary><label class="field">Field<input id="rule-field" placeholder="value, confidence, category…"></label><select id="rule-op"><option>Contains</option><option>Equals</option><option>NotEquals</option><option>Greater</option><option>Less</option><option>IsEmpty</option></select><label class="field">Value<input id="rule-value"></label><button id="add-rule" class="secondary">Add AND rule</button><div id="rules"></div></details><details id="bounds-section"><summary>Geographic bounds</summary><label class="field">West, South, East, North<input id="bounds" placeholder="-80,43,-79,44"></label><button id="apply-bounds" class="secondary">Apply region</button></details><section id="layers-section"><div class="section-head"><span class="caps">Layers</span></div><div id="layer-list"></div><div class="source-foot">WGS84 · UTC</div></section></div></aside>
+<header class="topbar"><div class="toolbar-main"><div class="brand"><div class="brand-mark">${brandMark}</div><div><div class="brand-name" title="TimeScope">Time<span>Scope</span></div></div></div><button id="open" aria-label="Open workspace or data">${icon("folder")} <span class="toolbar-label">Open</span></button><button id="save" aria-label="Save workspace">${icon("save")} <span class="toolbar-label">Save</span></button><nav class="viewbar" aria-label="Views and data actions"><div class="view-switch" role="group" aria-label="Scene view"><button class="active" data-view="space-time">${icon("view-clock")} Time</button><button data-view="map">${icon("map")} Map</button><button data-view="globe">${icon("globe")} Globe</button></div><button id="aggregate-events" title="Preview and summarize visible records by time and proximity">Aggregate</button><button id="export">Export CSV</button><button id="toggle-table" aria-haspopup="menu" aria-controls="tables-menu" aria-expanded="false">${icon("table")} Tables</button></nav><button id="help" aria-haspopup="menu" aria-controls="help-menu" aria-expanded="false">Help</button><button class="icon" id="theme" title="Switch theme">${icon("sun")}</button><button type="button" class="icon" id="toggle-liquid-glass" aria-label="Liquid Glass" aria-pressed="false" title="Toggle Liquid Glass">${icon("droplet")}</button><button class="icon" id="settings" title="Preferences and interfaces">${icon("settings")}</button><button type="button" class="icon renderer-status" id="backend" aria-label="Reset map" title="Reset map"></button><button type="button" class="icon notification-trigger" id="notifications" title="Notifications" aria-label="Notifications" aria-controls="notifications-panel" aria-expanded="false">${icon("bell")}<span class="notification-badge" aria-hidden="true" hidden></span></button></div></header>
+<main class="workspace"><aside class="sidebar"><section class="sidebar-pinned" id="search-section" aria-label="Search and selection"><input id="search" placeholder="Search events…" aria-label="Search events"><button id="reset-filters">Reset filters</button><div class="selection-tools" id="selection-tools"><div class="selection-summary"><strong id="pinned-selection-count" role="status">0 selected</strong><button id="clear" aria-label="Clear selection">Clear</button></div><div class="selection-actions"><button class="secondary" id="select-all">Select visible</button><label class="check-row"><input type="checkbox" id="selected-only" aria-label="Selected events only"> Show only</label></div></div></section><div class="sidebar-scroll"><details open class="sidebar-facet" id="entity-section"><summary><span>Entities</span><select id="entity-field" aria-label="Entity list field" title="Group the list by another column; source track identities stay unchanged"><option value="entity">Entity</option></select></summary><div class="facet-sort" role="group" aria-label="Sort entities"><button id="entity-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="entity-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div class="facet-controls"><input id="entity-search" placeholder="Find an entity…" aria-label="Find entity"><button id="all-entities">Enable all</button></div><div id="entities"></div><div class="facet-footer"><small id="entity-list-count"></small><button id="entity-show-all">Show all</button></div></details><details open class="sidebar-facet" id="category-section"><summary><span>Categories</span><select id="category-field" aria-label="Category list field" title="Group the list by another column"><option value="category">Category</option></select></summary><div class="facet-sort" role="group" aria-label="Sort categories"><button id="category-sort-name" data-facet-sort="name">Name <span aria-hidden="true"></span></button><button id="category-sort-count" data-facet-sort="count">Quantity <span aria-hidden="true"></span></button></div><div id="categories"></div><div class="facet-footer"><small id="category-list-count"></small><button id="category-show-all">Show all</button></div></details><div class="divider"></div><details id="time-section"><summary>Exact time range</summary><label class="field">Start / UTC<input id="exact-start" placeholder="Unbounded"></label><label class="field">End / UTC<input id="exact-end" placeholder="Unbounded"></label><button id="exact-apply" class="secondary">Apply range</button></details><details id="rules-section"><summary>Attribute rules</summary><label class="field">Field<input id="rule-field" placeholder="value, confidence, category…"></label><select id="rule-op"><option>Contains</option><option>Equals</option><option>NotEquals</option><option>Greater</option><option>Less</option><option>IsEmpty</option></select><label class="field">Value<input id="rule-value"></label><button id="add-rule" class="secondary">Add AND rule</button><div id="rules"></div></details><details id="bounds-section"><summary>Geographic bounds</summary><label class="field">West, South, East, North<input id="bounds" placeholder="-80,43,-79,44"></label><button id="apply-bounds" class="secondary">Apply region</button></details><section id="layers-section"><div class="section-head"><span class="caps">Layers</span><button id="gis-connect">Add service…</button></div><div id="layer-list"></div><div class="source-foot">WGS84 · UTC</div></section></div></aside>
 <section class="center"><div class="scene-container" id="scene"><div class="map-surface"></div><div class="legend" id="legend"></div>${navigationTools()}<div class="scene-activity"><span id="task-progress" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="task-message"></span></span><button id="cancel-map" hidden>Stop map loading</button></div><div class="scene-credits"><div class="map-attribution" id="map-attribution" aria-label="Map credits"></div><div id="cesium-credits" aria-label="Provider credits"></div></div></div><section class="table-panel" id="table-panel">${attributeTableMarkup}</section><section class="timeline"><div class="timeline-title"><span class="caps">Time window</span><span class="range-label mono" id="range-label"></span><span class="spacer"></span><button class="secondary" id="play">${icon("play")} Play</button><button id="full-range">Full range</button></div><div class="time-range-track" id="time-range-track"><div class="histogram" id="histogram"></div></div><div class="timeline-labels" id="timeline-labels"></div><div class="time-range-hint">Drag brackets to resize · Drag the window to move · Arrow keys to adjust</div></section></section>
 <aside class="inspector"><div class="inspector-top"><div class="inspector-tabs"><button data-tab="views">Views</button><button data-tab="charts">Charts</button><button class="active" data-tab="inspect">Inspect</button><button data-tab="patterns" disabled title="Patterns — In development">Patterns</button></div><div class="inspector-content" id="inspector-content"></div></div><section id="si-chat" class="si-chat" aria-label="AI chat" hidden></section></aside></main>`;
 const timeRail = new TimeRail($(".workspace"), {
@@ -420,6 +422,21 @@ async function table(
 }
 const rendererStatus = new RendererStatus($("#backend"));
 rendererStatus.update("Initializing renderer");
+const toolbar = $(".toolbar-main");
+const fitToolbarLabels = () => {
+  toolbar.classList.remove("is-compact");
+  toolbar.classList.toggle("is-compact", toolbar.scrollWidth > toolbar.clientWidth + 1);
+};
+const toolbarWidth = new ResizeObserver(fitToolbarLabels);
+toolbarWidth.observe(toolbar);
+toolbarWidth.observe(toolbar.parentElement!);
+new MutationObserver(fitToolbarLabels).observe(toolbar, {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ["hidden"],
+});
+void document.fonts.ready.then(fitToolbarLabels);
 const view = new SpaceTimeView($(".map-surface"), $("#scene"), (s) => rendererStatus.update(s));
 $("#backend").addEventListener("click", () => {
   const dialog = modal(
@@ -546,6 +563,15 @@ function updateTimeFocus() {
   view.setFocus(
     view.hi > view.lo ? (epoch - view.lo) / (view.hi - view.lo) : 0,
   );
+  const date = new Date(epoch * 1000);
+  if (preferences && Number.isFinite(date.getTime())) {
+    const day = date.toISOString().split("T")[0];
+    if (day !== mapTimelineDay) {
+      mapTimelineDay = day;
+      if (!restoringScene && mapLayers(preferences).some((layer) => layer.config.enabled && layer.config.follow_time))
+        viewportResourceRefresh.request();
+    }
+  }
 }
 const sidebarFields = new SidebarFields(
   async (kind, field) => {
@@ -1203,6 +1229,11 @@ function geographyReadout() {
     .join(" · ");
   view.mapCredits = unique.map((credit) => `${credit.text} (${credit.url})`);
 }
+function gisSummary(layer: GisLayer) {
+  if (layer.format === "geotiff") return "GeoTIFF imagery";
+  const format = layer.service ? "OGC API Features" : (layer.source_format || layer.format).toUpperCase();
+  return `${format} · ${layer.feature_count.toLocaleString()} features`;
+}
 function layers() {
   const zoom = currentMapZoom();
   geographyReadout();
@@ -1211,13 +1242,13 @@ function layers() {
     (snapshot.layers || [])
       .map(
         (l) =>
-          `<div class="layer-card data-layer ${l.enabled ? "" : "muted"}" data-layer-source="${esc(l.source)}" tabindex="0" role="group" aria-label="${esc(l.source || "Unattributed data")}"><input type="checkbox" data-source-toggle="${esc(l.source)}" aria-label="Show ${esc(l.source || "data layer")}" ${l.enabled ? "checked" : ""}><div><strong title="${esc(l.source || "Unattributed data")}">${esc(l.source || "Unattributed data")}</strong><small title="${l.count.toLocaleString()} rows · ${l.visible.toLocaleString()} visible">${l.count.toLocaleString()} rows · ${l.visible.toLocaleString()} visible</small></div><button class="icon layer-options" data-layer-menu="${esc(l.source)}" aria-label="Layer options">⋯</button></div>`,
+          `<div class="layer-card data-layer ${l.enabled ? "" : "muted"}" data-layer-source="${esc(l.source)}" tabindex="0" role="group" aria-label="${esc(l.source || "Unattributed data")}"><input type="checkbox" data-source-toggle="${esc(l.source)}" aria-label="Show ${esc(l.source || "data layer")}" ${l.enabled ? "checked" : ""}><div><strong title="${esc(l.source || "Unattributed data")}">${esc(l.source || "Unattributed data")}</strong><small title="${l.count.toLocaleString()} rows · ${l.visible.toLocaleString()} visible">${l.count.toLocaleString()} rows · ${l.visible.toLocaleString()} visible</small></div><button class="icon layer-options" data-layer-menu="${esc(l.source)}" aria-label="Layer options" aria-haspopup="menu" aria-expanded="false">⋯</button></div>`,
       )
       .join("") +
     ((snapshot.gis_layers || []) as GisLayer[])
       .map(
         (layer) =>
-          `<div class="layer-card ${layer.enabled ? "" : "muted"}" data-gis-id="${esc(layer.id)}" tabindex="0" role="group" aria-label="${esc(layer.name)}"><input type="checkbox" data-gis-toggle="${esc(layer.id)}" ${layer.enabled ? "checked" : ""} aria-label="Show ${esc(layer.name)}"><div><strong title="${esc(layer.name)}">${esc(layer.name)}</strong><small title="${esc((layer.source_format || layer.format).toUpperCase())} · ${layer.feature_count.toLocaleString()} features${view.gis?.errors.has(layer.id) ? " · load error" : ""}">${esc((layer.source_format || layer.format).toUpperCase())} · ${layer.feature_count.toLocaleString()} features${view.gis?.errors.has(layer.id) ? " · load error" : ""}</small></div><button class="icon" data-gis-options="${esc(layer.id)}" aria-label="GIS layer options">⋯</button></div>`,
+          `<div class="layer-card ${layer.enabled ? "" : "muted"}" data-gis-id="${esc(layer.id)}" tabindex="0" role="group" aria-label="${esc(layer.name)}"><input type="checkbox" data-gis-toggle="${esc(layer.id)}" ${layer.enabled ? "checked" : ""} aria-label="Show ${esc(layer.name)}"><div><strong title="${esc(layer.name)}">${esc(layer.name)}</strong><small title="${esc(gisSummary(layer))}${view.gis?.errors.has(layer.id) ? " · load error" : ""}">${esc(gisSummary(layer))}${view.gis?.errors.has(layer.id) ? " · load error" : ""}</small></div><button class="icon" data-gis-options="${esc(layer.id)}" aria-label="GIS layer options" aria-haspopup="menu" aria-expanded="false">⋯</button></div>`,
       )
       .join("") +
     `</div><div class="layer-heading" id="geography-layers-heading">Geography</div><div class="layer-group" role="group" aria-labelledby="geography-layers-heading"><div class="layer-card ${preferences.reference_visible === false ? "muted" : ""}" data-layer-kind="reference" tabindex="0" role="group"><input type="checkbox" data-geography-toggle="reference" ${preferences.reference_visible !== false ? "checked" : ""} aria-label="Show ${mode === "globe" ? "WGS84 globe" : "coordinate reference plane"}"><div><strong title="${mode === "globe" ? "WGS84 globe" : "Coordinate reference plane"}">${mode === "globe" ? "WGS84 globe" : "Coordinate reference plane"}</strong><small title="${mode === "globe" ? "Bundled Earth image · offline" : `WGS84 · ${preferences.coordinates.toUpperCase()}`}">${mode === "globe" ? "Bundled Earth image · offline" : `WGS84 · ${preferences.coordinates.toUpperCase()}`}</small></div><button class="icon" data-geography-options="reference" aria-label="Coordinate reference settings">⋯</button></div>` +
@@ -1231,13 +1262,69 @@ function layers() {
     (terrainInfo
       ? `<div class="layer-card" data-layer-kind="terrain" tabindex="0" role="group">${icon("terrain")}<div><strong title="${preferences.terrain_builtin ? "Balanced world terrain" : "DTED terrain"}">${preferences.terrain_builtin ? "Balanced world terrain" : "DTED terrain"}</strong><small title="${preferences.terrain_builtin ? "1.9 km spacing · USGS GMTED2010" : `${terrainInfo.tiles.length} tile(s)`} · ${preferences.terrain_vertical_datum === "egm96" ? "EGM96 MSL → ellipsoid" : preferences.terrain_vertical_datum === "ellipsoid" ? "ellipsoid" : "datum unresolved; not displayed"} · ${preferences.terrain_exaggeration}× vertical">${preferences.terrain_builtin ? "1.9 km spacing · USGS GMTED2010" : `${terrainInfo.tiles.length} tile(s)`} · ${preferences.terrain_vertical_datum === "egm96" ? "EGM96 MSL → ellipsoid" : preferences.terrain_vertical_datum === "ellipsoid" ? "ellipsoid" : "datum unresolved; not displayed"} · ${preferences.terrain_exaggeration}× vertical</small></div><button class="icon" data-geography-options="terrain" aria-label="Terrain settings">⋯</button></div>`
       : "") + "</div>";
+  if (layerMenuTrigger && !layerMenuTrigger.isConnected) closeLayerMenu();
   $("#fit-terrain").hidden = !terrainInfo;
 }
-function closeLayerMenu() {
-  const menu = layerMenu;
+function closeLayerMenu(restoreFocus = false) {
+  const trigger = layerMenuTrigger;
+  layerMenuListeners?.abort();
+  layerMenuListeners = null;
+  layerMenu?.remove();
   layerMenu = null;
-  menu?.remove();
-  $("#toggle-table").setAttribute("aria-expanded", "false");
+  layerMenuTrigger = null;
+  if (trigger?.getAttribute("aria-haspopup") === "menu")
+    trigger.setAttribute("aria-expanded", "false");
+  if (restoreFocus) trigger?.focus({ preventScroll: true });
+}
+function mountLayerMenu(menu: HTMLElement, trigger: HTMLElement, at?: [number, number]) {
+  layerMenu = menu;
+  layerMenuTrigger = trigger;
+  menu.classList.add("layer-context-menu", "floating-surface");
+  menu.setAttribute("role", "menu");
+  menu.tabIndex = -1;
+  const items = Array.from(menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+  for (const item of items) item.tabIndex = -1;
+  const listeners = new AbortController();
+  layerMenuListeners = listeners;
+  const position = () => {
+    if (!menu.isConnected || !trigger.isConnected) {
+      if (layerMenu === menu) closeLayerMenu();
+      listeners.abort();
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const x = at?.[0] ?? rect.left;
+    const y = at?.[1] ?? rect.bottom + 4;
+    const preferred = !at && y + menu.offsetHeight > innerHeight - 8
+      ? rect.top - menu.offsetHeight - 4
+      : y;
+    menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, x))}px`;
+    menu.style.top = `${Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, preferred))}px`;
+  };
+  // Menus live outside scroll and clip containers, so follow the owning trigger.
+  document.body.append(menu);
+  position();
+  if (trigger.getAttribute("aria-haspopup") === "menu")
+    trigger.setAttribute("aria-expanded", "true");
+  window.addEventListener("resize", position, { signal: listeners.signal });
+  if (!at) document.addEventListener("scroll", position, { capture: true, signal: listeners.signal });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      event.stopPropagation();
+      closeLayerMenu(true);
+      return;
+    }
+    if (!items.length || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const movement = event.key === "ArrowDown" ? 1 : -1;
+    const index = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (current + movement + items.length) % items.length;
+    items[index].focus();
+  });
+  (items[0] || menu).focus({ preventScroll: true });
 }
 function showTablesMenu() {
   if (layerMenu?.id === "tables-menu") {
@@ -1247,8 +1334,7 @@ function showTablesMenu() {
   closeLayerMenu();
   const menu = document.createElement("div");
   menu.id = "tables-menu";
-  menu.className = "layer-context-menu tables-menu";
-  menu.setAttribute("role", "menu");
+  menu.className = "tables-menu";
   menu.setAttribute("aria-label", "Layer attribute tables");
   menu.innerHTML =
     (snapshot.layers || [])
@@ -1267,56 +1353,19 @@ function showTablesMenu() {
   if (!menu.childElementCount)
     menu.innerHTML =
       '<button role="menuitem" disabled>No layers with attribute tables</button>';
-  layerMenu = menu;
-  document.body.append(menu);
-  const trigger = $("#toggle-table");
-  const bounds = trigger.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, bounds.left))}px`;
-  menu.style.top = `${Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, bounds.bottom + 4))}px`;
-  trigger.setAttribute("aria-expanded", "true");
+  mountLayerMenu(menu, $("#toggle-table"));
   menu.addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>(
       "button:not(:disabled)",
     );
     if (!button) return;
-    closeLayerMenu();
+    closeLayerMenu(true);
     const source = button.dataset.tableLayerSource;
     const id = button.dataset.tableGisId;
     void (id ? openGisAttributes(id) : openAttributes(source!)).catch((error) =>
       toast(String(error), true),
     );
   });
-  menu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      closeLayerMenu();
-      trigger.focus();
-    } else if (event.key === "Tab") {
-      closeLayerMenu();
-      trigger.focus();
-    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-      event.preventDefault();
-      event.stopPropagation();
-      const items = Array.from(
-        menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
-      );
-      const current = items.indexOf(
-        document.activeElement as HTMLButtonElement,
-      );
-      const index =
-        event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? items.length - 1
-            : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
-              items.length;
-      items[index]?.focus();
-    }
-  });
-  // WKWebView can emit focusout with no relatedTarget before a pointer's
-  // click. Outside pointerdown, Escape and Tab dismiss without dropping clicks.
-  menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
 }
 
 async function showOnlyLayer(source?: string, gisId?: string) {
@@ -1327,35 +1376,55 @@ async function showOnlyLayer(source?: string, gisId?: string) {
   await call("batch", { operations, expected_workspace: snapshot.workspace_id });
   await refresh(false);
 }
-function showLayerMenu(layer: HTMLElement, x: number, y: number) {
+function showLayerMenu(layer: HTMLElement, trigger: HTMLElement, at?: [number, number]) {
   closeLayerMenu();
   const source = layer.dataset.layerSource;
   const gisId = layer.dataset.gisId;
+  const menu = document.createElement("div");
+  menu.id = "layer-actions-menu";
+  menu.setAttribute("aria-label", "Layer actions");
   if (gisId) {
-    void gisLayerMenu(gisId).catch(gisTable.onError);
+    const descriptor = (snapshot.gis_layers || []).find((item: GisLayer) => item.id === gisId);
+    if (!descriptor) return;
+    const actions: [string, string, () => Promise<unknown>][] = [
+      ["gis-layer-fit", "Fit layer", () => fitGisLayer(gisId)],
+      ["gis-layer-only", "Show only this layer", () => showOnlyLayer(undefined, gisId)],
+    ];
+    if (descriptor.feature_count) actions.push(
+      ["gis-layer-table", "Open attribute table", () => openGisAttributes(gisId)],
+      ["gis-layer-events", "Import as Events…", async () => {
+        if (await guardUnsaved("import GIS features as Events"))
+          await importPreview("", "auto", gisId);
+      }],
+    );
+    if (descriptor.service) actions.push(
+      ["gis-layer-refresh", "Refresh features", () => refreshGisLayer(gisId)],
+      ["gis-layer-view", "Refresh for this view", () => refreshGisLayer(gisId, true)],
+    );
+    actions.push(["gis-layer-settings", "Layer settings…", () => gisLayerMenu(gisId)]);
+    menu.innerHTML = actions.map(([id, label]) => `<button role="menuitem" id="${id}">${label}</button>`).join("");
+    mountLayerMenu(menu, trigger, at);
+    for (const [id, , action] of actions) on(`#${id}`, async () => {
+      closeLayerMenu(true);
+      await action();
+    });
     return;
   }
-  layerMenu = document.createElement("div");
-  layerMenu.className = "layer-context-menu";
-  layerMenu.setAttribute("role", "menu");
-  layerMenu.innerHTML =
-    source !== undefined
-      ? '<button role="menuitem" id="open-attributes">Open attribute table</button><button role="menuitem" id="symbolize-layer">Symbolize…</button><button role="menuitem" id="show-only-layer">Show only this layer</button>'
-      : '<button role="menuitem" disabled>Attribute table unavailable · geographic layer</button>';
-  document.body.append(layerMenu);
-  layerMenu.style.left = `${Math.max(8, Math.min(innerWidth - layerMenu.offsetWidth - 8, x))}px`;
-  layerMenu.style.top = `${Math.max(8, Math.min(innerHeight - layerMenu.offsetHeight - 8, y))}px`;
-  layerMenu
+  menu.innerHTML = source !== undefined
+    ? '<button role="menuitem" id="open-attributes">Open attribute table</button><button role="menuitem" id="symbolize-layer">Symbolize…</button><button role="menuitem" id="show-only-layer">Show only this layer</button>'
+    : '<button role="menuitem" disabled>Attribute table unavailable · geographic layer</button>';
+  mountLayerMenu(menu, trigger, at);
+  menu
     .querySelector<HTMLButtonElement>("#open-attributes")
     ?.addEventListener("click", () => {
       closeLayerMenu();
       openAttributes(source!).catch((e) => toast(String(e), true));
     });
-  layerMenu.querySelector("#show-only-layer")?.addEventListener("click", () => {
+  menu.querySelector("#show-only-layer")?.addEventListener("click", () => {
     closeLayerMenu();
     void showOnlyLayer(source).catch((error) => toast(String(error), true));
   });
-  layerMenu.querySelector("#symbolize-layer")?.addEventListener("click", () => {
+  menu.querySelector("#symbolize-layer")?.addEventListener("click", () => {
     closeLayerMenu();
     const workspace = snapshot.workspace_id;
     void editLayerSymbology({
@@ -1390,7 +1459,6 @@ function showLayerMenu(layer: HTMLElement, x: number, y: number) {
       },
     }).catch((error) => toast(String(error), true));
   });
-  layerMenu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
 }
 function stopSpectating() {
   spectateRequest++;
@@ -1467,17 +1535,12 @@ function openEntityMenu(row: HTMLElement, x: number, y: number) {
   const active = view.spectatingEntity === entity;
   closeLayerMenu();
   const menu = document.createElement("div");
-  menu.className = "layer-context-menu";
-  menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", entity || "Unnamed entity");
   const button = document.createElement("button");
   button.setAttribute("role", "menuitem");
   button.textContent = active ? "Stop spectating" : "Spectate";
   menu.append(button);
-  layerMenu = menu;
-  document.body.append(menu);
-  menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, x))}px`;
-  menu.style.top = `${Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, y))}px`;
+  mountLayerMenu(menu, trigger, [x, y]);
   button.addEventListener("click", () => {
     closeLayerMenu();
     if (active) {
@@ -1489,14 +1552,6 @@ function openEntityMenu(row: HTMLElement, x: number, y: number) {
       );
     }
   });
-  menu.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" && event.key !== "Tab") return;
-    event.stopPropagation();
-    if (event.key === "Escape") event.preventDefault();
-    closeLayerMenu();
-    trigger.focus();
-  });
-  button.focus();
 }
 $("#entities").addEventListener("contextmenu", (event) => {
   const row = (event.target as Element).closest<HTMLElement>(".entity");
@@ -1516,29 +1571,25 @@ async function openAttributes(source: string | null) {
   await tables.openAttributes(source);
   await tableWindows.focus();
 }
-$("#layer-list").addEventListener("contextmenu", (e) => {
-  const layer = (e.target as Element).closest<HTMLElement>(".layer-card");
-  if (layer) {
-    e.preventDefault();
-    showLayerMenu(layer, e.clientX, e.clientY);
-  }
+const layerActionTrigger = "[data-layer-menu], [data-gis-options]";
+$("#layer-list").addEventListener("contextmenu", (event) => {
+  const layer = (event.target as Element).closest<HTMLElement>(".layer-card");
+  if (!layer) return;
+  event.preventDefault();
+  showLayerMenu(layer, layer.querySelector<HTMLElement>(layerActionTrigger) || layer, [event.clientX, event.clientY]);
 });
-$("#layer-list").addEventListener("click", (e) => {
-  const b = (e.target as Element).closest<HTMLElement>("[data-layer-menu]");
-  if (b) {
-    const r = b.getBoundingClientRect();
-    showLayerMenu(b.closest<HTMLElement>(".layer-card")!, r.left, r.bottom);
-  }
+$("#layer-list").addEventListener("click", (event) => {
+  const trigger = (event.target as Element).closest<HTMLElement>(layerActionTrigger);
+  if (!trigger) return;
+  if (layerMenuTrigger === trigger) closeLayerMenu(true);
+  else showLayerMenu(trigger.closest<HTMLElement>(".layer-card")!, trigger);
 });
-$("#layer-list").addEventListener("keydown", (e) => {
-  if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-    const layer = (e.target as Element).closest<HTMLElement>(".layer-card");
-    if (layer) {
-      e.preventDefault();
-      const r = layer.getBoundingClientRect();
-      showLayerMenu(layer, r.left, r.bottom);
-    }
-  }
+$("#layer-list").addEventListener("keydown", (event) => {
+  if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+  const layer = (event.target as Element).closest<HTMLElement>(".layer-card");
+  if (!layer) return;
+  event.preventDefault();
+  showLayerMenu(layer, layer.querySelector<HTMLElement>(layerActionTrigger) || layer);
 });
 $("#layer-list").addEventListener("click", (e) => {
   if ((e.target as Element).closest("[data-map-stack-open]"))
@@ -1569,12 +1620,6 @@ $("#layer-list").addEventListener("dblclick", (e) => {
       toast(String(error), true),
     );
   else layer.querySelector<HTMLButtonElement>("button")?.click();
-});
-$("#layer-list").addEventListener("click", (event) => {
-  const id = (event.target as Element).closest<HTMLElement>(
-    "[data-gis-options]",
-  )?.dataset.gisOptions;
-  if (id) void gisLayerMenu(id).catch(gisTable.onError);
 });
 $("#layer-list").addEventListener("change", (e) => {
   const c = e.target as HTMLInputElement;
@@ -1638,16 +1683,9 @@ document.addEventListener("contextmenu", (event) => {
   )
     event.preventDefault();
 });
-document.addEventListener("pointerdown", (e) => {
-  if (
-    layerMenu &&
-    !layerMenu.contains(e.target as Node) &&
-    !(
-      layerMenu.id === "tables-menu" &&
-      (e.target as Element).closest("#toggle-table")
-    )
-  )
-    closeLayerMenu();
+document.addEventListener("pointerdown", (event) => {
+  if (layerMenu && !layerMenu.contains(event.target as Node)
+    && !layerMenuTrigger?.contains(event.target as Node)) closeLayerMenu();
 });
 const filterIntent = new FilterIntent<Filter>(
   async () => {
@@ -1979,6 +2017,7 @@ function closeModal() {
   dialogs.close();
 }
 function modal(html: string, small = false) {
+  closeLayerMenu();
   return dialogs.open(html, small);
 }
 
@@ -2027,8 +2066,9 @@ async function addGisReference(args: { path: string; position?: [number, number,
   if (layer.warnings.length) toast(layer.warnings.join(" "));
 }
 async function openGisFile(path: string, format: string) {
-  const model = ["gltf", "glb"].includes(format),
-    asset = model || format === "tiles3d",
+  const raster = format === "geotiff",
+    model = ["gltf", "glb"].includes(format),
+    asset = model || format === "tiles3d" || raster,
     binaryVector = ["shapefile", "geopackage"].includes(format);
   const center = [
     (view.bounds[0] + view.bounds[2]) / 2,
@@ -2036,7 +2076,7 @@ async function openGisFile(path: string, format: string) {
     0,
   ];
   modal(
-    `${head("Open GIS file")}<p class="description">${esc(path.split(/[\\/]/).pop())} · ${esc(format.toUpperCase())}</p><p class="description">${binaryVector ? "Add a reference layer to display WGS84 XY shapes and attributes. " : "Add a reference layer to retain native shapes, styling and animation. "}${format === "geopackage" ? "Vector tables are combined, with their names retained in the source_layer attribute. " : ""}${asset ? "3D assets use their physical dimensions and placement." : "Import as Events to map timestamps and use TimeScope filters, tracks and analysis. Timeless features can remain reference layers."}</p>${model ? `<label class="field">Model location · longitude, latitude, ellipsoidal height (metres)<input id="gis-model-position" value="${center.join(", ")}"></label><label class="field">Model scale<input id="gis-model-scale" type="number" min="0.000001" max="1000000" value="1" step="any"></label>` : ""}<p class="description">Local companion assets are included in the workspace. External links and KML NetworkLinks are disabled.</p><footer><button data-close>Cancel</button><span class="spacer"></span>${asset ? "" : '<button id="gis-open-events">Import as Events…</button>'}<button class="primary" id="gis-open-reference">Add reference layer</button></footer>`,
+    `${head("Open GIS file")}<p class="description">${esc(path.split(/[\\/]/).pop())} · ${esc(format.toUpperCase())}</p><p class="description">${raster ? "Add a georeferenced image overlay to the workspace. " : binaryVector ? "Add a reference layer to display WGS84 XY shapes and attributes. " : "Add a reference layer to retain native shapes, styling and animation. "}${format === "geopackage" ? "Vector tables are combined, with their names retained in the source_layer attribute. " : ""}${raster ? "Supports north-up WGS84 and Web Mercator GeoTIFFs." : asset ? "3D assets use their physical dimensions and placement." : "Import as Events to map timestamps and use TimeScope filters, tracks and analysis. Timeless features can remain reference layers."}</p>${model ? `<label class="field">Model location · longitude, latitude, ellipsoidal height (metres)<input id="gis-model-position" value="${center.join(", ")}"></label><label class="field">Model scale<input id="gis-model-scale" type="number" min="0.000001" max="1000000" value="1" step="any"></label>` : ""}<p class="description">Local companion assets are included in the workspace. External links and KML NetworkLinks are disabled.</p><footer><button data-close>Cancel</button><span class="spacer"></span>${asset ? "" : '<button id="gis-open-events">Import as Events…</button>'}<button class="primary" id="gis-open-reference">Add reference layer</button></footer>`,
   );
   if (!asset)
     on("#gis-open-events", async () => {
@@ -2062,33 +2102,96 @@ async function openGisFile(path: string, format: string) {
     await addGisReference(args, closeModal);
   });
 }
+on("#gis-connect", () => gisServiceMenu());
+function gisServiceMenu(editing?: MapLayer) {
+  const initial = editing?.config;
+  modal(
+    `${head(editing ? "Edit GIS service" : "Add GIS service")}<label class="field">Service type<select id="gis-service-type"><option value="wms130">WMS 1.3.0 imagery</option><option value="wms111">WMS 1.1.1 imagery</option><option value="cog">Cloud Optimized GeoTIFF</option>${editing ? "" : '<option value="features">OGC API Features</option>'}</select></label><label class="field">Name<input id="gis-service-name" value="${esc(editing?.name || "")}"></label><label class="field">Service URL<input id="gis-service-url" type="url" value="${esc(initial?.url || "")}"></label><p id="gis-service-hint" class="description"></p><div id="gis-service-options"></div><footer><button data-close>Cancel</button><button class="primary" id="gis-connect-submit">${editing ? "Apply" : "Add service"}</button></footer>`,
+    true,
+  );
+  const fields = () => {
+    const protocol = input("#gis-service-type");
+    const wms = protocol.startsWith("wms");
+    $("#gis-service-hint").textContent = wms
+      ? "Enter the WMS endpoint and the layer identifier published by the service."
+      : protocol === "cog"
+        ? "Enter a direct TIFF URL that supports HTTP byte ranges."
+        : "Enter the collection's items URL. Features are saved with the workspace and can be refreshed from the layer menu.";
+    $("#gis-service-options").innerHTML = wms
+      ? `<div class="modal-grid"><label class="field">Layer identifier<input id="gis-wms-layer"></label><label class="field">Style<input id="gis-wms-style" placeholder="Default"></label><label class="field">Coordinate system<select id="gis-wms-crs"><option>EPSG:4326</option><option>EPSG:3857</option>${protocol === "wms130" ? "<option>CRS:84</option>" : ""}</select></label><label class="field">Image format<select id="gis-wms-format"><option>image/png</option><option>image/jpeg</option></select></label><label class="field">Time<input id="gis-wms-time" placeholder="Provider default"></label></div><label class="check-row"><input type="checkbox" id="gis-wms-follow"> Follow the timeline by UTC day</label>`
+      : protocol === "features"
+        ? '<label class="check-row"><input type="checkbox" id="gis-service-view"> Limit to the current view</label><label class="field">Datetime filter<input id="gis-service-datetime" placeholder="Optional RFC 3339 date, instant or interval"></label>'
+        : "";
+  };
+  const type = $("#gis-service-type") as HTMLSelectElement;
+  if (initial?.protocol) type.value = initial.protocol;
+  fields();
+  if (initial?.protocol?.startsWith("wms")) {
+    for (const [selector, value] of [
+      ["#gis-wms-layer", initial.layer], ["#gis-wms-style", initial.style],
+      ["#gis-wms-crs", initial.matrix_set], ["#gis-wms-format", initial.format],
+      ["#gis-wms-time", initial.time],
+    ]) ($(selector) as HTMLInputElement | HTMLSelectElement).value = value;
+    ($("#gis-wms-follow") as HTMLInputElement).checked = !!initial.follow_time;
+  }
+  type.addEventListener("change", fields);
+  on("#gis-connect-submit", async () => {
+    const name = input("#gis-service-name").trim();
+    const url = input("#gis-service-url").trim();
+    if (!name || !url) throw Error("Enter a name and service URL");
+    const protocol = input("#gis-service-type") as "wms130" | "wms111" | "cog" | "features";
+    if (protocol === "features") {
+      const args = {
+        name, url,
+        bounds: check("#gis-service-view") ? view.visibleBounds(true) || view.bounds : null,
+        datetime: input("#gis-service-datetime").trim() || null,
+        expected_workspace: snapshot.workspace_id,
+      };
+      const { layer } = await task("Loading GIS features…", () => runInputJob("gis_connect", args, "Connecting to GIS service…"));
+      closeModal();
+      await refresh(true, false);
+      await fitGisLayer(layer.id);
+      return;
+    }
+    const wms = protocol !== "cog";
+    const config: MapLayer["config"] = {
+      url, protocol, enabled: true, level: null, follow_time: wms && check("#gis-wms-follow"),
+      layer: wms ? input("#gis-wms-layer").trim() : name,
+      style: wms ? input("#gis-wms-style").trim() : "",
+      matrix_set: wms ? input("#gis-wms-crs") : "",
+      format: wms ? input("#gis-wms-format") : "",
+      time: wms ? input("#gis-wms-time").trim() : "",
+    };
+    const layer = {
+      id: editing?.id || `layer-${crypto.randomUUID()}`, name, server_name: wms ? "WMS" : "COG",
+      config: { ...config, enabled: editing?.config.enabled ?? true },
+      opacity: editing?.opacity ?? 1, min_zoom: editing?.min_zoom ?? 0, max_zoom: editing?.max_zoom ?? 30,
+    };
+    const stack = editing
+      ? mapLayers(preferences).map((item) => item.id === layer.id ? layer : item)
+      : [...mapLayers(preferences), layer];
+    preferences = await call("preferences", { preferences: { map_layers: stack } });
+    closeModal();
+    await refresh(false, false);
+    await loadRasters();
+    if (editing) await mapLayerMenu();
+  });
+}
+async function refreshGisLayer(id: string, forView = false) {
+  const args = { id, expected_workspace: snapshot.workspace_id,
+    ...(forView ? { bounds: view.visibleBounds(true) || view.bounds } : {}),
+  };
+  await task("Refreshing GIS features…", () => runInputJob("gis_refresh", args, "Refreshing GIS features…"));
+  await refresh(false);
+}
 async function gisLayerMenu(id: string) {
   const { layers: items } = await call("gis_layers");
   const layer = items.find((l) => l.id === id);
   if (!layer) return;
   const model = ["gltf", "glb"].includes(layer.format);
   modal(
-    `${head("GIS layer")}<label class="field">Name<input id="gis-layer-name" value="${esc(layer.name)}"></label><p class="description">${esc((layer.source_format || layer.format).toUpperCase())} · ${layer.feature_count.toLocaleString()} features · ${layer.resource_count.toLocaleString()} packaged files · ${(layer.bytes / 1048576).toFixed(1)} MiB</p><label class="check-row"><input id="gis-layer-enabled" type="checkbox" ${layer.enabled ? "checked" : ""}> Show layer</label>${model ? `<label class="field">Location · longitude, latitude, ellipsoidal height (metres)<input id="gis-layer-position" value="${layer.position!.join(", ")}"></label><label class="field">Scale<input id="gis-layer-scale" type="number" step="any" min="0.000001" max="1000000" value="${layer.scale}"></label>` : ""}${layer.warnings.map((w) => `<p class="description">${esc(w)}</p>`).join("")}${view.gis.errors.has(id) ? `<p class="error">${esc(view.gis.errors.get(id))}</p>` : ""}<div class="row"><button id="gis-layer-fit">Fit layer</button><button id="gis-layer-only">Show only this layer</button>${layer.feature_count ? '<button id="gis-layer-table">Attribute table</button><button id="gis-layer-events">Import as Events…</button>' : ""}</div><footer><button class="danger" id="gis-layer-remove">Remove layer</button><span class="spacer"></span><button data-close>Cancel</button><button class="primary" id="gis-layer-apply">Apply</button></footer>`,
+    `${head("GIS layer")}<label class="field">Name<input id="gis-layer-name" value="${esc(layer.name)}"></label><p class="description">${esc(gisSummary(layer))} · ${layer.resource_count.toLocaleString()} packaged files · ${(layer.bytes / 1048576).toFixed(1)} MiB</p><label class="check-row"><input id="gis-layer-enabled" type="checkbox" ${layer.enabled ? "checked" : ""}> Show layer</label>${model ? `<label class="field">Location · longitude, latitude, ellipsoidal height (metres)<input id="gis-layer-position" value="${layer.position!.join(", ")}"></label><label class="field">Scale<input id="gis-layer-scale" type="number" step="any" min="0.000001" max="1000000" value="${layer.scale}"></label>` : ""}${layer.warnings.map((w) => `<p class="description">${esc(w)}</p>`).join("")}${view.gis.errors.has(id) ? `<p class="error">${esc(view.gis.errors.get(id))}</p>` : ""}<footer><button class="danger" id="gis-layer-remove">Remove layer</button><span class="spacer"></span><button data-close>Cancel</button><button class="primary" id="gis-layer-apply">Apply</button></footer>`,
   );
-  on("#gis-layer-only", async () => {
-    closeModal();
-    await showOnlyLayer(undefined, id);
-  });
-  on("#gis-layer-fit", async () => {
-    closeModal();
-    await fitGisLayer(id);
-  });
-  if (layer.feature_count) {
-    on("#gis-layer-table", async () => {
-      closeModal();
-      await openGisAttributes(id);
-    });
-    on("#gis-layer-events", async () => {
-      closeModal();
-      if (await guardUnsaved("import GIS features as Events"))
-        await importPreview("", "auto", id);
-    });
-  }
   on("#gis-layer-remove", async () => {
     await call("gis_remove", { id });
     if (gisTable.layerId === id) gisTable.close();
@@ -2154,6 +2257,7 @@ let capabilitiesURL = "";
 let mapUnavailable = false;
 
 const mapSettings = createMapSettings({
+  editService: gisServiceMenu,
   get preferences() {
     return preferences;
   },
@@ -2205,15 +2309,19 @@ const viewportDataRefresh = new ViewportRefresh(
     if (restoringScene) return;
     await snapshotRequests.idle();
     if (superseded()) return;
-    const goal = representationGoal;
-    representationGoal = undefined;
-    if (goal && goal.workspace !== snapshot.workspace_id) return;
     await view.navigationIdle();
     await snapshotRequests.idle();
-    if (superseded() || restoringScene || (goal && goal.workspace !== snapshot.workspace_id)) return;
-    const bounds = view.visibleDataBounds() || view.visibleBounds() || goal?.fallback || null;
-    if (bounds || goal?.force)
-      await runViewportData(bounds, goal?.force, superseded, goal?.lane, canceled);
+    if (superseded() || restoringScene) return;
+    const goal = representationGoal;
+    try {
+      if (goal && goal.workspace !== snapshot.workspace_id) return;
+      const bounds = view.visibleDataBounds() || view.visibleBounds() || goal?.fallback || null;
+      if (bounds || goal?.force)
+        await runViewportData(bounds, goal?.force, superseded, goal?.lane, canceled);
+    } finally {
+      // A newer viewport request must inherit any pending forced refresh.
+      if (!superseded() && representationGoal === goal) representationGoal = undefined;
+    }
   },
   (e) => { if (!String(e).includes("CONFLICT:")) toast(String(e), true); },
 );
@@ -2278,12 +2386,25 @@ let keyedMapPreferences: Preferences | null = null;
 let cachedMapKey = "";
 let loadedMapVisibility = "";
 let lastMapStack: MapStack | undefined;
+let mapTimelineDay = "";
+function timedMapLayers() {
+  return mapLayers(preferences).map((layer) =>
+    layer.config.follow_time && mapTimelineDay
+      ? { ...layer, config: { ...layer.config, time: mapTimelineDay } }
+      : layer,
+  );
+}
 function mapStackKey() {
   if (keyedMapPreferences !== preferences) {
     keyedMapPreferences = preferences;
     cachedMapKey = JSON.stringify(mapLayers(preferences));
   }
   return cachedMapKey;
+}
+function mapTimelineDayForImagery() {
+  return mapLayers(preferences).some((layer) => layer.config.enabled && layer.config.follow_time)
+    ? mapTimelineDay
+    : "";
 }
 let activeRasterLoad:
   { key: string; full: boolean; promise: Promise<void> } | undefined;
@@ -2295,7 +2416,8 @@ async function loadRasters(
   const key = JSON.stringify([
     mode,
     mapStackKey(),
-    regionOverride || view.visibleBounds() || view.bounds,
+    mapTimelineDayForImagery(),
+    regionOverride || view.visibleBounds(true) || view.bounds,
     currentMapZoom(),
     view.host.clientWidth,
     view.host.clientHeight,
@@ -2323,17 +2445,8 @@ async function loadRasterViewport(
   superseded?: () => boolean,
 ) {
   if (restoringScene) return;
-  const rawRegion = regionOverride || view.visibleBounds() || [...view.bounds];
-  // Rust raster composition uses a Mercator grid, including geographic WMTS
-  // sources. Clip only imagery requests; polar event coordinates remain exact.
-  const rasterLimit = 85.0511287798066;
-  const region: Bounds = [
-    rawRegion[0],
-    Math.max(-rasterLimit, rawRegion[1]),
-    rawRegion[2],
-    Math.min(rasterLimit, rawRegion[3]),
-  ];
-  if (region[0] >= region[2] || region[1] >= region[3]) return;
+  const region = regionOverride || view.visibleBounds(true) || view.bounds;
+  if (region[0] === region[2] || region[0] - region[2] === 360 || region[1] >= region[3]) return;
   const generation = ++mapLoadGeneration,
     requestMode = mode,
     configKey = mapStackKey();
@@ -2348,7 +2461,7 @@ async function loadRasterViewport(
   );
   if (!current()) return;
   const zoom = currentMapZoom();
-  const visible = mapLayers(preferences).filter((l) => layerVisible(l, zoom));
+  const visible = timedMapLayers().filter((l) => layerVisible(l, zoom));
   loadedMapVisibility = visible.map((l) => l.id).join("|");
   layers();
   if (!visible.length) {
@@ -2378,16 +2491,10 @@ async function loadRasterViewport(
     let offset: number | null = 0;
     try {
       while (offset !== null && current()) {
-        const job = await call("job_start", {
-          command: "wmts_rasters",
-          arguments: {
-            config: layer.config,
-            bounds: region,
-            offset,
-            limit: 8,
-            target_pixels: pixels,
-          },
-        });
+        const argumentsBase = { config: layer.config, bounds: region, target_pixels: Math.round(pixels) };
+        const job = layer.config.protocol && layer.config.protocol !== "wmts"
+          ? await call("job_start", { command: "map_rasters", arguments: argumentsBase })
+          : await call("job_start", { command: "wmts_rasters", arguments: { ...argumentsBase, offset, limit: 8 } });
         activeMapJobs.add(job.job_id);
         let next: Raster;
         try {
@@ -2407,9 +2514,9 @@ async function loadRasterViewport(
           await call("job_release", { job_id: job.job_id }).catch(() => {});
         }
         if (!current()) return;
-        await stack.streams.get(layer.id)!.append(next!, current);
+        await stack.streams.get(layer.id)!.append(next, current);
         if (!current()) return;
-        loaded += next!.tiles.length;
+        loaded += next.tiles.length;
         stack.compose();
         lastMapStack = stack;
         lastRaster = stack.result;
@@ -2419,7 +2526,7 @@ async function loadRasterViewport(
         status(
           `${loaded.toLocaleString()} map tiles · ${visible.length} active layers · progressive imagery`,
         );
-        offset = next!.next_offset ?? null;
+        offset = next.next_offset ?? null;
         // Publish this page before following newer camera bounds. Finishing an
         // entire old viewport can otherwise delay a pan by hundreds of tiles.
         if (superseded?.()) return;
@@ -2474,6 +2581,7 @@ async function rebuildTerrain(
 ) {
   if (!terrainInfo) return;
   const generation = ++terrainLoadGeneration;
+  const rasterRegion = cameraBounds || view.visibleBounds(true) || view.bounds;
   let region = cameraBounds || view.bounds;
   // A crossing viewport still uses the two continuous world terrain roots.
   if (region[0] > region[2]) region = [-180, region[1], 180, region[3]];
@@ -2482,7 +2590,7 @@ async function rebuildTerrain(
     preferences.terrain_vertical_datum === "unresolved-msl"
   ) {
     await view.setTerrain(null);
-    await loadRasters(region, superseded);
+    await loadRasters(rasterRegion, superseded);
     return;
   }
   const coverage = terrainInfo.bounds as number[];
@@ -2503,7 +2611,7 @@ async function rebuildTerrain(
   if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) {
     // Keep the installed catalog outside its coverage too. Its tile mask
     // supplies ellipsoid ground there without resetting all imagery on return.
-    await loadRasters(region, superseded);
+    await loadRasters(rasterRegion, superseded);
     return;
   }
   let t;
@@ -2534,7 +2642,7 @@ async function rebuildTerrain(
     interactionBlocked = "";
     scheduleInteraction();
   }
-  await loadRasters(region, superseded);
+  await loadRasters(rasterRegion, superseded);
 }
 function displayLevel() {
   return Math.max(
@@ -2684,7 +2792,7 @@ async function refreshViewportResources(superseded: () => boolean) {
       .join("|");
     if (visibility !== loadedMapVisibility) {
       loadedMapVisibility = visibility;
-      const visible = mapLayers(preferences).filter((l) =>
+      const visible = timedMapLayers().filter((l) =>
         layerVisible(l, zoom),
       );
       if (visible.length && lastMapStack) {
@@ -2707,7 +2815,7 @@ async function refreshViewportResources(superseded: () => boolean) {
       layers();
     }
   }
-  const bounds = view.visibleBounds();
+  const bounds = view.visibleBounds(true);
   if (!bounds) return;
   if (terrainInfo) await rebuildTerrain(bounds, superseded);
   else await loadRasters(bounds, superseded);
@@ -4378,18 +4486,24 @@ function reviewDelete() {
   });
 }
 function helpMenu() {
-  const menu = modal(
-    `${head("Help")}<div class="help-actions"><button id="user-guide" class="primary">Full user guide</button><button id="demo-datasets">Demo datasets</button><button id="keyboard-guide">Keyboard shortcuts</button><button id="data-attribution" aria-haspopup="dialog">Data attribution</button><button id="check-updates">Check for updates</button><button id="about-app">About TimeScope</button></div>`,
-    true,
-  );
-  menu.querySelector(".modal")!.classList.add("help-menu");
+  const trigger = $("#help");
+  if (layerMenuTrigger === trigger) {
+    closeLayerMenu(true);
+    return;
+  }
+  closeLayerMenu();
+  const menu = document.createElement("div");
+  menu.id = "help-menu";
+  menu.setAttribute("aria-label", "Help");
+  menu.innerHTML = '<button role="menuitem" id="user-guide">Full user guide</button><button role="menuitem" id="demo-datasets">Demo datasets</button><button role="menuitem" id="keyboard-guide">Keyboard shortcuts</button><button role="menuitem" id="data-attribution" aria-haspopup="dialog">Data attribution</button><button role="menuitem" id="check-updates">Check for updates</button><button role="menuitem" id="about-app">About TimeScope</button>';
+  mountLayerMenu(menu, trigger);
+  menu.addEventListener("click", (event) => {
+    if ((event.target as Element).closest('button[role="menuitem"]')) closeLayerMenu(true);
+  }, { capture: true });
   on("#user-guide", () => showHelp());
   on("#demo-datasets", demoDatasets);
   on("#keyboard-guide", () => showHelp(true));
-  on("#data-attribution", () => {
-    closeModal();
-    view.showCredits();
-  });
+  on("#data-attribution", () => view.showCredits());
   on("#check-updates", checkForUpdates);
   on("#about-app", () =>
     modal(
@@ -4412,41 +4526,28 @@ async function checkForUpdates() {
 }
 async function demoDatasets() {
   const { demos } = await call("demo_catalog");
-  const picker = modal(
-    `${head("Demo datasets")}<div class="demo-scroll" role="region" aria-label="${demos.length} demo datasets" tabindex="0"><div class="demo-grid">${demos.map(demo => {
-      const [hero] = demo.previews;
-      const file = `${demo.id}-${hero.key}.jpg`;
-      const credit = bundledPreviewCrops[file]?.streets
-        ? `<small class="demo-preview-credit">${streetsPreviewCredit}</small>`
-        : "";
-      return `<section class="demo-card"><h3 class="demo-title">${esc(demo.name)}</h3><button class="demo-preview" data-demo-id="${esc(demo.id)}" data-demo-preview="${esc(demo.id)}" data-tooltip-disabled aria-label="Open ${esc(demo.name)} in ${esc(hero.label)}"><span class="demo-preview-image"><img src="/demos/${esc(file)}" alt="" width="480" height="300"></span><span class="demo-preview-label">${esc(hero.label)} ${icon("collapse-right")}</span></button>${credit}<details><summary>About &amp; source</summary><p>${esc(demo.description)}</p><p>${esc(demo.license)}</p><p class="demo-source">${esc(demo.source_url)}</p></details></section>`;
-    }).join("")}</div></div>`,
-  );
-  picker.querySelector(".modal")!.classList.add("demo-picker");
-  picker.querySelectorAll<HTMLImageElement>(".demo-preview img").forEach(cropDemoPreview);
-  demos.forEach(demo => {
-    on(`[data-demo-id="${demo.id}"]`, async () => {
-      closeModal();
-      await filterIntent.flush();
-      if (!(await guardUnsaved("open a demo dataset"))) return;
-      if (playTimer !== undefined) $("#play").click();
-      await task("Opening demo dataset…", async () => {
-        await restoreCommand(
-          async () => {
-            await call("demo_open", {
-              id: demo.id as EngineContracts["demo_open"]["args"]["id"],
-            });
-            return call("restore_view", { index: demo.previews[0].view_index });
-          },
-          () => {
-            projectPath = null;
-            lastRaster = null;
-            mapUnavailable = false;
-          },
-        );
-      });
+  const picker = modal(head("Demo datasets"));
+  mountDemoCarousel(picker.querySelector<HTMLElement>(".modal")!, demos, icon, async (demo) => {
+    closeModal();
+    await filterIntent.flush();
+    if (!(await guardUnsaved("open a demo dataset"))) return;
+    if (playTimer !== undefined) $("#play").click();
+    await task("Opening demo dataset…", async () => {
+      await restoreCommand(
+        async () => {
+          await call("demo_open", {
+            id: demo.id as EngineContracts["demo_open"]["args"]["id"],
+          });
+          return call("restore_view", { index: demo.previews[0].view_index });
+        },
+        () => {
+          projectPath = null;
+          lastRaster = null;
+          mapUnavailable = false;
+        },
+      );
     });
-  });
+  }, (error) => toast(String(error), true));
 }
 function showHelp(keysOnly = false) {
   modal(
@@ -4490,7 +4591,7 @@ window.addEventListener("keydown", (e) => {
     spectateRequest++;
     if (dialogs.node) closeModal();
     else if (notifications.isOpen) notifications.close();
-    else if (layerMenu) closeLayerMenu();
+    else if (layerMenu) closeLayerMenu(true);
     else if (view.flightActive) view.setGlobeFlight(false);
     else if (view.cancelNavigation()) {
       if (view.boxMode) $("#navigate").click();

@@ -8,20 +8,20 @@ import subprocess
 import tempfile
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--binary', type=Path, required=True)
-p.add_argument('--launcher', type=Path, help='Launch the bundled executable through its packaged wrapper')
 a = p.parse_args()
 binary = a.binary.resolve()
-launcher = a.launcher.resolve() if a.launcher else binary
 env = os.environ.copy()
 env.pop('DISPLAY', None)
 env.pop('WAYLAND_DISPLAY', None)
 def run(args, stdin=None):
-    result = subprocess.run([str(launcher), *args], input=stdin, capture_output=True, text=True, env=env, timeout=30)
+    result = subprocess.run([str(binary), *args], input=stdin, capture_output=True, text=True, env=env, timeout=30)
     if result.returncode:
         raise RuntimeError(f'Desktop CLI failed ({result.returncode}): {result.stderr[-2000:]}')
     return result.stdout
 help_text = run(['--help'])
 assert all(word in help_text for word in ['mcp', 'agent', '--attach'])
+cli_name, app_version = run(['--version']).strip().split()
+assert cli_name == 'timescope'
 with tempfile.TemporaryDirectory(prefix='chronoscope desktop CLI ') as temporary:
     data = Path(temporary)/'app data'
     args = ['--data-dir', str(data)]
@@ -44,7 +44,8 @@ with tempfile.TemporaryDirectory(prefix='chronoscope desktop CLI ') as temporary
     output = run([*args,'mcp','--root',str(scope)], '\n'.join(json.dumps(r) for r in requests)+'\n')
     messages = [json.loads(line) for line in output.splitlines()]
     replies = {m.get('id'):m for m in messages if 'id' in m}
-    assert replies[1]['result']['serverInfo']['name'] == 'timescope'
+    server_info = replies[1]['result']['serverInfo']
+    assert (server_info['name'], server_info['version']) == (cli_name, app_version)
     assert any(t['name']=='timescope_wmts_servers' for t in replies[2]['result']['tools'])
     assert all(t['name'].startswith('timescope_') for t in replies[2]['result']['tools'])
     assert replies[3]['result']['structuredContent']['count'] == 0

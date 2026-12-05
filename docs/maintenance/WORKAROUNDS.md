@@ -10,7 +10,8 @@ still match; a dependency update must review each affected entry.
 | Workaround | Reason | Existing evidence |
 | --- | --- | --- |
 | Cesium terrain picking | Failed or obsolete worker tasks must not discard valid terrain triangles. | [Pinned patch](../../frontend/scripts/patches/terrain-picker.mjs), deterministic task-lifecycle regressions and multi-view terrain suite. |
-| Cesium idle camera | Angle getters can introduce tiny orientation changes and keep an idle scene drawing. | [Mechanism, measurements and limits](../CESIUM-IDLE-RENDER.md). [PR #13982](https://github.com/CesiumGS/cesium/pull/13982) was open when checked on 25 October 2026. |
+| Cesium idle camera | Angle getters can introduce tiny orientation changes and keep an idle scene drawing. | [Mechanism, measurements and limits](../CESIUM-IDLE-RENDER.md). |
+| Cesium engine backports | Preserve imagery picking after a planar globe miss, batch sparse point uploads, and read camera angles without mutating the pose. | [Backported revisions and checksums](../../frontend/scripts/patches/cesium-backports.json) and [regression tests](../../frontend/scripts/cesium-backports-test.mjs). |
 | Cesium Knockout/CSP | Find the global object without eval and retain the desktop CSP. | [Narrow Vite transform](../../frontend/vite.config.ts), CSP-enabled browser parity and native packaging/launch checks. |
 | Argmin token macros | Replace retired paste with pinned, reviewed pastey through manifest-only aliases. | Per-file provenance and removal gates in vendor/argmin; statistics checks. The egui migration removed Metal and its patch. |
 | Rstar nearest-neighbor heap | Remove affected heapless while retaining geographic APIs. | [Provenance, allocation tradeoff and removal gate](../../vendor/rstar/BACKPORT.md); spatial correctness and performance harness. |
@@ -23,11 +24,6 @@ An open or merged PR alone does not update the application's locked dependency.
 Do not remove runtime assertions, widen tolerances, relax CSP, or suppress an
 advisory to make the upgrade pass. Keep upstream notices and modified-source
 records in exported source and distribution notices.
-
-The separate [sparse point-upload PR #13948](https://github.com/CesiumGS/cesium/pull/13948)
-was also open when checked. That upstream contribution is not a shipped patch
-in the locked Cesium package. Its local research checkout and uncommitted work
-are outside the product source and were preserved during workspace cleanup.
 
 This index does not claim new native/GPU/security verification. Its automatic
 checks establish inventory and version consistency; the linked runtime gates

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "reviewed_on": "2026-11-25",
+  "reviewed_on": "2026-12-05",
   "workarounds": [
     {
       "id": "cesium-terrain-picker",
@@ -18,7 +18,7 @@
             "node_modules/cesium",
             "version"
           ],
-          "expected": "1.146.0"
+          "expected": "1.148.1"
         },
         {
           "file": "frontend/package-lock.json",
@@ -27,7 +27,7 @@
             "node_modules/@cesium/engine",
             "version"
           ],
-          "expected": "26.4.0"
+          "expected": "26.7.0"
         }
       ],
       "regressions": [
@@ -53,7 +53,7 @@
             "node_modules/cesium",
             "version"
           ],
-          "expected": "1.146.0"
+          "expected": "1.148.1"
         },
         {
           "file": "frontend/package-lock.json",
@@ -62,15 +62,15 @@
             "node_modules/@cesium/engine",
             "version"
           ],
-          "expected": "26.4.0"
+          "expected": "26.7.0"
         }
       ],
       "regressions": [
         "frontend/scripts/camera-stability-test.mjs",
         "frontend/scripts/balanced-terrain-qa.mjs"
       ],
-      "upstream": "https://github.com/CesiumGS/cesium/pull/13982 \u2014 open when checked 2026-10-25; not a dependency update in this source.",
-      "remove_when": "A pinned release includes a verified camera-getter fix. Without the application stabilizer, repeat the getter reproduction, idle checks and unchanged real navigation/rotation/zoom/mode/image regressions. Do not widen tolerances to manufacture a pass."
+      "upstream": "https://github.com/CesiumGS/cesium/pull/13982 is backported to the locked engine. The application stabilizer remains active.",
+      "remove_when": "Disable the app stabilizer in a candidate and pass the camera getter, idle-render, navigation, zoom, mode and image regressions on supported native webviews."
     },
     {
       "id": "cesium-knockout-csp",
@@ -87,7 +87,7 @@
             "node_modules/cesium",
             "version"
           ],
-          "expected": "1.146.0"
+          "expected": "1.148.1"
         },
         {
           "file": "frontend/package-lock.json",
@@ -96,7 +96,7 @@
             "node_modules/@cesium/widgets",
             "version"
           ],
-          "expected": "16.3.0"
+          "expected": "16.3.3"
         }
       ],
       "regressions": [
@@ -105,6 +105,44 @@
       ],
       "upstream": "Pinned Knockout 3.5.1 source; the Vite transform requires exactly one reviewed source occurrence. No upstream fix is asserted.",
       "remove_when": "The locked widgets dependency works without eval in both Vite dev prebundling and production. Remove the transform, retain the CSP, and pass actual CSP-enabled renderer/native launch checks and notice packaging."
+    },
+    {
+      "id": "cesium-engine-backports",
+      "owner": "Chronoscope maintainer \u2014 rendering",
+      "purpose": "Carry imagery-picking, sparse point-upload and camera getter fixes while the upstream PRs are under review.",
+      "source_files": [
+        "frontend/scripts/patches/cesium-backports.mjs",
+        "frontend/scripts/patches/cesium-backports.json",
+        "frontend/scripts/patches/cesium-13943.patch",
+        "frontend/scripts/patches/cesium-13948.patch",
+        "frontend/scripts/patches/cesium-13982.patch"
+      ],
+      "constraints": [
+        {
+          "file": "frontend/package-lock.json",
+          "keys": [
+            "packages",
+            "node_modules/cesium",
+            "version"
+          ],
+          "expected": "1.148.1"
+        },
+        {
+          "file": "frontend/package-lock.json",
+          "keys": [
+            "packages",
+            "node_modules/@cesium/engine",
+            "version"
+          ],
+          "expected": "26.7.0"
+        }
+      ],
+      "regressions": [
+        "frontend/scripts/cesium-backports-test.mjs",
+        "frontend/scripts/cesium-parity-qa.mjs"
+      ],
+      "upstream": "https://github.com/CesiumGS/cesium/pull/13943, https://github.com/CesiumGS/cesium/pull/13948, https://github.com/CesiumGS/cesium/pull/13982",
+      "remove_when": "The locked release contains the equivalent fix and the owning regression tests pass without that patch."
     },
     {
       "id": "glib-variant-iterator",

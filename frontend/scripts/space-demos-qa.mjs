@@ -8,14 +8,13 @@ await withLocalApp("space-demos", async ({ page, api, out, pass }) => {
   page.setDefaultTimeout(90000);
   const catalog = (await api("demo_catalog")).demos;
   assert(catalog.some((demo) => demo.id === "starlink-orbits"));
+  assert(!catalog.some((demo) => demo.id === "rocket-altitude"));
   for (const [id, count] of [["starlink-orbits", 46208]]) {
     for (let index = 0; index < 2; index++) {
       if (index === 0) {
         await page.locator("#help").click();
         await page.locator("#demo-datasets").click();
-        await revealDemo(page, id);
-        assert.equal(await page.locator('[data-demo-id="rocket-altitude"]').count(), 0);
-        const hero = page.locator(`[data-demo-preview="${id}"]`);
+        const hero = await revealDemo(page, id);
         assert.equal(await hero.count(), 1);
         await hero.locator("img").evaluate(async image => {
           await image.decode();

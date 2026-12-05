@@ -249,7 +249,7 @@ pub fn load(
         .to_ascii_lowercase();
     // KMZ is identified by extension and read through the bounded ZIP reader.
     // Do not materialize its compressed bytes just to identify the format.
-    let probe = if ext == "kmz" {
+    let probe = if matches!(ext.as_str(), "kmz" | "tif" | "tiff") {
         Vec::new()
     } else if ext == "glb" {
         bounded(&path, MAX_ASSET)?
@@ -257,6 +257,11 @@ pub fn load(
         bounded(&path, MAX_SOURCE)?
     };
     let format = super::format(&path, &probe)?;
+    let raster = if format == Format::Geotiff {
+        Some(super::raster::local(&path)?)
+    } else {
+        None
+    };
     let prepared = if matches!(ext.as_str(), "shp" | "gpkg") {
         Some(super::vector::prepare(&path, &probe)?)
     } else {
@@ -375,6 +380,7 @@ pub fn load(
                 );
             }
             count = files.len()
+                + usize::from(raster.is_some())
                 + prepared.as_ref().map_or(0, |p| p.sources.len())
                 + usize::from(normalized.is_some());
             if let Some(prepared) = &prepared {
@@ -401,6 +407,12 @@ pub fn load(
                 if copied > MAX_ASSET {
                     return Err("GIS companion grew beyond size budget".into());
                 }
+            }
+            if let Some(raster) = &raster {
+                entrypoint = "timescope-raster.png".into();
+                zip.start_file(&entrypoint, opts)
+                    .map_err(|e| e.to_string())?;
+                zip.write_all(&raster.png).map_err(|e| e.to_string())?;
             }
             if let Some(normalized) = normalized {
                 zip.start_file(&render_name, opts)
@@ -432,6 +444,7 @@ pub fn load(
             "gpkg" => Some(SourceFormat::Geopackage),
             _ => None,
         },
+        service: None,
         enabled: true,
         selected: Vec::new(),
         bytes: asset.metadata().map_err(|e| e.to_string())?.len(),
@@ -440,7 +453,7 @@ pub fn load(
         entrypoint,
         resource_count: count,
         feature_count: features.len(),
-        bounds,
+        bounds: raster.map(|r| r.bounds).or(bounds),
         time_bounds,
         position,
         scale,
@@ -563,5 +576,8 @@ pub(super) fn document(layer: &Layer) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 pub fn features(layer: &Layer) -> Result<Vec<Feature>, String> {
+    if layer.format == Format::Geotiff || layer.format.is_3d() {
+        return Ok(vec![]);
+    }
     normalize::parse(&layer.format, &document(layer)?, &mut vec![])
 }

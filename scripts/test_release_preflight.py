@@ -65,12 +65,23 @@ class ReleaseMetadataTests(unittest.TestCase):
             self.fixture(root)
             metadata = check_metadata(root)
             before = {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
-            plan = version_plan(metadata, '0.15.4')
+            plan = version_plan(metadata, '26.12.50')
             self.assertFalse(plan['edits_performed'])
             self.assertFalse(plan['publication_performed'])
             self.assertEqual(before, {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()})
             with self.assertRaises(ValueError):
                 version_plan(metadata, metadata['version'])
+
+    def test_calendar_plan_requires_unpadded_valid_dates_and_macos_version(self):
+        metadata = {'version': '26.12.50', 'unreleased_notes': ''}
+        for version in ('26.12.050', '26.02.50', '26.2.290',
+                        '26.12.5+1', '26.12.5', '26.12.320'):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                version_plan(metadata, version)
+        plan = version_plan(metadata, '28.2.299')
+        self.assertIn(release_preflight.MACOS_CONFIG, plan['files_to_update'])
+        self.assertEqual(plan['macos_bundle_version'], '2802.29.9')
+        self.assertEqual(version_plan(metadata, '27.1.10')['macos_bundle_version'], '2701.1.0')
 
 
     def test_frozen_source_rejects_dirty_wrong_or_previously_tagged_candidates(self):

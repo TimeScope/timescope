@@ -123,8 +123,8 @@ try {
       y: Math.round(r.y + r.height * 0.52),
     };
   };
-  const drag = async (button, dx, dy, modifier) => {
-    const p = await location();
+  const drag = async (button, dx, dy, modifier, p = null) => {
+    p ??= await location();
     await page.mouse.move(p.x, p.y);
     if (modifier) await page.keyboard.down(modifier);
     await page.mouse.down({ button });
@@ -278,13 +278,39 @@ try {
       assert(Math.abs(rotated.bearing - tilted.bearing) > 1);
     }
     await fit();
-    await drag("left", 35, -25, "Shift");
-    const shift = await state();
-    if (mode !== "map")
-      assert(
-        shift.tilt <= 85.001 && shift.tilt > 0,
-        mode + " Shift-drag constrained orbit",
-      );
+    if (mode !== "map") {
+      const box = await canvas.boundingBox();
+      const cursor = {
+        x: Math.round(box.x + box.width * 0.72),
+        y: Math.round(box.y + box.height * 0.54),
+      };
+      const pivot = await page.evaluate(({ x, y }) => {
+        const v = window.__chronoscope.view;
+        const bounds = v.viewer.canvas.getBoundingClientRect();
+        const pixel = { x: x - bounds.left, y: y - bounds.top };
+        const picked =
+          (v.scene.pickPositionSupported && v.scene.pickPosition(pixel)) ||
+          v.groundAt(pixel);
+        return picked && { x: picked.x, y: picked.y, z: picked.z };
+      }, cursor);
+      assert(pivot, mode + " Shift-drag has an off-center surface to pick");
+      const projectPivot = () => page.evaluate(point => {
+        const pixel = window.__chronoscope.view.scene.cartesianToCanvasCoordinates(point);
+        return pixel && { x: pixel.x, y: pixel.y };
+      }, pivot);
+      const before = await state();
+      const start = await projectPivot();
+      await drag("left", 86, -34, "Shift", cursor);
+      const end = await projectPivot();
+      const after = await state();
+      assert(changed(before, after), mode + " Shift-drag moves the camera");
+      assert(after.tilt <= 85.001 && after.tilt > 0, mode + " Shift-drag constrained orbit");
+      const drift = end ? Math.hypot(end.x - start.x, end.y - start.y) : Infinity;
+      assert(drift < 1.5, `${mode} Shift-drag moved its starting point by ${drift} pixels`);
+      check(mode + " Shift-drag keeps the starting terrain point at the same screen position", { drift });
+    } else {
+      await drag("left", 35, -25, "Shift");
+    }
     await fit();
     const ids = await page.evaluate(() =>
       window.__chronoscope.view.points.slice(0, 2).map((p) => p.id),

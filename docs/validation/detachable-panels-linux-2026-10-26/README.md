@@ -26,7 +26,7 @@ The earlier incomplete receipt below and its JSON files are retained unchanged a
 
 **INCOMPLETE — stopped at the coordinator’s request to avoid a duplicate cloud run. This receipt does not pass the Public promotion gate. No Public changes or GitHub runners were used.**
 
-Exact tested source: `a8bc62a4b4b5cf1628ebea5aa573e84df842f24e` from the private development repository's `main` branch. Fetched pending branches before building; the only pending Next branch was `codex/retire-apple-si-chat`, whose focused AI work was already integrated via PR #2. Existing work was preserved in a separate worktree. No implementation files changed.
+Exact tested source: `a8bc62a4b4b5cf1628ebea5aa573e84df842f24e` from `TimeScope/timescope-dev/main`. Fetched pending branches before building; the only pending Next branch was `codex/retire-apple-si-chat`, whose focused AI work was already integrated via PR #2. Existing work was preserved in a separate worktree. No implementation files changed.
 
 ## Completed
 
