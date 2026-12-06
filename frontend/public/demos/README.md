@@ -1,8 +1,8 @@
 # Demo hero thumbnails
 
-These ten 480 × 300 JPEGs are the hero thumbnails for **Help → Demo datasets**. Each thumbnail opens its saved scene and filter. The picker crops the side margins and navigation rail from these captures and displays the Streets map credit below its thumbnail. No synthetic observations or AI artwork are used.
+These 480 × 300 JPEGs are the hero thumbnails for **Help → Demo datasets**. Each thumbnail opens its saved scene and filter. The picker crops the side margins and navigation rail from these captures and displays the Streets map credit below its thumbnail. No synthetic observations or AI artwork are used.
 
-The background is the bundled **Natural Earth public-domain** reference image. Event source URLs, source licenses/attribution, saved view scenes visible record counts, filters, and image SHA-256 hashes are recorded in `manifest.json`. Source and license details are also available on every demo card in the app. The wildlife data retains its CC BY 4.0 attribution there and in the manifest.
+The Columbia River Gorge preview uses the workspace’s embedded USDA NAIP imagery and USGS 3DEP terrain. The other previews use the basemap listed with each image. Event source URLs, source licenses/attribution, saved view scenes visible record counts, filters, and image SHA-256 hashes are recorded in `manifest.json`. Source and license details are also available on every demo card in the app. The wildlife data retains its CC BY 4.0 attribution there and in the manifest.
 
 The wildlife previews visualize and downsample observations from **Scott LaPoint (2026), Hudson Highlands Wildlife Connectivity Project**, [source dataset](https://doi.org/10.5441/001/1.652), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Other data-specific licenses and credits are recorded alongside each image in the manifest.
 

@@ -3,7 +3,10 @@
 use crate::project::Project;
 use schemars::JsonSchema;
 use serde::Serialize;
-use std::{io::Write, path::Path};
+use std::{
+    io::{self, Read, Write},
+    path::Path,
+};
 
 #[derive(Serialize, JsonSchema)]
 pub struct Catalog {
@@ -26,10 +29,24 @@ pub struct Demo {
     pub license: &'static str,
     pub previews: &'static [Preview],
     #[serde(skip)]
-    bytes: &'static [u8],
+    bytes: DemoBytes,
+}
+
+enum DemoBytes {
+    Workspace(&'static [u8]),
+    CompressedWorkspace(&'static [u8]),
 }
 
 pub const DEMOS: &[Demo] = &[
+    Demo {
+        id: "columbia-gorge",
+        name: "Columbia River Gorge · Bonneville vessel tracks",
+        description: "4,548 AIS fixes from 25 vessels across June 3–10, 2024 UTC. Opens in Globe with a 600 m time display over offline aerial imagery and lidar terrain. Speed is in knots.",
+        source_url: "https://www.fisheries.noaa.gov/inport/item/73064",
+        license: "NOAA / USCG / BOEM · CC0 1.0; USDA NAIP and USGS 3DEP · U.S. public domain",
+        previews: &[Preview { key: "globe", label: "Globe", view_index: 0 }],
+        bytes: DemoBytes::CompressedWorkspace(include_bytes!("../samples/columbia-river-gorge.timescope.zip")),
+    },
     Demo {
         id: "ancient-y-dna",
         name: "Ancient Y-DNA · Eurasian subclades",
@@ -37,7 +54,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.1093/nargab/lqaa081",
         license: "aYChr-DB · CC BY 4.0; AADR v66.p1 · CC0 1.0",
         previews: &[Preview { key: "time", label: "Time", view_index: 1 }],
-        bytes: include_bytes!("../samples/ancient-y-eurasian-subclades.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/ancient-y-eurasian-subclades.chronoscope")),
     },
     Demo {
         id: "flight-altitude",
@@ -46,7 +63,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.5281/zenodo.20534917",
         license: "CC BY 4.0 · Alexander Bañados / original flight data via Flightradar24",
         previews: &[Preview { key: "time", label: "Time Height", view_index: 1 }],
-        bytes: include_bytes!("../samples/flights-philippines-week-2026.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/flights-philippines-week-2026.chronoscope")),
     },
     Demo {
         id: "hurricanes",
@@ -55,7 +72,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://www.nhc.noaa.gov/data/#hurdat",
         license: "NOAA public data",
         previews: &[Preview { key: "globe", label: "Globe", view_index: 4 }],
-        bytes: include_bytes!("../samples/atlantic-hurricanes-2016-2025.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/atlantic-hurricanes-2016-2025.chronoscope")),
     },
     Demo {
         id: "noaa-ais",
@@ -64,7 +81,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://coast.noaa.gov/digitalcoast/data/vesseltraffic.html",
         license: "NOAA public data",
         previews: &[Preview { key: "map", label: "Map", view_index: 1 }],
-        bytes: include_bytes!("../samples/noaa-ais-san-francisco-2024-01-01.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/noaa-ais-san-francisco-2024-01-01.chronoscope")),
     },
     Demo {
         id: "animal-gps",
@@ -73,7 +90,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.5281/zenodo.6594838",
         license: "CC0 1.0 · Stienen et al. / INBO",
         previews: &[Preview { key: "time", label: "Time", view_index: 0 }],
-        bytes: include_bytes!("../samples/animal-gps-herring-gulls-2021-06.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/animal-gps-herring-gulls-2021-06.chronoscope")),
     },
     Demo {
         id: "local-wildlife",
@@ -82,7 +99,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.5441/001/1.652",
         license: "CC BY 4.0 · Scott LaPoint (2026), Hudson Highlands Wildlife Connectivity Project",
         previews: &[Preview { key: "map", label: "Map", view_index: 1 }],
-        bytes: include_bytes!("../samples/animal-gps-black-rock-forest-2023-03.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/animal-gps-black-rock-forest-2023-03.chronoscope")),
     },
     Demo {
         id: "stork-migration",
@@ -91,7 +108,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.5441/001/1.ck04mn78",
         license: "CC0 1.0 · Fiedler et al. (2019), via moveVis",
         previews: &[Preview { key: "map", label: "Map", view_index: 1 }],
-        bytes: include_bytes!("../samples/animal-gps-white-storks-2018.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/animal-gps-white-storks-2018.chronoscope")),
     },
     Demo {
         id: "elephant-seals",
@@ -100,7 +117,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.7291/D18D7W",
         license: "CC0 1.0 · Costa, Holser et al., UC Santa Cruz and collaborators",
         previews: &[Preview { key: "map", label: "Map", view_index: 1 }],
-        bytes: include_bytes!("../samples/animal-telemetry-elephant-seals-2004.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/animal-telemetry-elephant-seals-2004.chronoscope")),
     },
     Demo {
         id: "earthquakes",
@@ -109,7 +126,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://earthquake.usgs.gov/fdsnws/event/1/",
         license: "USGS-authored data · US public domain",
         previews: &[Preview { key: "globe", label: "Globe", view_index: 0 }],
-        bytes: include_bytes!("../samples/usgs-global-earthquakes-2025.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/usgs-global-earthquakes-2025.chronoscope")),
     },
     Demo {
         id: "starlink-orbits",
@@ -118,7 +135,7 @@ pub const DEMOS: &[Demo] = &[
         source_url: "https://doi.org/10.6084/m9.figshare.33446503.v1",
         license: "CC BY 4.0 · Guo et al. / SpaceX operator predictions",
         previews: &[Preview { key: "globe", label: "Altitude", view_index: 0 }],
-        bytes: include_bytes!("../samples/starlink-128-predicted-orbits-2024.chronoscope"),
+        bytes: DemoBytes::Workspace(include_bytes!("../samples/starlink-128-predicted-orbits-2024.chronoscope")),
     },
 ];
 
@@ -130,6 +147,25 @@ pub fn load(id: &str, data_dir: &Path) -> Result<Project, String> {
     // Use the normal portable-workspace validator. The private temporary file is
     // never the editable document's source, and disappears after validation.
     let mut file = tempfile::NamedTempFile::new_in(data_dir).map_err(|e| e.to_string())?;
-    file.write_all(demo.bytes).map_err(|e| e.to_string())?;
+    match demo.bytes {
+        DemoBytes::Workspace(bytes) => file.write_all(bytes).map_err(|e| e.to_string())?,
+        DemoBytes::CompressedWorkspace(bytes) => {
+            const MAX_EXPANDED_WORKSPACE: u64 = 32 * 1024 * 1024;
+            let mut archive =
+                zip::ZipArchive::new(io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+            let entry = archive
+                .by_name("workspace.timescope")
+                .map_err(|e| e.to_string())?;
+            let expected = entry.size();
+            if expected > MAX_EXPANDED_WORKSPACE {
+                return Err("Bundled demo exceeds the workspace size limit".into());
+            }
+            let copied =
+                io::copy(&mut entry.take(expected + 1), &mut file).map_err(|e| e.to_string())?;
+            if copied != expected {
+                return Err("Bundled demo workspace size mismatch".into());
+            }
+        }
+    }
     crate::project::load_with_resources(file.path(), data_dir)
 }

@@ -2072,6 +2072,7 @@ impl Engine {
             "demo_catalog" => Ok(json!({"demos":crate::demos::DEMOS})),
             "demo_open" => {
                 let mut project = crate::demos::load(&arg::<String>(&args, "id")?, &self.data_dir)?;
+                let loaded = self.loaded_preferences(&project, None)?;
                 let mut store = crate::store::DataStore::new(&self.data_dir)?;
                 if project.dataset.events.len() > crate::model::MAX_EVENTS {
                     store.load_bundled_events(&std::mem::take(&mut project.dataset.events))?;
@@ -2079,11 +2080,18 @@ impl Engine {
                     store.load_events(std::mem::take(&mut project.dataset.events))?;
                 }
                 let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;
+                let mut live_terrain = self.terrain.lock().map_err(|_| "Terrain unavailable")?;
+                crate::operation::check()?;
+                if let Some(mut preferences) = loaded.preferences {
+                    preferences.liquid_glass = s.preferences.liquid_glass;
+                    s.preferences = preferences;
+                    *live_terrain = loaded.terrain;
+                }
                 let old = std::mem::replace(&mut s.store, store);
                 s.previous_store = Some(old);
                 s.project = project;
                 s.pending.clear();
-                Ok(json!({"ok":true,"scene":s.project.scene,"missing_resources":[]}))
+                Ok(json!({"ok":true,"scene":s.project.scene,"missing_resources":loaded.missing}))
             }
             "demo" => {
                 let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;

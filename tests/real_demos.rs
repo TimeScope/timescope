@@ -34,7 +34,7 @@ fn check_demos(cases: &[(&str, usize, usize, &str)]) {
     let data = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::empty(), data.path().into()).unwrap();
     let catalog = engine.invoke("demo_catalog", json!({})).unwrap();
-    assert_eq!(catalog["demos"].as_array().unwrap().len(), 10);
+    assert_eq!(catalog["demos"].as_array().unwrap().len(), 11);
     assert_eq!(engine.invoke("snapshot", json!({})).unwrap()["count"], 0);
     for &(id, count, entities, attribute) in cases {
         let opened = engine.invoke("demo_open", json!({"id":id})).unwrap();
@@ -133,4 +133,61 @@ fn seal_dive_values_intervals_and_saved_chart_keep_the_published_meaning() {
         .filter_map(|row| row["y"].as_f64())
         .fold(0.0_f64, f64::max);
     assert_eq!(chart_max, deepest);
+}
+
+#[test]
+fn columbia_gorge_keeps_a_full_week_and_both_offline_assets() {
+    let profile = tempfile::tempdir().unwrap();
+    let project = chronoscope::demos::load("columbia-gorge", profile.path()).unwrap();
+    let (first, last) = project.dataset.time_bounds();
+    assert!(last - first >= 7. * 86_400.);
+    assert_eq!(project.dataset.events.len(), 4548);
+    let vessels = project
+        .dataset
+        .events
+        .iter()
+        .map(|event| &event.attrs["mmsi"])
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(vessels.len(), 25);
+    let opening = &project.views[0].scene;
+    assert_eq!(project.scene.mode, "globe");
+    assert_eq!(opening.mode, "globe");
+    assert!(opening.globe_time && !opening.globe_altitude);
+    assert!(opening.cesium_camera.is_some());
+    let [west, south, east, north] = opening.bounds.unwrap();
+    let width = (east - west) * 111319.4908 * ((south + north) / 2.).to_radians().cos();
+    let height = (north - south) * 111319.4908;
+    let display_height = (width.max(height) * 0.12) * opening.globe_time_scale.unwrap();
+    assert!((display_height - 600.).abs() < 0.01);
+    assert_eq!(project.views[1].scene.mode, "space-time");
+    assert_eq!(project.views[2].scene.mode, "map");
+    let settings = project.workspace.unwrap();
+    assert!(!settings.preferences.terrain_builtin);
+    assert_eq!(settings.preferences.map_layers.unwrap().len(), 0);
+    let tile = chronoscope::terrain::inspect(&settings.terrain_files[0]).unwrap();
+    assert!(tile.width > 800 && tile.height > 500);
+    assert_eq!(project.gis_layers.len(), 1);
+    let photo = &project.gis_layers[0];
+    let mut package = zip::ZipArchive::new(std::fs::File::open(&photo.asset).unwrap()).unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut package.by_name("bonneville-naip.jpg").unwrap(),
+        &mut bytes,
+    )
+    .unwrap();
+    let raster =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Jpeg);
+    assert_eq!(raster.into_dimensions().unwrap(), (3900, 2500));
+    assert_eq!(project.provenance.len(), 3);
+
+    let engine = Engine::new(Project::empty(), profile.path().into()).unwrap();
+    let opened = engine
+        .invoke("demo_open", json!({"id":"columbia-gorge"}))
+        .unwrap();
+    assert_eq!(opened["missing_resources"], json!([]));
+    let prefs = engine.invoke("preferences", json!({})).unwrap();
+    assert_eq!(prefs["terrain_builtin"], false);
+    assert_eq!(prefs["basemap"], "none");
+    let active_terrain = engine.invoke("terrain_info", json!({})).unwrap();
+    assert_eq!(active_terrain["tiles"][0]["width"], tile.width);
 }

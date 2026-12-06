@@ -25,9 +25,10 @@ await withLocalApp("demo-thumbnails", async ({ page, api, root, pass }) => {
       await window.__chronoscope.call("demo_open", { id });
     }, demo.id);
     const streets = streetDemos.has(demo.id);
+    const gorge = demo.id === "columbia-gorge";
     const prefs = await api("preferences");
     await api("preferences", { preferences: { ...prefs, basemap: streets ? "streets" : "none" } });
-    await api("wmts_access", { settings: { offline: false, concurrency: 4, request_interval_ms: 0 } });
+    await api("wmts_access", { settings: { offline: gorge, concurrency: 4, request_interval_ms: 0 } });
     for (const preview of demo.previews) {
       const result = await page.evaluate(
         async ({ index }) => {
@@ -58,6 +59,12 @@ await withLocalApp("demo-thumbnails", async ({ page, api, root, pass }) => {
         const status = await page.evaluate(() => window.__chronoscope.view.resources.status);
         assert.equal(status.basemapError, "", demo.id + ": " + JSON.stringify(status));
         assert(status.basemapRenderedTiles > 0, demo.id + ": no Streets imagery");
+      }
+      if (gorge) {
+        await page.waitForFunction(() => {
+          const view = window.__chronoscope.view;
+          return view.resources.status.terrainActive && view.gis.loaded.size === 1 && view.scene.globe.tilesLoaded;
+        }, null, { polling: 100 });
       }
       await page.waitForTimeout(900);
       await page.evaluate((streets) => {
@@ -104,8 +111,8 @@ await withLocalApp("demo-thumbnails", async ({ page, api, root, pass }) => {
       images.push({
         file,
         demo: demo.id,
-        basemap: streets ? "streets" : "natural-earth",
-        map_attribution: streets ? ["OpenFreeMap", "© OpenMapTiles", "© OpenStreetMap contributors"] : ["Natural Earth · public domain"],
+        basemap: gorge ? "local-orthophoto" : streets ? "streets" : "natural-earth",
+        map_attribution: gorge ? ["USDA NAIP / USGS The National Map", "USGS 3DEP lidar terrain"] : streets ? ["OpenFreeMap", "© OpenMapTiles", "© OpenStreetMap contributors"] : ["Natural Earth · public domain"],
         source_url: demo.source_url,
         license: demo.license,
         saved_view_index: preview.view_index,

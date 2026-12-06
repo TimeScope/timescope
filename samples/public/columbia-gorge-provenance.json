@@ -1,0 +1,79 @@
+{
+  "area": "Bonneville Lock and Dam, Columbia River Gorge",
+  "bounds_wgs84": [
+    -122.005,
+    45.6061111111,
+    -121.8891666667,
+    45.6802777778
+  ],
+  "first_fix_utc": "2024-06-03T02:37:29Z",
+  "last_fix_utc": "2024-06-10T23:59:12Z",
+  "fixes": 4548,
+  "vessels": 25,
+  "track_segments": 86,
+  "sources": [
+    {
+      "name": "ais-2024-06-03.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-03.csv.zst",
+      "sha256": "d98a416c9d4592751d9ba2169be89bcd74f1f506d06aef6224c8c4f88555f01b",
+      "fixes_in_crop": 230
+    },
+    {
+      "name": "ais-2024-06-04.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-04.csv.zst",
+      "sha256": "27a14b427983f4d718e761d02a6a04165311cf985cb779cc71884642e552225a",
+      "fixes_in_crop": 197
+    },
+    {
+      "name": "ais-2024-06-05.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-05.csv.zst",
+      "sha256": "d372676201b5b756409be021b507dab21a969e40ec0b027e82fb784456188c68",
+      "fixes_in_crop": 139
+    },
+    {
+      "name": "ais-2024-06-06.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-06.csv.zst",
+      "sha256": "42d33e78c1852a9dc529bd85f868515cb6d1e9cf01732fbd3baa51420ee217e0",
+      "fixes_in_crop": 248
+    },
+    {
+      "name": "ais-2024-06-07.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-07.csv.zst",
+      "sha256": "c8a54be7d6f640b95c75174ad0b63e887b29acf03e634259f4afc1ea07beb340",
+      "fixes_in_crop": 740
+    },
+    {
+      "name": "ais-2024-06-08.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-08.csv.zst",
+      "sha256": "f53bc21a60cb6a09dab85209ab14aed511827a483b0ebd7a1271352e9a1bbe87",
+      "fixes_in_crop": 724
+    },
+    {
+      "name": "ais-2024-06-09.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-09.csv.zst",
+      "sha256": "9027b93ea3505f30b71951393171c99144d3de710de028fafee554185aa6f56d",
+      "fixes_in_crop": 1790
+    },
+    {
+      "name": "ais-2024-06-10.csv.zst",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-06-10.csv.zst",
+      "sha256": "d6f17bfa61f449988aa64fb951d6db7840f6d0c48cbbf6c06896c18a515c5697",
+      "fixes_in_crop": 480
+    },
+    {
+      "name": "bonneville-naip.jpg",
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?size=3900%2C2500&format=jpg&compressionQuality=88&bbox=-122.005%2C45.6061111111%2C-121.8891666667%2C45.6802777778&bboxSR=4326&imageSR=4326&f=image&adjustAspectRatio=false",
+      "sha256": "f23a76ae6b841dfa38c90031151af0462402d10483580697662974a397bfc617"
+    },
+    {
+      "name": "bonneville-dem.tif",
+      "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?size=1393%2C891&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A+%22None%22%7D&bbox=-122.005%2C45.6061111111%2C-121.8891666667%2C45.6802777778&bboxSR=4326&imageSR=4326&f=image&adjustAspectRatio=false",
+      "sha256": "509a5673d641c0fbfcf24ffcb0d6f27da55f3253cb64b78ba1fb77d04906549e"
+    },
+    {
+      "name": "geoid18.bin",
+      "url": "https://www.ngs.noaa.gov/PC_PROD/GEOID18/Format_pc/g2018u0.bin",
+      "sha256": "66cf840fc1e7b01e8231f3588cab499d0ae72756fa0668db38caad9a3014dc91"
+    }
+  ]
+}
