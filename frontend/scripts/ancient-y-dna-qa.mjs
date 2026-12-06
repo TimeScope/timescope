@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { withLocalApp } from "./local-browser.mjs";
@@ -37,6 +38,7 @@ await withLocalApp("ancient-y-dna", async ({ page, api, out, pass }) => {
   assert(bce, "The selected fixture includes a BCE date");
   await api("select", { ids: [bce.id] });
   await page.evaluate(() => window.__chronoscope.refresh());
+  await expandRightPane(page);
   await page.locator('[data-tab="inspect"]').click();
   assert.match(await page.inputValue("#edit-time"), /^-\d{6}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   const note = "QA note on a BCE record";

@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer } from "./qa-runtime.mjs";
 // Real Rust + browser regression for submitted drafts and document replacement.
 
@@ -41,6 +42,7 @@ try {
     }
   });
   assert(cameraSaveQueued, "Quit can flush a pose before camera geometry settles");
+  await expandRightPane(page);
   await page.click('[data-tab="inspect"]');
   await page.waitForSelector("#edit-note");
   const refresh = () =>

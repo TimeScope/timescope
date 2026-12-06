@@ -25,15 +25,17 @@ export function installWorkspaceLayout(
     table: 220,
   });
   const desired = defaults();
-  const collapsed = { sidebar: false, inspector: false };
+  const collapsed = { sidebar: false, inspector: true };
   let chartInspector = workspace.clientWidth * 0.43;
   const chartMode = () => workspace.classList.contains("chart-docked");
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
     if (Number.isFinite(saved?.chart_inspector))
       chartInspector = saved.chart_inspector;
-    for (const side of ["sidebar", "inspector"] as const)
-      collapsed[side] = saved?.collapsed?.[side] === true;
+    for (const side of ["sidebar", "inspector"] as const) {
+      const value = saved?.collapsed?.[side];
+      if (typeof value === "boolean") collapsed[side] = value;
+    }
     for (const key of Object.keys(desired) as Pane[]) {
       if (Number.isFinite(saved?.[key])) desired[key] = saved[key];
     }

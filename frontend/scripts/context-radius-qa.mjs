@@ -1,4 +1,4 @@
-import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
 import {
   chromium,
   startLocalServer,
@@ -106,6 +106,7 @@ try {
   check("Clicking elsewhere dismisses the popup without changing selection");
   const event = await find("event");
   assert(event, "rendered event found");
+  await expandRightPane(page);
   await page.click('[data-tab="views"]');
   await page.mouse.click(event.x, event.y, { button: "right" });
   await page.waitForFunction(

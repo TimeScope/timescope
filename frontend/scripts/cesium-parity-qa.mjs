@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Real Rust bridge + native Cesium WebGL integration. No public map requests.
 import { PNG } from "pngjs";
@@ -739,6 +740,7 @@ try {
     () => window.__chronoscope.view.timeHeight === 4.2,
   );
   assert.notEqual(originalHeight, 4.2);
+  await expandRightPane(page);
   await page.click('[data-tab="views"]');
   await page.click("#display-tracks");
   await idle();

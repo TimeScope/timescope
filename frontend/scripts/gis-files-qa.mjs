@@ -1,4 +1,4 @@
-import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Rust engine and Cesium loaders; local packaged assets, no public tile traffic.
 
@@ -453,6 +453,7 @@ try {
     "Timed polygons retain full geometry plus center circles and entity tracks",
     polygons,
   );
+  await expandRightPane(page);
   await page.click('[data-tab="views"]');
   const shapeCenters = page.getByRole("checkbox", {
     name: "Shape center markers and tracks",

@@ -1,4 +1,5 @@
 import {
+  expandRightPane,
   blockExternalRequests,
   useOfflineMaps,
   openWorkspacePage,
@@ -101,6 +102,7 @@ try {
       errors: fading.diagnostics.renderErrorCount,
     },
   );
+  await expandRightPane(page);
   await page.locator('[data-tab="views"]').click();
   await page.locator("#display-heat").check();
   const idle = () => page.evaluate(() => window.__chronoscope.displayIdle());

@@ -89,6 +89,11 @@ export async function openWorkspacePage(page, url, token, { count, renderedPoint
   }, { count, renderedPoints });
 }
 
+export async function expandRightPane(page) {
+  const expand = page.getByRole("button", { name: "Expand right pane", exact: true });
+  if (await expand.isVisible()) await expand.click();
+}
+
 /** Keep intentionally injected render failures out of the real-error report. */
 export function recordRendererErrors(page, errors, { log = false } = {}) {
   page.on("console", (message) => {

@@ -1,4 +1,5 @@
 import {
+  expandRightPane,
   blockExternalRequests,
   openHurricanePoints,
   openWorkspacePage,
@@ -151,6 +152,7 @@ try {
   });
   await api("select", { ids: [] });
   await page.evaluate(() => window.__chronoscope.refresh());
+  await expandRightPane(page);
   await page.locator('[data-tab="views"]').click();
   // The entity facet shows only the top ten until expanded.
   const showAll = page.locator("#entity-show-all");

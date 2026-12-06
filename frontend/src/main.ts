@@ -349,6 +349,7 @@ const paneLayout = installWorkspaceLayout($(".workspace"), {
     icon: glyph,
     target: id === "si" ? $("#si-chat") : $(".inspector-top"),
     disabled: id === "patterns",
+    focus: id === "si" ? () => siChat.focusEntry() : undefined,
     activate: () =>
       id === "si"
         ? siWindows.focus().then(focused => focused ? undefined : siChat.open(false))

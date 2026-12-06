@@ -5,6 +5,7 @@ export interface PaneSection {
   target: HTMLElement;
   disabled?: boolean;
   activate?: () => void | Promise<void>;
+  focus?: () => void;
 }
 
 /** Reuses live pane controls: opening a flyout never clones or rebuilds a form. */
@@ -261,10 +262,24 @@ export class PaneRail {
     this.closing = setTimeout(() => this.close(), 180);
   }
   private focusContent() {
-    this.body
-      .querySelector<HTMLElement>(
-        ".pane-section-active :is(input,select,textarea,button,[tabindex='0']):not([disabled])",
+    const section = this.current;
+    if (!section) return;
+    const activation = this.activation;
+    const focused = document.activeElement;
+    void activation.then(() => {
+      if (
+        activation !== this.activation ||
+        this.current !== section ||
+        document.activeElement !== focused
       )
-      ?.focus();
+        return;
+      if (section.focus) section.focus();
+      else
+        section.target
+          .querySelector<HTMLElement>(
+            ":is(input,select,textarea,button,[tabindex='0']):not([disabled])",
+          )
+          ?.focus();
+    });
   }
 }

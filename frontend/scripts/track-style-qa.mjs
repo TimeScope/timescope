@@ -1,5 +1,5 @@
 import { trackRendererPage } from "./track-renderer-fixture.mjs";
-import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 // Track styling performance, visible correctness and bounded cache lifecycle.
 // Software-renderer timings are not native GPU FPS claims.
 import { chromium, startLocalServer, qaPaths, writeJsonReport } from "./qa-runtime.mjs";
@@ -526,6 +526,7 @@ try {
       c.view.viewer.useDefaultRenderLoop = true;
       c.view.fit();
     });
+    await expandRightPane(page);
     await page.click('[data-tab="views"]');
     await page.waitForFunction(() => {
       const layer = window.__chronoscope.view.displayLayer;

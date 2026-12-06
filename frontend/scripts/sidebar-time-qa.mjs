@@ -28,6 +28,10 @@ try {
   recordRendererErrors(page, report.errors, { log: true });
   await blockExternalRequests(page, url);
   await openWorkspacePage(page, url, token, { count: 3568, renderedPoints: 3568 });
+  assert(await page.locator(".workspace.inspector-collapsed").isVisible());
+  assert(await page.locator("#resize-inspector").isHidden());
+  await page.getByRole("button", { name: "Expand right pane", exact: true }).click();
+  check("The right pane starts collapsed and can be expanded");
   await page.evaluate(() => {
     window.__chronoscope.view.onViewportChange = () => {};
     window.__chronoscope.view.onSceneChange = () => {};

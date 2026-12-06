@@ -1,4 +1,4 @@
-import { roundTripChart, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, roundTripChart, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -87,6 +87,7 @@ try {
     await idle();
   };
   await page.goto(url + "/#token=" + token);
+  await expandRightPane(page);
   await idle();
   assert.equal(
     await page.locator("#chart-title").innerText(),

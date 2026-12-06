@@ -516,19 +516,18 @@ try {
         q.y > r.height - 100
       )
         continue;
-      const hit = v.scene.pick(q)?.id;
+      const x = Math.round(q.x + r.left),
+        y = Math.round(q.y + r.top);
+      if (document.elementFromPoint(x, y) !== v.viewer.canvas) continue;
+      const hit = v.pickId(x - r.left, y - r.top);
       if (
         hit?.kind !== "event" ||
         found.some(
-          (f) => Math.hypot(f.x - (q.x + r.left), f.y - (q.y + r.top)) < 20,
+          (f) => f.id === hit.id || Math.hypot(f.x - x, f.y - y) < 20,
         )
       )
         continue;
-      found.push({
-        id: hit.id,
-        x: Math.round(q.x + r.left),
-        y: Math.round(q.y + r.top),
-      });
+      found.push({ id: hit.id, x, y });
       if (found.length === 2) break;
     }
     return found;

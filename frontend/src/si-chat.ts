@@ -211,13 +211,13 @@ export class SIChat {
     if (!this.isCurrentView(epoch)) return;
     this.prompt.disabled = this.submitting || !this.sessionReady;
     this.showHeldDraft();
-    if (focus) {
-      if (this.connected) this.prompt.focus();
-      else
-        this.host
-          .querySelector<HTMLButtonElement>("#si-connect-service")!
-          .focus();
-    }
+    if (focus) this.focusEntry();
+  }
+  focusEntry() {
+    if (this.host.hidden) return;
+    if (this.connected) this.prompt.focus();
+    else
+      this.host.querySelector<HTMLButtonElement>("#si-connect-service")!.focus();
   }
   async flushDraft() {
     clearTimeout(this.draftTimer);

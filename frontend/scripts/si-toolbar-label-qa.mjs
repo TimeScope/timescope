@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import { withLocalApp } from "./local-browser.mjs";
 await withLocalApp(
@@ -18,6 +19,7 @@ await withLocalApp(
       () => document.querySelector('[data-pane-section="si"]')?.getAttribute("aria-label") === "SI chat",
     );
     assert.equal((await api("preferences")).ai_toolbar_si, true);
+    await expandRightPane(page);
     await page.locator(':is(#inspector-chat, [data-pane-section="si"]):visible').press("Enter");
     assert.equal(await page.locator("#si-chat-heading").textContent(), "SI");
     assert.equal(

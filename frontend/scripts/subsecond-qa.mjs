@@ -1,4 +1,4 @@
-import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 
 import fs from "node:fs";
@@ -95,6 +95,7 @@ try {
       window.__chronoscope.snapshot.visible === 3 && !window.__chronoscope.busy,
   );
   await page.evaluate(() => window.__chronoscope.select(["2"]));
+  await expandRightPane(page);
   await page.locator('[data-tab="inspect"]').click();
   await page.waitForSelector("#edit-time");
   assert((await page.locator("#edit-time").inputValue()).endsWith("01.375"));

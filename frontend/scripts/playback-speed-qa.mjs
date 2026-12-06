@@ -1,4 +1,5 @@
 import {
+  expandRightPane,
   blockExternalRequests,
   openHurricanePoints,
   openWorkspacePage,
@@ -342,6 +343,7 @@ try {
     await page.locator(".inspector-tabs [data-tab]").allTextContents(),
     ["Views", "Charts", "Inspect", "Patterns"],
   );
+  await expandRightPane(page);
   await page.locator('[data-tab="views"]').click();
   assert.equal(await page.locator("#views-entities").count(), 0);
   assert.equal(

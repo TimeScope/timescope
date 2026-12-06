@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 // Offline integration: actual Rust bridge + browser renderer + local SI fixture.
 import fs from "node:fs";
@@ -156,6 +157,7 @@ try {
       mode,
     );
     if (mode === "map" || mode === "globe") {
+      await expandRightPane(page);
       await page.click('[data-tab="views"]');
       await page.click("#display-bloom");
       await page.waitForFunction(() => {

@@ -366,11 +366,11 @@ try {
           scene: read("#scene"),
           rail: read(".navigation-toolbar"),
           orb: read(".navigation-sphere"),
+          divider: read(".inspector .pane-rail > button:first-child").bottom,
         };
       });
-      const topInset = bounds.scene.height < 600 ? 16 : 32;
       assert(
-        Math.abs(bounds.orb.y - bounds.scene.y - topInset) <= 1,
+        Math.abs(bounds.orb.y - bounds.divider) <= 1,
         JSON.stringify({ size, table, bounds }),
       );
       assert(
@@ -386,8 +386,18 @@ try {
     }
   }
   check(
-    "Compass and rail keep their top inset in large/small windows, with and without attribute table",
+    "Navigation starts at the right pane divider and fits with or without the attribute table",
   );
+  await page.locator("#toggle-liquid-glass").click();
+  await page.waitForSelector("html[data-liquid-glass]");
+  const glassCompass = await page.locator(".navigation-sphere").boundingBox();
+  const glassDivider = await page
+    .locator(".inspector .pane-rail > button:first-child")
+    .boundingBox();
+  assert(Math.abs(glassCompass.y - glassDivider.y - glassDivider.height) <= 1);
+  await page.locator("#toggle-liquid-glass").click();
+  await page.waitForSelector("html[data-liquid-glass]", { state: "detached" });
+  check("Liquid Glass uses the same divider alignment");
   await page.setViewportSize({ width: 1720, height: 1080 });
   if (
     await page

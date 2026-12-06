@@ -1,6 +1,6 @@
 /* The compass rose and its quiet, single vertical tool rail. */
 .sphere-navigator {
-  --navigation-inset: 32px;
+  --navigation-inset: var(--pane-heading-height, 36px);
   position: absolute;
   z-index: 6;
   top: var(--navigation-inset);
@@ -272,7 +272,6 @@
   outline-offset: 2px;
 }
 .compact-sphere-navigation {
-  --navigation-inset: 16px;
   gap: 3px;
 }
 .compact-sphere-navigation .navigation-slider input[type="range"] {

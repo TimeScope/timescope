@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -51,6 +52,7 @@ await withLocalApp("layer-symbology", async ({ page, api, out, pass }) => {
     await page.locator("#symbolize-form").waitFor({ state: "detached" });
     await page.evaluate(() => window.__chronoscope.sceneIdle());
   };
+  await expandRightPane(page);
   await page.locator('[data-tab="views"]').click();
   await page.locator("#display-points").uncheck();
   await page.waitForFunction(() => !window.__chronoscope.view.display.show_points);

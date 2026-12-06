@@ -1,4 +1,4 @@
-import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { blockExternalRequests, expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 
 import fs from "node:fs";
@@ -52,6 +52,7 @@ try {
       window.__chronoscope?.view.renderPoints.length === 3439 &&
       !window.__chronoscope.busy,
   );
+  await expandRightPane(page);
   // Initialization restores the saved camera after the first data packet.
   await page.waitForTimeout(500);
   await page.locator("#fit").click();

@@ -177,7 +177,8 @@ try {
   };
   await page.goto(url + "/#token=" + token);
   await ready(6090);
-  await page.locator("#collapse-right-pane").click();
+  const collapseRight = page.locator("#collapse-right-pane");
+  if (await collapseRight.isVisible()) await collapseRight.click();
   await page.locator("#fit").click();
   await ready(6090);
   await capture("space-time.png", page, {

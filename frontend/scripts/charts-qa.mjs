@@ -1,4 +1,5 @@
 import {
+  expandRightPane,
   blockExternalRequests,
   openHurricanePoints,
   roundTripChart,
@@ -38,6 +39,7 @@ try {
   await page.evaluate(() =>
     window.__chronoscope.restoreScene(window.__chronoscope.snapshot.scene),
   );
+  await expandRightPane(page);
   await page.locator('[data-tab="charts"]').click();
   const idle = async () => {
     await page.evaluate(() => window.__chronoscope.chartsIdle());

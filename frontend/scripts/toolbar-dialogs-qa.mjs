@@ -265,7 +265,8 @@ try {
       path: path.join(dir, `si-settings-${viewport.width}.png`),
     });
     await close();
-    await page.locator("#si-close").click();
+    const closeChat = page.locator("#si-close");
+    if (await closeChat.isVisible()) await closeChat.click();
     if (
       await page
         .locator(".workspace")

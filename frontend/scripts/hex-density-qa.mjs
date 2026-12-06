@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -49,6 +50,7 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     }, shape);
 
   await display("square");
+  await expandRightPane(page);
   await page.locator('[data-tab="views"]').click();
   const control = page.getByLabel("Cell shape");
   assert.equal(await control.inputValue(), "square");

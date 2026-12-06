@@ -1,4 +1,4 @@
-import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
 import {
   chromium,
   startLocalServer,
@@ -144,6 +144,7 @@ try {
 
   assert.equal(await page.locator("#fullscreen,#screenshot").count(), 0);
   await page.locator("#collapse-left-pane").click();
+  await expandRightPane(page);
   await page.locator("#collapse-right-pane").click();
   await page
     .getByRole("button", { name: "Expand left pane", exact: true })

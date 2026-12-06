@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PNG } from "pngjs";
 import { chromium, startLocalServer, recordCheck, writeJsonReport } from "./qa-runtime.mjs";
-import { roundTripChart, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, roundTripChart, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 
 const out = process.env.CHRONOSCOPE_QA_DATA_DIR;
 
@@ -148,6 +148,7 @@ try {
   };
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(() => window.__chronoscope?.snapshot);
+  await expandRightPane(page);
   assert(await page.locator('[data-tab="charts"]').isEnabled());
   await page.locator('[data-tab="charts"]').click();
   await idle();
