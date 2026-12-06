@@ -4,7 +4,9 @@
 
 The [TimeScope 0.16.18 Windows x64 preview](https://github.com/TimeScope/timescope/releases/tag/v0.16.18) includes Square and Hexagon Density, a lockable count scale, and the Time Spectate camera fix. See its release page for the installer, checksums and local validation.
 
-## Windows x64 preview
+## TimeScope 26.12.50 preview
+
+The [Apple Silicon Mac archive](https://github.com/TimeScope/timescope/releases/download/v26.12.50/chronoscope-macos-arm64.tar.xz) contains `TimeScope.app` in the extracted `TimeScope` folder. Copy the app to Applications. The app is ad hoc signed and not notarized. Gatekeeper may block it. The extracted app passed local CLI, MCP, terrain rendering, and GeoTIFF workspace save and reopen on Apple Silicon. [Mac validation receipt](https://github.com/TimeScope/timescope/releases/download/v26.12.50/MACOS-LOCAL-VALIDATION.json) · [Mac SHA-256 checksums](https://github.com/TimeScope/timescope/releases/download/v26.12.50/SHA256SUMS-macos-arm64.txt).
 
 [TimeScope 26.12.50](https://github.com/TimeScope/timescope/releases/tag/v26.12.50) includes higher-contrast Event outlines in dark mode, corrected Shift-drag orbit, and expanded GIS support. Extract the [installer ZIP](https://github.com/TimeScope/timescope/releases/download/v26.12.50/chronoscope-windows-x86_64.zip), then run `TimeScope_26.12.50_x64-setup.exe` from the extracted `TimeScope` folder. The unsigned installer installs for the current user and requires Microsoft Edge WebView2 Evergreen Runtime.
 

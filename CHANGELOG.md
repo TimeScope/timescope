@@ -4,7 +4,9 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
-## 26.12.50 — Windows x64 preview, 2026-12-05
+## 26.12.50 — Windows x64 and Apple Silicon macOS preview, 2026-12-05
+
+- Add an Apple Silicon Mac download. The 2026-12-06 package passed local desktop, terrain, and GeoTIFF workspace checks. It is ad hoc signed and macOS Gatekeeper may block it. [Mac validation and downloads](docs/INSTALLATION.md).
 
 - Give Event markers and clusters a high-contrast one-pixel outline in dark mode, including smooth playback.
 - Keep the picked surface point in place during Shift-drag orbit.
