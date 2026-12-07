@@ -1,6 +1,6 @@
 {
   "name": "chronoscope-workspace",
-  "version": "26.12.50",
+  "version": "26.12.70",
   "private": true,
   "scripts": {
     "build": "npm --prefix frontend run build --",

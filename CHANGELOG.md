@@ -4,6 +4,11 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+## 26.12.70 — Apple Silicon Mac preview, 2026-12-07
+
+- Use Liquid Glass with live map blur in docked and detached attribute tables.
+- Keep the detached table's scroll position and preserve hover on rows that stay visible during playback, while rows continue to follow workspace filters.
+
 ## 26.12.50 — Windows x64 and Apple Silicon macOS preview, 2026-12-05
 
 - Add an Apple Silicon Mac download. The 2026-12-06 package passed local desktop, terrain, and GeoTIFF workspace checks. It is ad hoc signed and macOS Gatekeeper may block it. [Mac validation and downloads](docs/INSTALLATION.md).
