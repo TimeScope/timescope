@@ -9,6 +9,8 @@ import { tableChannel } from "./table-windows";
 import { setDateTimeDisplay, type Snapshot } from "./types";
 if (!native) window.opener = null;
 const host = document.querySelector<HTMLElement>("#table-panel")!;
+const backdrop = document.querySelector<HTMLImageElement>(".table-map-backdrop")!;
+const opaqueGlass = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
 host.innerHTML = attributeTableMarkup;
 const error = (value: unknown) => {
   const el = document.querySelector<HTMLElement>("#table-window-error")!;
@@ -20,6 +22,22 @@ let polling = false;
 let initialized = false;
 let lastRevision = -1;
 let pending = Promise.resolve();
+let channel: Awaited<ReturnType<typeof tableChannel>>;
+let announced = false;
+let mapBackdrop = false;
+function syncMapBackdrop() {
+  const enabled = document.documentElement.hasAttribute("data-liquid-glass") &&
+    !opaqueGlass.matches && document.visibilityState !== "hidden";
+  if (enabled === mapBackdrop) return;
+  mapBackdrop = enabled;
+  if (!enabled) {
+    backdrop.hidden = true;
+    backdrop.removeAttribute("src");
+  }
+  if (announced) void channel.send({ kind: "map-backdrop", enabled });
+}
+backdrop.onload = () => { backdrop.hidden = !mapBackdrop; };
+backdrop.onerror = () => { backdrop.hidden = true; };
 async function readSnapshot() {
   snapshot = (await call("snapshot", {
     compact: false,
@@ -34,6 +52,7 @@ async function readSnapshot() {
         ? "light"
         : "dark"
       : theme;
+  syncMapBackdrop();
 }
 const tables = createAttributeTables(host, {
   snapshot: () => snapshot,
@@ -55,9 +74,14 @@ const button = host.querySelector<HTMLButtonElement>("#table-popout")!;
 button.textContent = "Dock";
 button.setAttribute("aria-label", "Dock attribute tables");
 button.title = "Return all attribute tabs to the main workspace";
-let channel: Awaited<ReturnType<typeof tableChannel>>;
 async function start() {
   channel = await tableChannel(false, (message) => {
+    if (message.kind === "map-frame") {
+      if (mapBackdrop && typeof message.image === "string" &&
+          message.image.startsWith("data:image/jpeg;base64,") &&
+          backdrop.getAttribute("src") !== message.image) backdrop.src = message.image;
+      return;
+    }
     if (message.kind !== "state") return;
     pending = pending
       .then(async () => {
@@ -68,7 +92,10 @@ async function start() {
       .catch(error);
   });
   await readSnapshot();
-  channel.send({ kind: "ready" });
+  announced = true;
+  channel.send({ kind: "ready", mapBackdrop });
+  opaqueGlass.addEventListener("change", syncMapBackdrop);
+  document.addEventListener("visibilitychange", syncMapBackdrop);
   const timer = setInterval(() => {
     if (!initialized || polling) return;
     polling = true;
@@ -87,6 +114,8 @@ async function start() {
   }, 600);
   window.addEventListener("pagehide", () => {
     clearInterval(timer);
+    opaqueGlass.removeEventListener("change", syncMapBackdrop);
+    document.removeEventListener("visibilitychange", syncMapBackdrop);
     channel.dispose();
   });
   if (native) {

@@ -60,6 +60,14 @@ try {
   );
   await page.evaluate(() => window.__chronoscope.ready);
   const sources = (await api("snapshot")).layers.map((layer) => layer.source);
+  const waitForGlass = (view, enabled) => view.waitForFunction(
+    (enabled) => document.documentElement.hasAttribute("data-liquid-glass") === enabled,
+    enabled,
+  );
+  const panelStyle = (view) => view.locator("#table-panel").evaluate((panel) => {
+    const { backdropFilter, backgroundImage, borderRadius, boxShadow } = getComputedStyle(panel);
+    return { backdropFilter, backgroundImage, borderRadius, boxShadow };
+  });
   async function open(source) {
     await page.click("#toggle-table");
     await page
@@ -107,12 +115,47 @@ try {
   pass(
     "Multiple tables share tabs; reopening deduplicates; sort/filter/scroll survive switching",
   );
+  const classicPanel = await panelStyle(page);
+  assert.equal(classicPanel.backdropFilter, "none");
+  await page.click("#toggle-liquid-glass");
+  await waitForGlass(page, true);
+  const glassPanel = await panelStyle(page);
+  assert.match(glassPanel.backdropFilter, /blur\([1-9]/);
+  assert.match(glassPanel.backgroundImage, /linear-gradient/);
+  assert.notEqual(glassPanel.boxShadow, "none");
+  assert.notEqual(glassPanel.borderRadius, classicPanel.borderRadius);
+  await page.screenshot({ path: path.join(out, "docked-glass.png") });
   const popupPromise = page.waitForEvent("popup");
   await page.click("#table-popout");
   let popup = await popupPromise;
   popup.setDefaultTimeout(15000);
   popup.on("pageerror", (e) => report.errors.push(e.message));
   await popup.waitForSelector("#table-tabs [role=tab]");
+  await waitForGlass(popup, true);
+  assert.deepEqual(await panelStyle(popup), glassPanel);
+  const popupBackdrop = () => popup.locator("body").evaluate(
+    (body) => getComputedStyle(body).backgroundImage,
+  );
+  assert.match(await popupBackdrop(), /radial-gradient/);
+  const mapBackdrop = popup.locator(".table-map-backdrop");
+  const waitForMapFrame = (previous = null) => popup.waitForFunction((previous) => {
+    const image = document.querySelector(".table-map-backdrop");
+    return !image.hidden && image.complete && image.naturalWidth > 0 &&
+      image.getAttribute("src") !== previous;
+  }, previous);
+  await waitForMapFrame();
+  const firstFrame = await mapBackdrop.getAttribute("src");
+  assert.match(firstFrame, /^data:image\/jpeg;base64,/);
+  await page.evaluate(() => window.__chronoscope.liveViewRequest("view_navigate", {
+    action: "zoom",
+    factor: 2,
+  }));
+  await waitForMapFrame(firstFrame);
+  assert(await mapBackdrop.evaluate((image) =>
+    image.naturalWidth <= 640 && image.naturalHeight <= 400,
+  ));
+  await popup.screenshot({ path: path.join(out, "detached-glass.png") });
+  pass("The detached glass backdrop follows map navigation from the workspace");
   assert.equal(await popup.locator("#table-tabs [role=tab]").count(), 2);
   assert(await page.locator("#table-panel").isHidden());
   await popup.waitForSelector(
@@ -139,6 +182,22 @@ try {
   pass(
     "Detached tabs retain state and row selection updates the main workspace",
   );
+  await page.click("#toggle-liquid-glass");
+  await waitForGlass(popup, false);
+  assert.deepEqual(await panelStyle(popup), classicPanel);
+  assert.equal(await popupBackdrop(), "none");
+  assert.equal(await mapBackdrop.getAttribute("src"), null);
+  await page.click("#toggle-liquid-glass");
+  await waitForGlass(popup, true);
+  assert.deepEqual(await panelStyle(popup), glassPanel);
+  await waitForMapFrame();
+  await popup.emulateMedia({ forcedColors: "active" });
+  await mapBackdrop.waitFor({ state: "hidden" });
+  assert.equal(await mapBackdrop.getAttribute("src"), null);
+  assert.equal((await panelStyle(popup)).backdropFilter, "none");
+  await popup.emulateMedia({ forcedColors: "none" });
+  await waitForMapFrame();
+  pass("Docked and detached tables use the same glass panel and blur and follow live preference changes");
   await popup.locator("[role=tab]").filter({ hasText: "All sources" }).click();
   await popup.waitForFunction(() =>
     document
@@ -153,7 +212,10 @@ try {
       .textContent.includes("All sources"),
   );
   assert.equal(await page.locator("#table-tabs [role=tab]").count(), 2);
+  assert.deepEqual(await panelStyle(page), glassPanel);
   pass("Dock returns the whole tab group and its active tab");
+  await page.click("#toggle-liquid-glass");
+  await waitForGlass(page, false);
   await page.locator("[role=tab]").filter({ hasText: sources[0] }).click();
   await page.locator("[role=tab][aria-selected=true]").press("ArrowRight");
   await page.waitForFunction(() =>

@@ -19,6 +19,7 @@ try {
     path: path.join(root, "samples/atlantic-hurricanes-2016-2025.chronoscope"),
   });
   await useOfflineMaps(api, { flatTerrain: true });
+  await api("preferences", { preferences: { liquid_glass: true } });
   const snapshot = await api("snapshot");
   const [lo, hi] = snapshot.time_bounds;
   await api("filter", { filter: { start: lo, end: lo + (hi - lo) / 3 } });
@@ -51,70 +52,58 @@ try {
 
   async function probe(surface, name, rowSelector) {
     await surface.bringToFront();
-    await surface.locator(rowSelector).first().hover();
-    await surface.locator(".table-scroll").evaluate((el) => {
-      el.scrollTop = 700;
-      el.dispatchEvent(new Event("scroll"));
+    const scroll = surface.locator(".table-scroll");
+    const position = await scroll.evaluate((el) => {
+      el.scrollTop = 2500;
+      el.scrollLeft = 160;
+      return { top: el.scrollTop, left: el.scrollLeft };
     });
-    await surface.waitForTimeout(150);
-    const scrollTop = await surface
-      .locator(".table-scroll")
-      .evaluate((el) => el.scrollTop);
+    assert(position.top > 0, name + " exercises a scrolled table");
+    const rowUnderPointer = (selector) => {
+      const bounds = document.querySelector(".table-scroll").getBoundingClientRect();
+      const x = bounds.left + 30;
+      const y = bounds.top + bounds.height / 2;
+      return document.elementFromPoint(x, y)?.closest(selector) ? { x, y } : null;
+    };
+    // Virtualized rows above the viewport would cause locator.hover() to scroll.
+    const target = await surface.waitForFunction(rowUnderPointer, rowSelector);
+    const { x, y } = await target.jsonValue();
+    await surface.mouse.move(x, y);
+    await surface.waitForFunction(
+      (selector) => !!document.querySelector(`${selector}:hover`),
+      rowSelector,
+    );
+    await surface.evaluate((selector) => {
+      window.tableProbe = {
+        row: document.querySelector(`${selector}:hover`),
+        head: document.querySelector("#table-head button"),
+        close: document.querySelector("#close-table"),
+        col: document.querySelector("col"),
+      };
+    }, rowSelector);
     const scrollRevision = await page.evaluate(
       () => window.__chronoscope.snapshot.revision,
     );
     await page.waitForFunction(
-      (revision) => window.__chronoscope.snapshot.revision >= revision + 3,
+      (revision) => window.__chronoscope.snapshot.revision >= revision + 4,
       scrollRevision,
     );
     await surface.waitForTimeout(700);
-    assert.equal(
-      await surface.locator(".table-scroll").evaluate((el) => el.scrollTop),
-      scrollTop,
+    assert.deepEqual(
+      await scroll.evaluate((el) => ({ top: el.scrollTop, left: el.scrollLeft })),
+      position,
       name + " retains scroll while workspace time changes",
     );
-    assert(
-      scrollTop > 0,
-      name +
-        " exercises a scrolled table: " +
-        JSON.stringify(
-          await surface.locator(".table-scroll").evaluate((el) => ({
-            height: el.clientHeight,
-            extent: el.scrollHeight,
-            top: el.scrollTop,
-          })),
-        ),
-    );
-    const row = surface.locator(rowSelector).first();
-    await row.hover();
-    const revision = await page.evaluate(
-      () => window.__chronoscope.snapshot.revision,
-    );
-    await surface.evaluate((rowSelector) => {
-      const row = document.querySelector(rowSelector);
-      window.tableProbe = {
-        row,
-        head: document.querySelector("#table-head button"),
-        close: document.querySelector("#close-table"),
-        col: document.querySelector("col"),
+    const identity = await surface.evaluate(() => {
+      const { row, head, close, col } = window.tableProbe;
+      return {
+        row: row.isConnected,
+        head: head.isConnected,
+        close: close.isConnected,
+        col: col.isConnected,
         hovered: row.matches(":hover"),
       };
-    }, rowSelector);
-    await page.waitForFunction(
-      (revision) => window.__chronoscope.snapshot.revision >= revision + 4,
-      revision,
-    );
-    await surface.waitForTimeout(700);
-    const identity = await surface.evaluate(() =>
-      Object.fromEntries(
-        Object.entries(window.tableProbe).map(([key, value]) => [
-          key,
-          key === "hovered"
-            ? window.tableProbe.row.matches(":hover")
-            : value.isConnected,
-        ]),
-      ),
-    );
+    });
     const box = await surface.locator("#close-table").boundingBox();
     await surface.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await surface.mouse.down();
@@ -139,7 +128,7 @@ try {
     const playing = await page.evaluate(
       () => window.__chronoscope.view.playback,
     );
-    report.checks.push({ name, identity, closed, playing });
+    report.checks.push({ name, position, identity, closed, playing });
     assert.deepEqual(
       identity,
       { row: true, head: true, close: true, col: true, hovered: true },
@@ -153,10 +142,14 @@ try {
   await probe(page, "Docked Event table", "#table-body [data-event]");
   async function openEvents() {
     await page.evaluate(() => window.__chronoscope.openAttributes(null));
-    await page.uncheck("#table-respect-filters");
+    await page.locator("#table-respect-filters").evaluate((control) => {
+      control.checked = false;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     await page.waitForSelector('.table-scroll[aria-busy="false"]');
+    assert.equal(await page.isChecked("#table-respect-filters"), false);
   }
-  async function detachedProbe(name, rowSelector) {
+  async function detachTable(rowSelector) {
     const respectFilters = await page
       .locator("#table-respect-filters")
       .isChecked();
@@ -172,7 +165,14 @@ try {
       respectFilters,
     );
     await popup.waitForSelector(rowSelector);
+    await popup.waitForFunction(() =>
+      document.documentElement.hasAttribute("data-liquid-glass"),
+    );
     await popup.waitForSelector('.table-scroll[aria-busy="false"]');
+    return popup;
+  }
+  async function detachedProbe(name, rowSelector) {
+    const popup = await detachTable(rowSelector);
     await probe(popup, name, rowSelector);
   }
   await openEvents();
@@ -207,7 +207,14 @@ try {
   await detachedProbe("Detached GIS table", "#table-body [data-gis-row]");
   await page.evaluate(() => window.__chronoscope.openAttributes(null));
   await page.waitForSelector("#table-body [data-event]");
-  const initialIds = await page
+  const filteredTable = await detachTable("#table-body [data-event]");
+  assert(await filteredTable.isChecked("#table-respect-filters"));
+  const scrollTop = await filteredTable.locator(".table-scroll").evaluate((el) => {
+    el.scrollTop = 700;
+    return el.scrollTop;
+  });
+  assert(scrollTop > 0);
+  const initialIds = await filteredTable
     .locator("#table-body [data-event]")
     .evaluateAll((rows) => rows.map((row) => row.dataset.event));
   await page.evaluate(() =>
@@ -217,7 +224,7 @@ try {
       increment_seconds: 604800,
     }),
   );
-  await page.waitForFunction(
+  await filteredTable.waitForFunction(
     (ids) =>
       JSON.stringify(
         [...document.querySelectorAll("#table-body [data-event]")].map(
@@ -235,15 +242,20 @@ try {
     apply_filter: true,
     sort_by: "time",
   });
-  const ids = await page
-    .locator("#table-body [data-event]")
-    .evaluateAll((rows) => rows.map((row) => row.dataset.event));
-  assert.deepEqual(
+  const ids = expected.events.map((event) => event.id);
+  await filteredTable.waitForFunction(
+    (ids) => JSON.stringify(Array.from(
+      document.querySelectorAll("#table-body [data-event]"),
+      (row) => row.dataset.event,
+    )) === JSON.stringify(ids),
     ids,
-    expected.events.map((e) => e.id),
+  );
+  assert.equal(
+    await filteredTable.locator(".table-scroll").evaluate((el) => el.scrollTop),
+    scrollTop,
   );
   report.checks.push({
-    name: "Filtered table continues to update during playback and matches exact Rust rows after pause",
+    name: "Filtered detached table retains scroll as rows update and matches exact Rust rows after pause",
     rows: ids.length,
   });
   assert.deepEqual(report.errors, []);

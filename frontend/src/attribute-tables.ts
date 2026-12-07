@@ -420,7 +420,7 @@ export function createAttributeTables(
     };
   }
   async function receive(state: AttributeTableState) {
-    if (state.workspace !== hooks.snapshot().workspace_id) return;
+    if (state.workspace !== hooks.snapshot().workspace_id) return false;
     receiving = true;
     try {
       current.tableSerial++;
@@ -435,6 +435,7 @@ export function createAttributeTables(
         $(".table-scroll").scrollTop = value.top;
         $(".table-scroll").scrollLeft = value.left;
       }
+      return true;
     } finally {
       receiving = false;
     }

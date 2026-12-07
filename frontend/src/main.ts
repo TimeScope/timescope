@@ -14,6 +14,7 @@ import {
   createAttributeTables,
 } from "./attribute-tables";
 import { TableWindowHost } from "./table-windows";
+import { streamTableMapBackdrop } from "./table-map-backdrop";
 import { createMapSettings } from "./map-settings";
 import { suggestTags, focusedUI } from "./focused-ai";
 import { version as appVersion } from "../package.json";
@@ -412,6 +413,7 @@ const tableWindows = new TableWindowHost(
     await refresh(false, false);
   },
   (error) => toast(String(error), true),
+  (send) => streamTableMapBackdrop(view, $(".center"), send),
 );
 async function table(
   preloaded?: any,
@@ -831,7 +833,8 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   const scopeKey = tables.currentScopeKey();
   if (scopeKey !== tables.tableScopeKey) {
     tables.tableScopeKey = scopeKey;
-    if (!tables.tableReveal) tables.resetTableScroll();
+    // The detached window owns its viewport while the workspace plays.
+    if (!tableWindows.detached && !tables.tableReveal) tables.resetTableScroll();
   }
   const requestedTablePage = tables.page;
   const requestedTableSerial = tables.tableSerial;
@@ -897,15 +900,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   await view.ready;
   await view.gis.sync((s.gis_layers || []) as GisLayer[]);
   if (!current()) return;
-  tables.tableScopeKey = JSON.stringify([
-    tables.tableRespectFilters && !gisTable.layerId ? s.filter : null,
-    tables.tableSource,
-    tables.tableRespectFilters,
-    tables.tableSort,
-    tables.tableDescending,
-    tables.tableDisplayCell,
-    tables.tableSearch,
-  ]);
+  tables.tableScopeKey = tables.currentScopeKey();
   const colorChanged =
     JSON.stringify(customEntityColors) !==
     JSON.stringify(s.scene.entity_colors || {});
@@ -1703,7 +1698,7 @@ const filterIntent = new FilterIntent<Filter>(
   (filter, revision, workspace) =>
     call("filter", { filter, expected_revision: revision, expected_workspace: workspace }),
   async () => {
-    if (tables.tableRespectFilters && !gisTable.layerId) {
+    if (!tableWindows.detached && tables.tableRespectFilters && !gisTable.layerId) {
       tableSelection.anchor = null;
       tableSelection.activeId = null;
       tables.resetTableScroll();
