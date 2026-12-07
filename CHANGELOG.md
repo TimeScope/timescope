@@ -8,6 +8,7 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 - Use Liquid Glass with live map blur in docked and detached attribute tables.
 - Keep the detached table's scroll position and preserve hover on rows that stay visible during playback, while rows continue to follow workspace filters.
+- Update `serde_json` to 1.0.157 for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
 
 ## 26.12.50 — Windows x64 and Apple Silicon macOS preview, 2026-12-05
 
