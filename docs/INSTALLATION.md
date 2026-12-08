@@ -4,6 +4,10 @@
 
 The [TimeScope 0.16.18 Windows x64 preview](https://github.com/TimeScope/timescope/releases/tag/v0.16.18) includes Square and Hexagon Density, a lockable count scale, and the Time Spectate camera fix. See its release page for the installer, checksums and local validation.
 
+## TimeScope 26.12.70 Apple Silicon Mac preview
+
+The [Mac archive](https://github.com/TimeScope/timescope/releases/download/v26.12.70/chronoscope-macos-arm64.tar.xz) includes live-map Liquid Glass for tables and the detached playback fix. Extract the complete `TimeScope` folder and copy `TimeScope.app` to Applications. This ad hoc signed, unnotarized preview may be blocked by macOS Gatekeeper. [Release notes and matching sources](https://github.com/TimeScope/timescope/releases/tag/v26.12.70) · [Mac verification](https://github.com/TimeScope/timescope/releases/download/v26.12.70/MACOS-LOCAL-VALIDATION.json) · [SHA-256 checksums](https://github.com/TimeScope/timescope/releases/download/v26.12.70/SHA256SUMS-macos-arm64.txt).
+
 ## TimeScope 26.12.50 preview
 
 The [Apple Silicon Mac archive](https://github.com/TimeScope/timescope/releases/download/v26.12.50/chronoscope-macos-arm64.tar.xz) contains `TimeScope.app` in the extracted `TimeScope` folder. Copy the app to Applications. The app is ad hoc signed and not notarized. Gatekeeper may block it. The extracted app passed local CLI, MCP, terrain rendering, and GeoTIFF workspace save and reopen on Apple Silicon. [Mac validation receipt](https://github.com/TimeScope/timescope/releases/download/v26.12.50/MACOS-LOCAL-VALIDATION.json) · [Mac SHA-256 checksums](https://github.com/TimeScope/timescope/releases/download/v26.12.50/SHA256SUMS-macos-arm64.txt).
