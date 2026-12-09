@@ -4,6 +4,8 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+- Update Calamine to 0.40.0 for [RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628.html) and retain worksheet allocation limits.
+
 ## 26.12.70 — Apple Silicon Mac preview, 2026-12-07
 
 - Use Liquid Glass with live map blur in docked and detached attribute tables.

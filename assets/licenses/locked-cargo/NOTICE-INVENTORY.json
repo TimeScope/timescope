@@ -1238,8 +1238,8 @@
   },
   {
     "name": "calamine",
-    "version": "0.37.0",
-    "archive_sha256": "c9ca341b94bc4b29e08970b1a03914fad2dfe177e2ecb67fcd6de9046004aafb",
+    "version": "0.40.0",
+    "archive_sha256": "553a225397137420dc7aac65d854e91063d61a311e642b5ab1ab65e4219418cb",
     "notices": [
       {
         "path": "LICENSE-MIT.md",
@@ -1400,6 +1400,18 @@
     "name": "cfb",
     "version": "0.14.0",
     "archive_sha256": "a347dcabdae9c31b0825fd6a8bed285ec9c2acb89c47827126d52fa4f59cece3",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "ebaac853b53fec0ed475796f533ce676912a4df9ad9d8a621fa76d5060591e10"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "cfb",
+    "version": "0.17.0",
+    "archive_sha256": "e248fafff4fe4ec504973c4f6789f29f1b5d5131f2999949abba8e661275d197",
     "notices": [
       {
         "path": "LICENSE",
@@ -10634,8 +10646,8 @@
   },
   {
     "name": "typed-path",
-    "version": "0.12.4",
-    "archive_sha256": "54ec2755506471f54baf5e4bb5499d8e510cc1caf271270e778a736bd2d7336c",
+    "version": "0.13.0",
+    "archive_sha256": "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e",
     "notices": [
       {
         "path": "LICENSE-APACHE",
@@ -12983,8 +12995,8 @@
   },
   {
     "name": "zip",
-    "version": "9.0.5",
-    "archive_sha256": "6e04976da629d3b04204ba8105b396a193af8ad2583b2c79bfb3ab8af580a11e",
+    "version": "9.1.0",
+    "archive_sha256": "2886b00003a72c4ccee3f42cfc34908d33b2508a74d827dc2a4244706475c704",
     "notices": [
       {
         "path": "LICENSE",
