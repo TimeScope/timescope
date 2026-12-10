@@ -1,4 +1,5 @@
 import { drawRaster, mercatorLimit } from "./geographic";
+import { NativeWmtsTiles, nativeWmtsLevel, nativeWmtsTileLimit } from "./wmts-native-tiles";
 /** Rust owns WMTS authentication, caching, layer opacity and composition.
  * Cesium receives local pixels, never a server URL, token or smartcard handle. */
 import {
@@ -491,7 +492,7 @@ export class CesiumResources {
   private currentRaster: Raster | undefined;
   private rasterLayers: {
     layer: ImageryLayer;
-    provider: RasterPacketImageryProvider;
+    provider: RasterPacketImageryProvider | NativeWmtsTiles;
   }[] = [];
   private baseLayer: ImageryLayer | undefined;
   private referenceVisible = true;
@@ -542,6 +543,7 @@ export class CesiumResources {
         (this.baseLayer ? 1 : 0) +
         (this.streetsLayer ? 1 : 0),
       tileCount: this.currentRaster?.tiles.length ?? 0,
+      nativeWmtsTiles: this.currentRaster?.nativeWmts ? this.currentRaster.tiles.length : 0,
       imageryRequestedTiles:
         this.rasterLayers.at(-1)?.provider.requestedTiles ?? 0,
       terrainActive: !!this.terrainProvider,
@@ -685,6 +687,27 @@ export class CesiumResources {
       this.clearRasters();
       return true;
     }
+    if (data.nativeWmts) {
+      const level = nativeWmtsLevel(data.tiles);
+      if (level !== data.nativeWmts.level || data.tiles.length > nativeWmtsTileLimit) return false;
+      const images: [number, number, HTMLImageElement][] = [];
+      if (data.tiles.some(({ data_url }) => !/^data:image\/(png|jpeg);base64,/i.test(data_url))) return false;
+      for (let index = 0; index < data.tiles.length; index += 8) {
+        const decoded = await Promise.all(data.tiles.slice(index, index + 8).map(async ({
+          request, data_url,
+        }): Promise<[number, number, HTMLImageElement]> => {
+          const image = new Image();
+          image.src = data_url;
+          await image.decode();
+          return [request.col, request.row, image];
+        }));
+        if (this.disposed || generation !== this.generation || !accept() ||
+            decoded.some(([, , image]) => image.width !== 256 || image.height !== 256)) return false;
+        images.push(...decoded);
+      }
+      this.addRaster(data, new NativeWmtsTiles(level, credit(data.attribution || "Locally cached map imagery"), images));
+      return true;
+    }
     const tiles: {
       image: HTMLCanvasElement;
       bounds: number[];
@@ -733,7 +756,10 @@ export class CesiumResources {
     }
     if (this.disposed || generation !== this.generation || !accept())
       return false;
-    const provider = new RasterPacketImageryProvider(tiles, data.attribution);
+    this.addRaster(data, new RasterPacketImageryProvider(tiles, data.attribution));
+    return true;
+  }
+  private addRaster(data: Raster, provider: RasterPacketImageryProvider | NativeWmtsTiles) {
     let insertAt = this.viewer.imageryLayers.length;
     for (let i = 0; i < this.viewer.imageryLayers.length; i++) {
       const existing = this.viewer.imageryLayers.get(i) as ImageryLayer & {
@@ -749,13 +775,13 @@ export class CesiumResources {
       provider,
       insertAt,
     );
+    layer.alpha = data.nativeWmts?.opacity ?? 1;
     this.currentRaster = data;
     this.rasterLayers.push({ layer, provider });
     // Keep previously rendered pixels below the replacement until textures load.
     while (this.rasterLayers.length > 3)
       this.removeRaster(this.rasterLayers.splice(1, 1)[0]);
     this.requestRender();
-    return true;
   }
   private retireRasters() {
     const latest = this.rasterLayers.at(-1);
@@ -771,7 +797,7 @@ export class CesiumResources {
   }
   private removeRaster(entry: {
     layer: ImageryLayer;
-    provider: RasterPacketImageryProvider;
+    provider: RasterPacketImageryProvider | NativeWmtsTiles;
   }) {
     if (this.viewer.imageryLayers.contains(entry.layer))
       this.viewer.imageryLayers.remove(entry.layer, true);

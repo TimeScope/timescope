@@ -4,7 +4,19 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+## 26.12.100 — Source update, 2026-12-10
+
+- Reuse expired WMTS imagery and capabilities during network outages, and expose Clear map cache in Maps settings.
+
+- Export selected features from a layer’s context menu into a new workspace layer.
+
 - Update Calamine to 0.40.0 for [RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628.html) and retain worksheet allocation limits.
+
+- Speed up radius selection with a spatial index and add optional GDAL reprojection for GeoTIFF overlays.
+- Show the first tiles sooner in the opt-in native WMTS renderer.
+- Add MCP SDK compatibility and cache tool descriptions to speed up tool discovery.
+- Fix Windows workspace reopening when a verified cached terrain file is still open.
+- Update release builds to Rust 1.100.1 and Node 26, and upgrade Tauri, Vite, TypeScript, and Playwright.
 
 ## 26.12.70 — Apple Silicon Mac preview, 2026-12-07
 

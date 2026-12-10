@@ -173,7 +173,7 @@ pub(crate) fn rasters(
             };
             let tiles = wms_requests(config, bounds, pixels)?
                 .into_iter()
-                .map(|request| maps.load_tile_with_ttl(request, ttl))
+                .map(|request| maps.load_tile_with_ttl(request, ttl, false))
                 .collect::<Result<_, _>>()?;
             (tiles, config.layer.clone())
         }

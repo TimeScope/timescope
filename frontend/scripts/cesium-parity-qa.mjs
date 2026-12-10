@@ -469,10 +469,19 @@ try {
     };
     v.onViewportChange = () => {};
     v.onSceneChange = () => {};
-    // Lifetime checks should not depend on software GPU frame cost. Fade rAF
-    // callbacks still run; screenshot() explicitly renders real WebGL frames.
+    // Advance the fade clock at known frame boundaries while keeping real
+    // browser frame callbacks and WebGL screenshots.
     v.viewer.useDefaultRenderLoop = false;
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const realNow = performance.now;
+    const realFrame = window.requestAnimationFrame;
+    let now = performance.now();
+    performance.now = () => now;
+    window.requestAnimationFrame = (callback) =>
+      realFrame.call(window, () => callback(now));
+    const advance = async (ms) => {
+      now += ms;
+      await new Promise(window.requestAnimationFrame);
+    };
     try {
       v.setPlayback(false);
       v.setDisplayOptions({
@@ -513,14 +522,14 @@ try {
       // shorter than the legacy fixture's two fixed 450 ms waits.
       const departure = v.diagnostics().fadeDurationsMs.departure;
       const step = departure * 0.15;
-      await wait(step);
+      await advance(step);
       await v.setData(
         points.slice(3),
         ["Afterimages"],
         [-86, 24, -83, 28],
         [epoch, epoch + 800],
       );
-      await wait(step);
+      await advance(step);
       await v.setData(
         points.slice(4),
         ["Afterimages"],
@@ -550,7 +559,7 @@ try {
       const currentOnly =
         v.pointById.size === 8 && !v.glyphById.has("persist-1");
       const image = await v.screenshot();
-      await wait(departure + 100);
+      await advance(departure + 100);
       const oldestExpired =
         !v.outgoing.some((x) => x.id === "persist-1") &&
         v.fadingTriangles.length === 0;
@@ -586,6 +595,8 @@ try {
         image,
       };
     } finally {
+      performance.now = realNow;
+      window.requestAnimationFrame = realFrame;
       v.setPlayback(false);
       v.setDisplayOptions(saved.options);
       await v.setData(

@@ -15,7 +15,6 @@ still match; a dependency update must review each affected entry.
 | Cesium Knockout/CSP | Find the global object without eval and retain the desktop CSP. | [Narrow Vite transform](../../frontend/vite.config.ts), CSP-enabled browser parity and native packaging/launch checks. |
 | Argmin token macros | Replace retired paste with pinned, reviewed pastey through manifest-only aliases. | Per-file provenance and removal gates in vendor/argmin; statistics checks. The egui migration removed Metal and its patch. |
 | Rstar nearest-neighbor heap | Remove affected heapless while retaining geographic APIs. | [Provenance, allocation tradeoff and removal gate](../../vendor/rstar/BACKPORT.md); spatial correctness and performance harness. |
-| GLib variant iteration | Retain a reviewed security backport for the supported native dependency graph. | [Advisories, full file ledger and native test commands](../../vendor/glib/BACKPORT.md). |
 
 For each dependency upgrade: inspect the upstream source, run the existing guard
 and owning regression checks, and record whether the workaround remains required.

@@ -60,6 +60,68 @@ await withLocalApp("import-layers", async ({ page, api, out, pass }) => {
   await page.locator("#gis-layer-only").click();
   await page.waitForFunction(()=>window.__chronoscope.snapshot.layers.every(l=>!l.enabled) && window.__chronoscope.snapshot.gis_layers.every(l=>l.enabled));
   pass("Show only this layer also isolates GIS layers and hides other Event/GIS layers");
+  const layerCard = (source) => page.locator(`[data-layer-source="${source}"]`);
+  const actionMenu = (text) => page.getByRole("menuitem", { name: text, exact: true });
+  const exportAction = () => actionMenu("Export Selected Features");
+  await layerCard(third).click({ button: "right" });
+  assert(await exportAction().isDisabled());
+  await actionMenu("Show only this layer").click();
+  await page.waitForFunction(
+    (source) => window.__chronoscope.snapshot.layers.find((layer) => layer.source === source)?.enabled,
+    third,
+  );
+  await layerCard(third).getByRole("button", { name: "Layer options" }).click();
+  await actionMenu("Open attribute table").click();
+  await page.locator("#table-body [data-event]").first().click();
+  await page.waitForFunction(() => window.__chronoscope.snapshot.selected_count === 1);
+  await layerCard(first).click({ button: "right" });
+  assert(await exportAction().isDisabled());
+  await page.keyboard.press("Escape");
+  await layerCard(third).click({ button: "right" });
+  await exportAction().click();
+  const eventCopy = `${third} — Selected`;
+  await layerCard(eventCopy).waitFor();
+  const exported = await api("query", { source: eventCopy, apply_filter: false });
+  assert.equal(exported.count, 1);
+  const original = (await api("query", { source: third, apply_filter: false })).events[0];
+  assert.deepEqual(exported.events[0], {
+    ...original, source: eventCopy, id: exported.events[0].id,
+  });
+  assert.notEqual(original.id, exported.events[0].id);
+  pass("Right-click exports an Event-table selection and enables only the selected layer's action");
+
+  await page.locator("#clear").click();
+  await page.waitForFunction(() => window.__chronoscope.snapshot.selected_count === 0);
+  await page.locator("#select-all").click();
+  await page.waitForFunction(() => window.__chronoscope.snapshot.selected_count > 0);
+  await layerCard(third).getByRole("button", { name: "Layer options" }).click();
+  await exportAction().click();
+  await layerCard(`${eventCopy} (2)`).waitFor();
+  pass("Ellipsis exports Events selected with Select visible and gives repeats unique names");
+
+  const gisCard = page.locator(`[data-gis-id="${gis.id}"]`);
+  await gisCard.getByRole("button", { name: "GIS layer options" }).click();
+  assert(await exportAction().isDisabled());
+  await actionMenu("Open attribute table").click();
+  await page.locator("#table-body [data-gis-row]").first().click();
+  await page.waitForFunction((id) =>
+    window.__chronoscope.snapshot.gis_layers.find((layer) => layer.id === id).selected.length === 1,
+    gis.id,
+  );
+  await gisCard.getByRole("button", { name: "GIS layer options" }).click();
+  await exportAction().click();
+  await page.getByRole("group", { name: `${gis.name} — Selected`, exact: true }).waitFor();
+  const exportedGis = (await api("gis_layers")).layers.find((layer) => layer.name === `${gis.name} — Selected`);
+  assert.deepEqual(
+    (await api("gis_table", { id: exportedGis.id })).rows,
+    (await api("gis_table", { id: gis.id })).rows,
+  );
+  await page.waitForFunction((id) => window.__chronoscope.view.gis.loaded.has(id), exportedGis.id);
+  await gisCard.click({ button: "right" });
+  await exportAction().click();
+  await page.getByRole("group", { name: `${gis.name} — Selected (2)`, exact: true }).waitFor();
+  pass("Both GIS layer menus export selected rows with geometry and attributes into rendered layers");
+
   await page.evaluate(async()=>{
     const c=window.__chronoscope;
     const result=await c.call("demo_open",{id:"flight-altitude"});

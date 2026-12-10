@@ -1,6 +1,100 @@
 use super::*;
 use crate::gis::{Feature, Layer};
+fn selected_layer_name(
+    name: &str,
+    mut exists: impl FnMut(&str) -> Result<bool, String>,
+) -> Result<String, String> {
+    let name = &name[..name.floor_char_boundary(8000)];
+    let base = format!("{name} — Selected");
+    let mut candidate = base.clone();
+    let mut index = 2;
+    while exists(&candidate)? {
+        candidate = format!("{base} ({index})");
+        index += 1;
+    }
+    Ok(candidate)
+}
+
 impl Engine {
+    pub(super) fn export_selected(&self, args: Value) -> Result<Value, String> {
+        use crate::gis::SelectionExport;
+
+        let source: String = arg(&args, "layer")?;
+        let mut state = self.state.lock().map_err(|_| "Workspace unavailable")?;
+        let exported = if args["kind"] == "gis" {
+            let layers = &mut state.project.gis_layers;
+            let layer = layers
+                .iter()
+                .find(|layer| layer.id == source)
+                .ok_or("GIS layer not found")?;
+            if layer.selected.is_empty() {
+                return Err("INVALID_ARGUMENT: select features in this layer first".into());
+            }
+            if layers.len() >= crate::gis::MAX_LAYERS {
+                return Err("RESOURCE_LIMIT: GIS layer limit is 64".into());
+            }
+            let mut copy = crate::gis::export_selected(layer, &self.data_dir)?;
+            copy.name = selected_layer_name(&layer.name, |name| {
+                Ok(layers.iter().any(|item| item.name == name))
+            })?;
+            let exported = SelectionExport {
+                name: copy.name.clone(),
+                count: copy.feature_count,
+            };
+            layers.push(copy);
+            crate::gis::validate_layers(layers)?;
+            state.project.version = state.project.version.max(5);
+            exported
+        } else {
+            let store = &mut state.store;
+            let filter = Filter {
+                selected_only: true,
+                ..Filter::default()
+            };
+            let table = store.ordered(&filter, Some(&source), "id", false)?;
+            let count = store.table_count(&table)?;
+            if count == 0 {
+                return Err("INVALID_ARGUMENT: select features in this layer first".into());
+            }
+            if store.count()?.saturating_add(count) > 50_000_000 {
+                return Err(
+                    "RESOURCE_LIMIT: export exceeds the 50 million Event workspace limit".into(),
+                );
+            }
+            let name = selected_layer_name(
+                if source.is_empty() {
+                    "Unattributed data"
+                } else {
+                    &source
+                },
+                |name| store.has_source(name),
+            )?;
+            let last_id = store.max_id()?;
+            last_id
+                .checked_add(count as u64)
+                .ok_or("Event ID capacity exhausted")?;
+            let mut id = last_id;
+            for offset in (0..count).step_by(1000) {
+                crate::operation::check()?;
+                crate::operation::report(
+                    crate::operation::Phase::Staging,
+                    crate::operation::Unit::Items,
+                    offset as u64,
+                    Some(count as u64),
+                    "Copying selected features",
+                );
+                for mut event in store.page(&table, offset, 1000)? {
+                    id += 1;
+                    event.id = id;
+                    event.source.clone_from(&name);
+                    store.insert(&event)?;
+                }
+            }
+            store.changed()?;
+            SelectionExport { name, count }
+        };
+        Ok(json!(exported))
+    }
     pub(super) fn gis_layer(&self, id: &str) -> Result<Layer, String> {
         self.state
             .lock()
@@ -60,7 +154,7 @@ impl Engine {
             &features,
         )
         .map_err(|e| e.to_string())?;
-        let mut layer = crate::gis::load(&path, &self.data_dir, None, 1.)?;
+        let mut layer = crate::gis::load(&path, &self.data_dir, None, 1., false)?;
         layer.service = Some(service);
         Ok(layer)
     }
@@ -138,6 +232,7 @@ impl Engine {
                     &self.data_dir,
                     position,
                     args["scale"].as_f64().unwrap_or(1.),
+                    args["reproject"].as_bool().unwrap_or(false),
                 )?;
                 if let Some(name) = args["name"].as_str() {
                     layer.name = name.into();

@@ -1,7 +1,7 @@
 # Windows release source and resource coverage
 
 The Windows installer uses the locked Tauri CLI, NSIS 3.13 and Tauri's
-nsis-tauri-utils 0.5.3 plugin. Exact immutable source commits, binary archive
+nsis-tauri-utils 0.6.1 plugin. Exact immutable source commits, binary archive
 hashes, retained original license hashes and per-component hashes are in
 `assets/licenses/windows-installer/PROVENANCE.json`.
 

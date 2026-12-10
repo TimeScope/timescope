@@ -25,6 +25,7 @@ try {
   const { url, api } = await connect();
   await api("preferences", {
     preferences: {
+      theme: "dark",
       basemap: "none",
       map: { ...(await api("preferences")).map, enabled: false },
       // This fixture tests the inferred position and its hover hint on the
@@ -141,6 +142,7 @@ try {
     return tooltip.style.display === "block" && /location unknown/i.test(tooltip.textContent);
   });
   await page.mouse.click(target.x, target.y);
+  await expandRightPane(page);
   await page.waitForSelector("#edit-lat");
   assert.equal(await page.inputValue("#edit-lat"), "");
   assert.equal((await api("events", { id: target.id })).events[0].lat, null);

@@ -91,6 +91,7 @@
       "subsecond-qa.mjs",
       "webmcp-disabled-qa.mjs",
       "wkt-wmts-qa.mjs",
+      "wmts-native-qa.mjs",
       "workspace-boundaries-qa.mjs",
       "cesium-parity-qa.mjs",
       "toolbar-dialogs-qa.mjs",
@@ -276,6 +277,7 @@
         "balanced-terrain-qa.mjs",
         "cesium-terrain-qa.mjs",
         "wkt-wmts-qa.mjs",
+        "wmts-native-qa.mjs",
         "map-notifications-qa.mjs",
         "maps-preferences-qa.mjs",
         "map-occlusion-qa.mjs"
@@ -402,7 +404,7 @@
       "test_data_assets.py"
     ],
     "integrity": [
-      "test_glib_backport.py",
+      "test_native_glib.py",
       "test_workarounds.py",
       "test_release_preflight.py",
       "test_rstar_backport.py",

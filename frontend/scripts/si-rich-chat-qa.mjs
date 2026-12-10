@@ -1,4 +1,4 @@
-import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Real Rust engine + two browser windows + a deterministic mock SI service.
 
@@ -237,9 +237,14 @@ try {
   report.checks.push(
     "A stale idle poll cannot overwrite a newly submitted request's working state",
   );
-  pending = context.waitForEvent("page");
-  await main.click("#si-popout");
-  popup = await pending;
+  const detachActiveChat = async () => {
+    await expandRightPane(main);
+    const popout = main.getByRole("button", { name: "Detach AI chat", exact: true });
+    await popout.waitFor({ state: "visible" });
+    const [detached] = await Promise.all([context.waitForEvent("page"), popout.click()]);
+    return detached;
+  };
+  popup = await detachActiveChat();
   await popup.waitForFunction(
     () =>
       !!document.querySelector("#si-stop") &&
@@ -258,9 +263,7 @@ try {
       !!document.querySelector("#si-stop") &&
       !document.querySelector("#si-stop").hidden,
   );
-  pending = context.waitForEvent("page");
-  await main.click("#si-popout");
-  popup = await pending;
+  popup = await detachActiveChat();
   await popup.waitForSelector("#si-prompt");
   releaseFirst();
   await popup.waitForSelector(".si-message-assistant .si-result-chart canvas");

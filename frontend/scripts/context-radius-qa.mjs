@@ -104,10 +104,10 @@ try {
   assert.equal(await page.locator("#radius-popover").count(),0);
   assert.equal((await api("snapshot")).selected_count,192);
   check("Clicking elsewhere dismisses the popup without changing selection");
-  const event = await find("event");
-  assert(event, "rendered event found");
   await expandRightPane(page);
   await page.click('[data-tab="views"]');
+  const event = await find("event");
+  assert(event, "rendered event found");
   await page.mouse.click(event.x, event.y, { button: "right" });
   await page.waitForFunction(
     (id) =>

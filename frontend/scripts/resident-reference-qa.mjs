@@ -1,9 +1,11 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { withLocalApp } from "./local-browser.mjs";
 
 await withLocalApp("resident-references", async ({page,api,out,pass})=>{
+  await holdFullGraphicsProfile(page);
   const file=path.join(out,"references.csv");
   fs.writeFileSync(file,"entity,timestamp,latitude,longitude,altitude_m,altitude_reference\n"+[
     "zero,2026-01-01,0,0,0,ellipsoid",

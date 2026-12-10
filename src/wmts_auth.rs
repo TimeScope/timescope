@@ -434,6 +434,14 @@ pub fn status(store: &AuthStore) -> Result<serde_json::Value, String> {
     )
 }
 pub fn fetch(profile: Option<&Profile>, url: &str, max: u64) -> Result<Response, String> {
+    fetch_with_status(profile, url, max).map_err(Into::into)
+}
+
+pub(crate) fn fetch_with_status(
+    profile: Option<&Profile>,
+    url: &str,
+    max: u64,
+) -> Result<Response, crate::wmts::MapTransportError> {
     if let Some(profile) = profile {
         if origin(url)? != profile.origin {
             return Err("Client identity cannot be sent to a different HTTPS origin".into());
@@ -484,9 +492,33 @@ pub fn fetch(profile: Option<&Profile>, url: &str, max: u64) -> Result<Response,
         cmd.args(["--key", &key]);
     }
     // No --location, -k, --ssl-auto-client-cert, curlrc, shell, key file or PIN.
-    cmd.args(["--write-out", "%{stderr}\n%{http_code}", "--url", url]);
+    cmd.args([
+        "--write-out",
+        "%{stderr}\n%{http_code} %{time_connect} %{time_appconnect}",
+        "--url",
+        url,
+    ]);
     let (exit, bytes, stderr) = run(cmd, max, Duration::from_secs(45))?;
+    let mut metrics = std::str::from_utf8(&stderr)
+        .ok()
+        .and_then(|text| text.lines().last())
+        .unwrap_or_default()
+        .split_whitespace();
+    let status = metrics.next().and_then(|value| value.parse::<u16>().ok());
+    let connect = metrics.next().and_then(|value| value.parse::<f64>().ok());
+    let tls = metrics.next().and_then(|value| value.parse::<f64>().ok());
     if !exit.success() {
+        // A timeout before TCP connection or after TLS completes is network I/O.
+        // Keep possible certificate/card prompts during the handshake distinct.
+        let network_timeout = exit.code() == Some(28)
+            && (connect == Some(0.0) || tls.is_some_and(|seconds| seconds > 0.0));
+        if (matches!(exit.code(), Some(5 | 6 | 7 | 18 | 52 | 55 | 56)) || network_timeout)
+            && status.is_none_or(|status| status == 0 || (200..300).contains(&status))
+        {
+            return Err(crate::wmts::MapTransportError::Unavailable(
+                "WMTS network connection unavailable".into(),
+            ));
+        }
         return Err(match exit.code() {
             Some(28) => "WMTS TLS authentication timed out; check the OS PIN prompt",
             Some(58) => "WMTS client identity unavailable; check certificate name, inserted card and middleware",
@@ -495,11 +527,7 @@ pub fn fetch(profile: Option<&Profile>, url: &str, max: u64) -> Result<Response,
             _ => "WMTS native TLS request failed; check server trust, client certificate, card PIN/cancellation and middleware",
         }.into());
     }
-    let status = std::str::from_utf8(&stderr)
-        .ok()
-        .and_then(|s| s.lines().last())
-        .and_then(|s| s.parse().ok())
-        .ok_or("Invalid OS transport HTTP status")?;
+    let status = status.ok_or("Invalid OS transport HTTP status")?;
     Ok(Response {
         status,
         bytes,

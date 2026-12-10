@@ -143,9 +143,9 @@ class PublicationCleanup(unittest.TestCase):
         from source_checks import check_plan
         from validation_suites import load_suites
         shared = check_plan(load_suites())
-        self.assertTrue(any(c['command'][-1] == 'scripts/test_glib_backport.py' for c in shared['prebuild']))
+        self.assertTrue(any(c['command'][-1] == 'scripts/test_native_glib.py' for c in shared['prebuild']))
         self.assertIn('--contracts-only', workflow)
-        guard = (ROOT/"scripts/test_glib_backport.py").read_text()
+        guard = (ROOT/"scripts/test_native_glib.py").read_text()
         self.assertIn("['cargo', 'tree', '--offline', '--locked', *args]", guard)
 
     def test_manual_workflow_is_pinned_and_bounded(self):

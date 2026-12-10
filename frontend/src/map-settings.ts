@@ -108,7 +108,7 @@ export function createMapSettings(host: Host) {
     const render = () => {
       const zoom = currentMapZoom();
       modal(
-        `${head("Map layers")}<p class="description">Bottom to top drawing order. Enable layers from any saved server. Zoom uses the standard 256-pixel Web Mercator scale; minimum is inclusive and maximum exclusive. Street imagery can cover 0–14, with aerial imagery at 14–30.</p><div class="notice">Current zoom: ${zoom.toFixed(2)} · approximately 1:${Math.round(591657527.6 / 2 ** zoom).toLocaleString()} at the equator, 96 dpi. Zoom controls visibility; the server matrix setting controls requested resolution.</div><div id="map-stack-list">${stack.map((l, i) => `<section class="map-stack-row" data-map-stack="${esc(l.id)}"><div class="row"><label class="check-row grow"><input data-map-enabled type="checkbox" ${l.config.enabled ? "checked" : ""}> ${esc(l.server_name)} · ${esc(l.config.layer)}</label><button data-map-up="${i}" title="Move layer up in drawing order" ${i === stack.length - 1 ? "disabled" : ""}>↑</button><button data-map-down="${i}" title="Move layer down in drawing order" ${i === 0 ? "disabled" : ""}>↓</button><button data-map-edit="${i}">Edit source</button><button data-map-remove="${i}" aria-label="Remove ${esc(l.name)}">×</button></div><label class="field">Layer name<input data-map-name value="${esc(l.name)}"></label><div class="modal-grid"><label class="field">Opacity / %<input data-map-opacity type="number" min="0" max="100" step="1" value="${l.opacity * 100}"></label><label class="field">Show from zoom<input data-map-min type="number" min="0" max="30" step="0.1" value="${l.min_zoom}"></label><label class="field">Hide at zoom<input data-map-max type="number" min="0" max="30" step="0.1" value="${l.max_zoom}"></label></div><small>${layerVisible(l, zoom) ? "Visible at current zoom" : "Hidden at current zoom"}${l.config.protocol === "cog" ? "" : ` · ${esc(l.config.follow_time ? "Timeline UTC day" : l.config.time || "Default date")}`}</small>${!l.config.protocol || l.config.protocol === "wmts" ? `<label class="check-row"><input data-map-follow type="checkbox" ${l.config.follow_time ? "checked" : ""}> Follow the timeline by UTC day</label>` : ""}</section>`).join("") || "<p>No map layers. Add layers using Map servers.</p>"}</div><footer><button id="stack-add">Map servers / add layer</button><span class="spacer"></span><button data-close>Cancel</button><button id="save-map-stack" class="primary">Apply layers</button></footer>`,
+        `${head("Map layers")}<p class="description">Bottom to top drawing order. Enable layers from any saved server. Zoom uses the standard 256-pixel Web Mercator scale; minimum is inclusive and maximum exclusive. Street imagery can cover 0–14, with aerial imagery at 14–30.</p><div class="notice">Current zoom: ${zoom.toFixed(2)} · approximately 1:${Math.round(591657527.6 / 2 ** zoom).toLocaleString()} at the equator, 96 dpi. Zoom controls visibility; the server matrix setting controls requested resolution.</div><div id="map-stack-list">${stack.map((l, i) => `<section class="map-stack-row" data-map-stack="${esc(l.id)}"><div class="row"><label class="check-row grow"><input data-map-enabled type="checkbox" ${l.config.enabled ? "checked" : ""}> ${esc(l.server_name)} · ${esc(l.config.layer)}</label><button data-map-up="${i}" title="Move layer up in drawing order" ${i === stack.length - 1 ? "disabled" : ""}>↑</button><button data-map-down="${i}" title="Move layer down in drawing order" ${i === 0 ? "disabled" : ""}>↓</button><button data-map-edit="${i}">Edit source</button><button data-map-remove="${i}" aria-label="Remove ${esc(l.name)}">×</button></div><label class="field">Layer name<input data-map-name value="${esc(l.name)}"></label><div class="modal-grid"><label class="field">Opacity / %<input data-map-opacity type="number" min="0" max="100" step="1" value="${l.opacity * 100}"></label><label class="field">Show from zoom<input data-map-min type="number" min="0" max="30" step="0.1" value="${l.min_zoom}"></label><label class="field">Hide at zoom<input data-map-max type="number" min="0" max="30" step="0.1" value="${l.max_zoom}"></label></div><small>${layerVisible(l, zoom) ? "Visible at current zoom" : "Hidden at current zoom"}${l.config.protocol === "cog" ? "" : ` · ${esc(l.config.follow_time ? "Timeline UTC day" : l.config.time || "Default date")}`}</small>${!l.config.protocol || l.config.protocol === "wmts" ? `<label class="check-row"><input data-map-follow type="checkbox" ${l.config.follow_time ? "checked" : ""}> Follow the timeline by UTC day</label><label class="check-row" title="Uses Cesium tiles for one standard Web Mercator layer"><input data-map-native type="checkbox" ${l.config.native_tiles ? "checked" : ""}> Use native Cesium tiles (experimental)</label>` : ""}</section>`).join("") || "<p>No map layers. Add layers using Map servers.</p>"}</div><footer><button id="stack-add">Map servers / add layer</button><span class="spacer"></span><button data-close>Cancel</button><button id="save-map-stack" class="primary">Apply layers</button></footer>`,
         true,
       );
       const capture = () => {
@@ -123,6 +123,8 @@ export function createMapSettings(host: Host) {
             ).checked;
             const follow = row.querySelector<HTMLInputElement>("[data-map-follow]");
             if (follow) stack[i].config.follow_time = follow.checked;
+            const tiles = row.querySelector<HTMLInputElement>("[data-map-native]");
+            if (tiles) stack[i].config.native_tiles = tiles.checked;
             stack[i].name = value("name");
             stack[i].opacity = Number(value("opacity")) / 100;
             stack[i].min_zoom = Number(value("min"));
@@ -203,7 +205,7 @@ export function createMapSettings(host: Host) {
     const active = mapLayers(host.preferences).filter(layer => layer.config.enabled);
     const preset = active.length === 1 && host.mapPresets.find(p => Object.keys({...p.config, ...active[0].config}).every(key => key === "enabled" || JSON.stringify((p.config as any)[key]) === JSON.stringify((active[0].config as any)[key])));
     const choice = custom ? (preset && host.preferences.basemap !== "streets" ? `preset:${preset.id}` : "custom") : host.preferences.basemap === "streets" ? "streets" : "none";
-    const html = `${head("Map")}<label class="field">Choose a map<select id="map-quick-pick"><option value="none" ${choice === "none" ? "selected" : ""}>Offline geography · no online map</option><option value="streets" ${choice === "streets" ? "selected" : ""}>Streets · OpenFreeMap</option>${host.mapPresets.map(p => `<option value="preset:${esc(p.id)}" ${choice === `preset:${p.id}` ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="custom" ${choice === "custom" ? "selected" : ""}>My configured layers</option></select></label><input id="streets-enabled" type="checkbox" hidden ${host.preferences.basemap === "streets" ? "checked" : ""}><p id="map-choice-description" class="description"></p><div class="row"><button id="custom-map-layers">Manage layers…</button><button id="custom-map-server">Add or edit a map server…</button></div>${view.resources?.status.basemapError ? `<p class="error">${esc(view.resources.status.basemapError)}</p><button id="retry-streets">Retry map</button>` : ""}<details class="map-advanced"><summary>Loading, cache and credits</summary><div class="row"><button id="basemap-cache">Loading and cache…</button><button id="basemap-credits">Map credits</button></div><p class="description">Layer order, opacity, zoom limits and server authentication are grouped in Manage layers and the server editor.</p></details><footer><button data-close>Cancel</button><span class="spacer"></span><button id="apply-basemap" class="primary">Apply</button></footer>`;
+    const html = `${head("Map")}<label class="field">Choose a map<select id="map-quick-pick"><option value="none" ${choice === "none" ? "selected" : ""}>Offline geography · no online map</option><option value="streets" ${choice === "streets" ? "selected" : ""}>Streets · OpenFreeMap</option>${host.mapPresets.map(p => `<option value="preset:${esc(p.id)}" ${choice === `preset:${p.id}` ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="custom" ${choice === "custom" ? "selected" : ""}>My configured layers</option></select></label><input id="streets-enabled" type="checkbox" hidden ${host.preferences.basemap === "streets" ? "checked" : ""}><p id="map-choice-description" class="description"></p><div class="row"><button id="custom-map-layers">Manage layers…</button><button id="custom-map-server">Add or edit a map server…</button></div>${view.resources?.status.basemapError ? `<p class="error">${esc(view.resources.status.basemapError)}</p><button id="retry-streets">Retry map</button>` : ""}<details class="map-advanced"><summary>Loading, cache and credits</summary><div class="row"><button id="basemap-cache">Loading and cache…</button><button id="basemap-credits">Map credits</button></div><button id="maps-cache-clear">Clear map cache…</button><p class="description">Layer order, opacity, zoom limits and server authentication are grouped in Manage layers and the server editor.</p></details><footer><button data-close>Cancel</button><span class="spacer"></span><button id="apply-basemap" class="primary">Apply</button></footer>`;
     if (panel) {
       panel.innerHTML = html;
       panel.querySelector(".modal-head, header")?.remove();
@@ -229,6 +231,7 @@ export function createMapSettings(host: Host) {
     on("#custom-map-server", () => wmtsMenu());
     on("#custom-map-layers", mapLayerMenu);
     on("#basemap-cache", mapCacheMenu);
+    on("#maps-cache-clear", () => confirmClearMapCache(backToMaps));
     on("#basemap-credits", () => view.showCredits());
     if (view.resources?.status.basemapError)
       on("#retry-streets", async () => {
@@ -515,6 +518,7 @@ export function createMapSettings(host: Host) {
       c = {
         protocol: "wmts",
         follow_time: false,
+        native_tiles: false,
         url: "",
         layer: "",
         matrix_set: "",
@@ -684,7 +688,7 @@ export function createMapSettings(host: Host) {
     const info = await call("wmts_access"),
       s = info.settings;
     modal(
-      `${head("Map cache and loading")}<p class="description">Previously viewed maps are saved on this computer for faster loading and offline reuse. Offline mode requires the requested imagery to be cached.</p><p class="notice">${(info.bytes / 1048576).toFixed(1)} MiB cached</p><details><summary>Cache location and details</summary><p class="mono cache-path">${esc(info.directory)}</p><p class="description">Tiles and capabilities are cached directly; no proxy, service or listening port is involved. Cache files are independent of saved workspaces.</p></details><div class="modal-grid"><label class="field">Concurrent downloads<input id="cache-concurrency" type="number" min="1" max="32" value="${s.concurrency}"></label><label class="field">Request interval<input id="cache-interval" type="number" min="0" max="60000" value="${s.request_interval_ms}"><small>Milliseconds · 0 adds no delay</small></label><label class="field">Disk cache limit<input id="cache-limit" type="number" min="0" value="${s.cache_limit_mb}"><small>MiB · 0 is unlimited</small></label><label class="field">Tile freshness<input id="cache-days" type="number" min="1" max="3650" value="${s.tile_ttl_days}"><small>Days</small></label></div><label class="check-row"><input id="cache-offline" type="checkbox" ${s.offline ? "checked" : ""}> Use cached maps only / no network access</label><p class="description">Provider terms and HTTP rate limits still apply. The optional request interval is useful for restrained testing; normal loading defaults to no delay. Cache is oldest-file evicted when over its size limit. Offline mode also permits older cached imagery.</p><button id="cache-clear">Clear cached imagery and capabilities</button><footer><button data-close>Cancel</button><span class="spacer"></span><button id="cache-save" class="primary">Save settings</button></footer>`,
+      `${head("Map cache and loading")}<p class="description">TimeScope uses previously downloaded WMTS tiles and capabilities when the network is unavailable, even after they expire.</p><p class="notice">${(info.bytes / 1048576).toFixed(1)} MiB cached</p><details><summary>Cache location and details</summary><p class="mono cache-path">${esc(info.directory)}</p><p class="description">Tiles and capabilities are cached directly; no proxy, service or listening port is involved. Cache files are independent of saved workspaces.</p></details><div class="modal-grid"><label class="field">Concurrent downloads<input id="cache-concurrency" type="number" min="1" max="32" value="${s.concurrency}"></label><label class="field">Request interval<input id="cache-interval" type="number" min="0" max="60000" value="${s.request_interval_ms}"><small>Milliseconds · 0 adds no delay</small></label><label class="field">Disk cache limit<input id="cache-limit" type="number" min="0" value="${s.cache_limit_mb}"><small>MiB · 0 is unlimited</small></label><label class="field">Tile freshness<input id="cache-days" type="number" min="1" max="3650" value="${s.tile_ttl_days}"><small>Days</small></label></div><label class="check-row"><input id="cache-offline" type="checkbox" ${s.offline ? "checked" : ""}> Use cached maps only / no network access</label><p class="description">Provider terms and HTTP rate limits still apply. The optional request interval is useful for restrained testing; normal loading defaults to no delay. Cache is oldest-file evicted when over its size limit. Cache-only mode skips network requests entirely.</p><button id="cache-clear">Clear map cache…</button><footer><button data-close>Cancel</button><span class="spacer"></span><button id="cache-save" class="primary">Save settings</button></footer>`,
       true,
     );
     on("#cache-save", async () => {
@@ -701,14 +705,20 @@ export function createMapSettings(host: Host) {
       toast("Local map loading/cache settings saved");
       await backToMaps();
     });
-    on("#cache-clear", async () => {
+    on("#cache-clear", () => confirmClearMapCache(mapCacheMenu));
+  }
+  function confirmClearMapCache(back: () => Promise<void>) {
+    modal(
+      `${head("Clear map cache?")}<p>Remove downloaded map tiles and capabilities from this computer. Previously viewed imagery will need a new download.</p><footer><button data-close>Cancel</button><span class="spacer"></span><button id="confirm-cache-clear">Clear cache</button></footer>`,
+      true,
+      back,
+    );
+    on("#confirm-cache-clear", async () => {
       await cancelMap();
       await call("wmts_cache_clear");
       host.capabilities = null;
-      toast(
-        "Map disk cache cleared; displayed imagery stays until the next load",
-      );
-      await backToMaps();
+      toast("Map cache cleared");
+      await back();
     });
   }
   return { quickPreferences, mapMenu, mapLayerMenu, mount };

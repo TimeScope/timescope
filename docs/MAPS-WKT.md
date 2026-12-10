@@ -7,16 +7,16 @@ Maps opens the Maps category in Settings. **Choose a map** offers offline geogra
 
 TimeScope fetches WMTS resources directly and keeps a private disk cache on the same computer. This is ordinary client caching, not a proxy server, and adds no listener, service, account or administrator requirement. The optional MCP/development bridges are unrelated to map caching.
 
-Open **Map servers → Cache and loading**:
+Open **Preferences → Maps → Loading, cache and credits → Loading and cache…**.
 
 - **Concurrent downloads:** default 8, adjustable 1–32. Native macOS client-auth helper IPC currently serializes requests; this setting is a worker budget, not a platform throughput guarantee.
 - **Minimum request interval:** default **0 ms**, meaning no application-imposed delay. An optional positive interval is available for restrained testing or a provider's policy. Our testing uses local fixtures/cached public imagery, or explicitly restrained public requests.
 - **Disk cache limit:** default **8192 MiB**, adjustable; **0 means unlimited disk use**. Oldest files are removed when over quota. Choose a limit appropriate for your machine.
-- **Tile freshness:** default **30 days**. Capabilities retain their one-day freshness policy. Offline mode can reuse older cached resources.
+- **Tile freshness:** default **30 days**. Capabilities are fresh for one day. When a WMTS network request fails because the connection is unavailable, TimeScope can reuse expired tiles and capabilities.
 - **Use cached maps only:** disables all map network access. A missing tile/capability reports a cache miss; it does not quietly go online.
-- **Clear cache:** removes downloaded resources from this computer. It does not modify events or projects.
+- **Clear map cache…** removes downloaded imagery and capabilities from this computer. Use it from the Maps section or the Loading and cache dialog.
 
-The cache is separate from `.chronoscope` workspace files. View the desired area/layer/date online to populate it, then use cache-only mode to revisit that same coverage. Selecting another matrix level, layer, style, date, URL or identity may need different cache entries. Offline mode does not synthesize absent detail. Authentication scopes remain isolated; PINs/private keys are not cached. Respect providers' licensing and offline-cache terms.
+The cache is separate from `.chronoscope` workspace files. View the desired area, zoom level and imagery date online to populate the cache. Saved workspaces reuse this local cache when reopened. Selecting another matrix level, layer, style, date, URL or identity may need different cache entries. Offline mode does not synthesize absent detail. Authentication scopes remain isolated; PINs/private keys are not cached. Respect providers' licensing and offline-cache terms.
 
 ## Full requested WMTS coverage
 

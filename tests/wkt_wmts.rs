@@ -477,3 +477,143 @@ fn real_usgs_arcgis_mixed_png_jpeg_format_plans_without_format_rewriting() {
     config.format = "image/svg+xml".into();
     assert!(wmts::plan(&caps, &config, [-122.45, 36.75, -122.35, 36.83], Some(8)).is_err());
 }
+
+#[test]
+fn reopened_workspace_reuses_expired_wmts_capabilities_and_tiles_during_an_outage() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let service_url = format!("http://{address}/caps.xml");
+    let document = |title: &str| {
+        format!(
+            r#"<Capabilities><ServiceIdentification><Title>{title}</Title></ServiceIdentification><Contents>
+        <Layer><Identifier>fixture</Identifier><Title>Fixture</Title><Format>image/png</Format>
+        <Style isDefault="true"><Identifier>default</Identifier></Style>
+        <TileMatrixSetLink><TileMatrixSet>grid</TileMatrixSet></TileMatrixSetLink>
+        <ResourceURL format="image/png" resourceType="tile" template="http://{address}/tile/{{TileMatrix}}/{{TileRow}}/{{TileCol}}"/>
+        </Layer><TileMatrixSet><Identifier>grid</Identifier><SupportedCRS>EPSG:3857</SupportedCRS>
+        <TileMatrix><Identifier>world</Identifier><ScaleDenominator>559082264.0287178</ScaleDenominator>
+        <TopLeftCorner>-20037508.342789244 20037508.342789244</TopLeftCorner>
+        <TileWidth>256</TileWidth><TileHeight>256</TileHeight><MatrixWidth>1</MatrixWidth><MatrixHeight>1</MatrixHeight>
+        </TileMatrix></TileMatrixSet></Contents></Capabilities>"#
+        )
+    };
+    let first = document("Original WMTS service");
+    let updated = document("Refreshed WMTS service");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(1, 1)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let server = std::thread::spawn(move || {
+        for (path, status, bytes) in [
+            ("/caps.xml", "200 OK", first.into_bytes()),
+            ("/tile/world/0/0", "200 OK", png.into_inner()),
+            ("/caps.xml", "403 Forbidden", vec![]),
+            ("/caps.xml", "200 OK", updated.into_bytes()),
+        ] {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0; 4096];
+            let len = stream.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..len]);
+            assert!(request.starts_with(&format!("GET {path} ")), "{request}");
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                bytes.len()
+            )
+            .unwrap();
+            stream.write_all(&bytes).unwrap();
+        }
+    });
+    let e = engine(dir.path());
+    let map = MapConfig {
+        url: service_url.clone(),
+        enabled: true,
+        ..config()
+    };
+    let raster_args = |map| json!({"config":map,"bounds":[-10,-10,10,10],"level":0});
+    e.invoke("preferences", json!({"preferences":{"map":map}}))
+        .unwrap();
+    let online = e.invoke("wmts_rasters", raster_args(json!(map))).unwrap();
+    assert_eq!(online["tiles"][0]["cache_hit"], false);
+    let workspace = dir.path().join("cached-map.timescope");
+    e.invoke("save", json!({"path":workspace})).unwrap();
+    let expire = || {
+        let past = std::time::SystemTime::now() - Duration::from_secs(31 * 86400);
+        for file in std::fs::read_dir(dir.path().join("wmts-cache")).unwrap() {
+            std::fs::File::options()
+                .write(true)
+                .open(file.unwrap().path())
+                .unwrap()
+                .set_modified(past)
+                .unwrap();
+        }
+    };
+    expire();
+    let cap_args = json!({"url":service_url});
+    assert!(e
+        .invoke("wmts_capabilities", cap_args.clone())
+        .unwrap_err()
+        .contains("403"));
+    assert_eq!(
+        e.invoke("wmts_capabilities", cap_args).unwrap()["title"],
+        "Refreshed WMTS service"
+    );
+    server.join().unwrap(); // Close the listener to simulate a refused connection.
+    expire();
+    drop(e);
+
+    let reopened = engine(dir.path());
+    reopened.invoke("open", json!({"path":workspace})).unwrap();
+    let prefs = reopened.invoke("preferences", json!({})).unwrap();
+    assert_eq!(prefs["map"]["url"], service_url);
+    assert_eq!(
+        reopened.invoke("wmts_access", json!({})).unwrap()["settings"]["offline"],
+        false
+    );
+    let args = raster_args(prefs["map"].clone());
+    let stale = reopened.invoke("wmts_rasters", args.clone()).unwrap();
+    assert_eq!(stale["attribution"], "Refreshed WMTS service");
+    assert_eq!(stale["tiles"][0]["cache_hit"], true);
+    assert_eq!(
+        stale["tiles"][0]["data_url"],
+        online["tiles"][0]["data_url"]
+    );
+    assert_eq!(
+        reopened.invoke("wmts_cache_clear", json!({})).unwrap()["bytes"],
+        0
+    );
+    assert!(reopened.invoke("wmts_rasters", args).is_err());
+}
+
+#[test]
+fn clear_map_cache_does_not_repopulate_from_an_in_flight_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = wmts::TileService::new(dir.path().join("cache")).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (began, request) = std::sync::mpsc::channel();
+    let (send, resume) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            assert!(stream.read(&mut [0; 4096]).unwrap() > 0);
+            began.send(()).unwrap();
+            resume.recv_timeout(Duration::from_secs(5)).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntile")
+                .unwrap();
+        });
+        let download =
+            scope.spawn(|| service.fetch(&format!("http://{address}/tiles"), 1024, Duration::ZERO));
+        request.recv_timeout(Duration::from_secs(5)).unwrap();
+        service.clear_cache().unwrap();
+        send.send(()).unwrap();
+        assert_eq!(download.join().unwrap().unwrap().0, b"tile");
+    });
+    assert_eq!(service.cache_info().unwrap()["bytes"], 0);
+    assert_eq!(service.cache.read_dir().unwrap().count(), 0);
+}

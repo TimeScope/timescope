@@ -51,158 +51,158 @@
   },
   {
     "name": "@esbuild/aix-ppc64",
-    "version": "0.25.12",
-    "archive_sha256": "6f36448f31d26425773b80985184f3bfb5661acede70c503b201c823836a10e8",
+    "version": "0.28.2",
+    "archive_sha256": "df7900ab960d4eb54ac3d9a1fa21a604416985017cf0398132def352014225eb",
     "notices": []
   },
   {
     "name": "@esbuild/android-arm",
-    "version": "0.25.12",
-    "archive_sha256": "5aea75886f091b07287ac357a492bcbbf633532381b31ba71611955faada3c7e",
+    "version": "0.28.2",
+    "archive_sha256": "1723a8da8ceec6f6900616d00ac068e705c0348587400d0ca80ea4daa87a4183",
     "notices": []
   },
   {
     "name": "@esbuild/android-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "9cb49d434b501e232ec60de75d2bc7e0206477cdc7f38f5f1a8b531ab77e6921",
+    "version": "0.28.2",
+    "archive_sha256": "faf07e1f4ffd327051edaa982cceacff8a15138d4b7cdaa91064a1f0fe6f0943",
     "notices": []
   },
   {
     "name": "@esbuild/android-x64",
-    "version": "0.25.12",
-    "archive_sha256": "1b1fb12cc646f4b641503116c52d9503ba479f00f8eeba3553e5045fd5b3e808",
+    "version": "0.28.2",
+    "archive_sha256": "2f5c6be83dea93c0fa8a7b46590c9c8db229b2463ea35aa4626ef2658b7e657b",
     "notices": []
   },
   {
     "name": "@esbuild/darwin-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "2e0d011f852e45046ca5c107db54cfc56338f77aca49d227a063696d958451d7",
+    "version": "0.28.2",
+    "archive_sha256": "1980cde09749094452b20d36ff267585ccb3f72749c7bc97291cd9996ccf5a2a",
     "notices": []
   },
   {
     "name": "@esbuild/darwin-x64",
-    "version": "0.25.12",
-    "archive_sha256": "bf56cdf7b330a8605395ee13de805c784c7346d0802c7cced8490b4bfac2291a",
+    "version": "0.28.2",
+    "archive_sha256": "abb6a7a895aaf2cc0df36fecc3bf0042479ffec51a643a056d54e9109f27db55",
     "notices": []
   },
   {
     "name": "@esbuild/freebsd-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "3d140ffd2d7e3d8f747a9dcb8abdbec9505ab795ba6e55a8a9dd4f23378c5d31",
+    "version": "0.28.2",
+    "archive_sha256": "a3269361bfc571ebf6b8361b7a0cac290b23aed8332be81c322d52289ce2cdce",
     "notices": []
   },
   {
     "name": "@esbuild/freebsd-x64",
-    "version": "0.25.12",
-    "archive_sha256": "8bf2618e0ff33e342c68f5c9f56dde969551daaea3c89dd30d5859abe066b2a2",
+    "version": "0.28.2",
+    "archive_sha256": "53e57271b5fc7ab39312b906d3ff84d0633cfd067332f740e4b6f1f46803fb8a",
     "notices": []
   },
   {
     "name": "@esbuild/linux-arm",
-    "version": "0.25.12",
-    "archive_sha256": "318df2dc59ce5d2f0768fb0721fdcf20e639e2cd9d47765c6ddf4ae36f4a1142",
+    "version": "0.28.2",
+    "archive_sha256": "bdf99344430174119a1403803b4400d1cb93340b6f8fad2433c7cd55841ad327",
     "notices": []
   },
   {
     "name": "@esbuild/linux-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "d5e01d210e026823d559e2b82554cdcdab6fd87c4a57b519b392ef183c1f87fd",
+    "version": "0.28.2",
+    "archive_sha256": "a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec931596",
     "notices": []
   },
   {
     "name": "@esbuild/linux-ia32",
-    "version": "0.25.12",
-    "archive_sha256": "d9a45a87621f08f3be3017c95283fb5e4f48bdb3808daedd7c57c755a9c9f83b",
+    "version": "0.28.2",
+    "archive_sha256": "47540b6a8fce26aac6559630dc232f83fe20642e87f1f1fab47512f0ea425084",
     "notices": []
   },
   {
     "name": "@esbuild/linux-loong64",
-    "version": "0.25.12",
-    "archive_sha256": "45bee0343b63121ca9ff6e424bada69711bf959bcb649a81c2c0ac9c22ad91fb",
+    "version": "0.28.2",
+    "archive_sha256": "5f043a3f0e6180956d8cf4731b90858fec365c42fab4c1fada75085c4a94fdb9",
     "notices": []
   },
   {
     "name": "@esbuild/linux-mips64el",
-    "version": "0.25.12",
-    "archive_sha256": "0840450dc4fe6b79cf2390c627f111c61b04266d9b5f0f7b0f291071a70a4825",
+    "version": "0.28.2",
+    "archive_sha256": "c2a97154b4b7fb29567d56b3f26b10097c0582bf7fc224dd361eac8095327696",
     "notices": []
   },
   {
     "name": "@esbuild/linux-ppc64",
-    "version": "0.25.12",
-    "archive_sha256": "1cd2f06d19e650b31d01474f82d72ff0a2cd4b15e901a83c22e9678c7958a10a",
+    "version": "0.28.2",
+    "archive_sha256": "41f0068aaaf6d444bdb5238430ccbaa7912ae769127576f90cd4c2adb2f1ca07",
     "notices": []
   },
   {
     "name": "@esbuild/linux-riscv64",
-    "version": "0.25.12",
-    "archive_sha256": "64738a7389ebf341216c634916d8eef90f0cf57636f8de2c117f7ee89fdefa91",
+    "version": "0.28.2",
+    "archive_sha256": "1b3108c646b20581440993de33d2cfd8939aafc1933d62db211ed609da5066c6",
     "notices": []
   },
   {
     "name": "@esbuild/linux-s390x",
-    "version": "0.25.12",
-    "archive_sha256": "35818fadf6809a5617d8533c2f91d2e321daeaf445729274d22213e831895bc7",
+    "version": "0.28.2",
+    "archive_sha256": "fb2faced3739cf64c755d64aee53cbe15f50aedaeb7a625ee63d29a8f58d187d",
     "notices": []
   },
   {
     "name": "@esbuild/linux-x64",
-    "version": "0.25.12",
-    "archive_sha256": "f7efc127658a108dcda9d4210b01804ee8f5d6b3acbd6d63f20aa51d3b50bd5f",
+    "version": "0.28.2",
+    "archive_sha256": "9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6",
     "notices": []
   },
   {
     "name": "@esbuild/netbsd-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "f746c1aa0f4dc86c6484dae61114ecc9155327cd4a1b0e9d234e32bc7a018858",
+    "version": "0.28.2",
+    "archive_sha256": "8b0a5553e22db99b73f9620038f5e7bf06ba4b2509e1bb540d822f64a35d1f4c",
     "notices": []
   },
   {
     "name": "@esbuild/netbsd-x64",
-    "version": "0.25.12",
-    "archive_sha256": "d706a08a052577e74474036f51604b9c19dff434c1e14b8465ccd452fb225f95",
+    "version": "0.28.2",
+    "archive_sha256": "caf02fee8a2332d26af62d0a0c53abc35a42de5bcb968d9b94986b2c00c94f95",
     "notices": []
   },
   {
     "name": "@esbuild/openbsd-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "ad09e31e1a86a5a12fd57304acc7472e59a55ae05385b1770e24b3a3670f7f99",
+    "version": "0.28.2",
+    "archive_sha256": "7c03d85f4f182de6e38cd6335263e89230f7fb72e4a23cd9d73da4357d18c1a0",
     "notices": []
   },
   {
     "name": "@esbuild/openbsd-x64",
-    "version": "0.25.12",
-    "archive_sha256": "0ce2f4f74522d3b09e249a1ee240179bde15766660a43b772a60cba4781e300b",
+    "version": "0.28.2",
+    "archive_sha256": "0dd9cf7fdb29b09cad6d2b191244adcd165444ec25d12ccbe098067d5a6d2ebf",
     "notices": []
   },
   {
     "name": "@esbuild/openharmony-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "79828e6d55f5155ca81e55e04717aecb9125fd8b5202ba8b6e9e78cc8943a62d",
+    "version": "0.28.2",
+    "archive_sha256": "0f1cb63fd9beb4d6cda70c0976e168cdd4f1ceb056b918a83607bb41516ab397",
     "notices": []
   },
   {
     "name": "@esbuild/sunos-x64",
-    "version": "0.25.12",
-    "archive_sha256": "6b2185ee71e7102c4ab07247769afb6ab84c8e550a51c65324f1455844183e3f",
+    "version": "0.28.2",
+    "archive_sha256": "86353429e0f040280094dae3073ac1ee9310545b532e1c34a1a3617e4608b9e4",
     "notices": []
   },
   {
     "name": "@esbuild/win32-arm64",
-    "version": "0.25.12",
-    "archive_sha256": "01979ffafb4bb6a63d824cd57ed76bd257d1e3eed804c3e47fdfd80005dcfa66",
+    "version": "0.28.2",
+    "archive_sha256": "b3cffeaa165134f7da679c8619266953afd5f41641a254615a57e757f67c7336",
     "notices": []
   },
   {
     "name": "@esbuild/win32-ia32",
-    "version": "0.25.12",
-    "archive_sha256": "a0b88687c8262d88922c08f9aa70f5a8d2d5bf38309046a1b718fc8eb7ad4872",
+    "version": "0.28.2",
+    "archive_sha256": "e05a9b0cb0c9c6facfb02222d00064dd37baf5c1163f6c0eea936cb93f87a011",
     "notices": []
   },
   {
     "name": "@esbuild/win32-x64",
-    "version": "0.25.12",
-    "archive_sha256": "c77076b48f96323cae6257bd515e5ea96ecf38ab8f7fa34364d4fc4ae5905b74",
+    "version": "0.28.2",
+    "archive_sha256": "7286c3611b6f1f4c4d9ec90adcbc478407ff0d28ead96567f361d53e67613e19",
     "notices": []
   },
   {
@@ -305,160 +305,127 @@
     ]
   },
   {
-    "name": "@napi-rs/lzma-linux-x64-gnu",
-    "version": "1.5.1",
-    "archive_sha256": "e69ca2a96510be330953f5b04b1d74617e7ce5d4487db4876c4b02b8364ef7e7",
+    "name": "@oxc-project/types",
+    "version": "0.161.0",
+    "archive_sha256": "87367a71ea639bb1a55dd16f4a1c94c83ec4e08ec0b45c024a114e783a929350",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3"
+      }
+    ]
+  },
+  {
+    "name": "@rolldown/binding-android-arm-eabi",
+    "version": "1.4.0",
+    "archive_sha256": "e4a24ae966dfe5eabce23281be428eda710502fda1fbe1610962e2cd9461962f",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-android-arm-eabi",
-    "version": "4.64.6",
-    "archive_sha256": "088b39bfb4004f7ffae3cf6fe535c8aead0dfc418ddcb94c9126d8bf3c219362",
+    "name": "@rolldown/binding-android-arm64",
+    "version": "1.4.0",
+    "archive_sha256": "57be15bda1d85b85ce1ea511fd0b98b77f59108b77e9336179a3056d37460b3f",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-android-arm64",
-    "version": "4.64.6",
-    "archive_sha256": "777f4a00e597a179ab4192beb4f6a69a542abe2f46575fe2cf36fd49bc7e6569",
+    "name": "@rolldown/binding-darwin-arm64",
+    "version": "1.4.0",
+    "archive_sha256": "48e29b2522669b159d0d92dc19bfbd10b98b06fcc99c3b998892c8bf1eb5d9a9",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-darwin-arm64",
-    "version": "4.64.6",
-    "archive_sha256": "f9f5421ffdfe4fc7e466103e6d3fc0c681c075b9106efa5769a16aa6c1766502",
+    "name": "@rolldown/binding-darwin-x64",
+    "version": "1.4.0",
+    "archive_sha256": "3a49a336b2878e5a5b9d6539a65372c6548717b276347a5dd7f57522fdc1f6bd",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-darwin-x64",
-    "version": "4.64.6",
-    "archive_sha256": "65b5d15a6f50a5a0d1f845a15f6cc3769d448a76ddef9b9076f691b80614430f",
+    "name": "@rolldown/binding-freebsd-x64",
+    "version": "1.4.0",
+    "archive_sha256": "81d708ab46cf4f935c1d22bb0b903eab081a77b45189863deddd94b721fbe596",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-freebsd-arm64",
-    "version": "4.64.6",
-    "archive_sha256": "307225adaf0047bb8d4914ad1db1833e443bad3531539b9fa6a50045fb3a7794",
+    "name": "@rolldown/binding-linux-arm-gnueabihf",
+    "version": "1.4.0",
+    "archive_sha256": "85f59fbeeb034d771fffca7f36b020c8c478b22a82375b04c76809a0c47f892c",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-freebsd-x64",
-    "version": "4.64.6",
-    "archive_sha256": "91694a445585b128e84a0ad3cd3dce548cd2a25cdf9d3070fa36e9e7d4f090b5",
+    "name": "@rolldown/binding-linux-arm64-gnu",
+    "version": "1.4.0",
+    "archive_sha256": "5a5c736953c11f1c5b6c5a9f726a710e01450d734b40dd79970a629c47130ace",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-arm-gnueabihf",
-    "version": "4.64.6",
-    "archive_sha256": "11abd63ead064b8b637d870ab498fe0e0c833335330d6a61ff94feedd4c679c6",
+    "name": "@rolldown/binding-linux-arm64-musl",
+    "version": "1.4.0",
+    "archive_sha256": "8b13bfe390e75b63f3e0f265feea857cef60fcf38d708b51e7ac8e68aaaffb85",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-arm-musleabihf",
-    "version": "4.64.6",
-    "archive_sha256": "024ca3b21717ae090c148a1a302e036c026c90c9706065b94f979d7b340a568d",
+    "name": "@rolldown/binding-linux-ppc64-gnu",
+    "version": "1.4.0",
+    "archive_sha256": "2e66828f1792955b71df3953297cb5196c0c79932a6a8284d64b15aa2988ffcb",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-arm64-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "2d9e012bc3da8708fe48788c5f65f0b592dc9f0556f1049f8c490e4e10f0d4e6",
+    "name": "@rolldown/binding-linux-s390x-gnu",
+    "version": "1.4.0",
+    "archive_sha256": "79dc494711edaaac00936c49df2f04b337fd5eff7191ce4af484529a33c6e50d",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-arm64-musl",
-    "version": "4.64.6",
-    "archive_sha256": "f1a93181d672b9bf388e455f9316fedb876a5c1a4afeb65e140c7a3cc0596dcc",
+    "name": "@rolldown/binding-linux-x64-gnu",
+    "version": "1.4.0",
+    "archive_sha256": "14cfdd6598724575571af8bc4a5c7a0caeb29376b90e294af45ca1989bd0b6ba",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-loong64-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "a907ba7765e5f39dbfb5fde47aa0e97c421ec8bb6bec37229b467612167d5d1e",
+    "name": "@rolldown/binding-linux-x64-musl",
+    "version": "1.4.0",
+    "archive_sha256": "2bb40d00d51c18b65ba2243948c0aad21cb748793765040ae9a6a4c8a533a8f5",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-loong64-musl",
-    "version": "4.64.6",
-    "archive_sha256": "14d7c2b7e1f9c6b9392a9b22e8926d62c811d1e512a78e76ced1c58c9a9a340e",
+    "name": "@rolldown/binding-openharmony-arm64",
+    "version": "1.4.0",
+    "archive_sha256": "3f07c828d454ad0bb3d3b3cc69cfb1bf3b1762bcbae6ce2d0155967157994d99",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-ppc64-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "46acda96fd5a28fabfd1815578ff7873665be77f25dfed23bb99f0f739828d8e",
+    "name": "@rolldown/binding-wasm32-wasi",
+    "version": "1.4.0",
+    "archive_sha256": "7cac3ebfe510e6380e37b991051f2e00ca40067a20c6861f6f5feffde7cc029a",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
+      }
+    ]
+  },
+  {
+    "name": "@rolldown/binding-win32-arm64-msvc",
+    "version": "1.4.0",
+    "archive_sha256": "0466b35b3bf0ba7eaa90548c1c42dbd06bedc3364c7c23a477ccc772c02179ec",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-ppc64-musl",
-    "version": "4.64.6",
-    "archive_sha256": "19e679678a5f7a0f756fc52599b89502cc69964f63e532e65998bb0a471d8a0f",
+    "name": "@rolldown/binding-win32-x64-msvc",
+    "version": "1.4.0",
+    "archive_sha256": "9bbe8aedc80a2d9307443292115e11bcb42508671198a58f22c2b88f09246e21",
     "notices": []
   },
   {
-    "name": "@rollup/rollup-linux-riscv64-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "90becffb0179b72161ca343d6c648744059882ae4238736d466589729e46cdb1",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-linux-riscv64-musl",
-    "version": "4.64.6",
-    "archive_sha256": "27d0abebb05da2c8dcc2f5ac6b268dc4fde83878eca0d914ee5d16203e120396",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-linux-s390x-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "d068ed39adf2070ccbaa2f00b8497104527532a8a7c6bf5580b65ee11f78470c",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-linux-x64-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "c85933881e9463e90175f3be21339821a57be2f49aea0ec413f053c6a2e467cd",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-linux-x64-musl",
-    "version": "4.64.6",
-    "archive_sha256": "242f23f80e73cdb99f8cf0a4ad94847b429fe09bee758e6227e4d95b6291af0f",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-openbsd-x64",
-    "version": "4.64.6",
-    "archive_sha256": "5a4053a0466938619af2abc6e5a582d284a8d6512cd83376809ae8ab6bc55843",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-openharmony-arm64",
-    "version": "4.64.6",
-    "archive_sha256": "a749542cf7a6ee10aaa63da189ea9e01298569d60d8325c8c0c5d444e7adc531",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-win32-arm64-msvc",
-    "version": "4.64.6",
-    "archive_sha256": "d2fd06991980d1c4c11f133003eb46383583e017d56a6d10d6e7897e545928b0",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-win32-ia32-msvc",
-    "version": "4.64.6",
-    "archive_sha256": "44474f1369514043b72ba88347c5291641ad8be9c4194d661665ca4c63794694",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-win32-x64-gnu",
-    "version": "4.64.6",
-    "archive_sha256": "4de017299334d1802b37c881387f02980b4f186c3c8a16efddf513bae64d97fb",
-    "notices": []
-  },
-  {
-    "name": "@rollup/rollup-win32-x64-msvc",
-    "version": "4.64.6",
-    "archive_sha256": "d2d798f80102ecc2cafa2eba12ddb58995d84d1802c187a94427735188bcd8d5",
-    "notices": []
+    "name": "@rolldown/pluginutils",
+    "version": "1.1.2",
+    "archive_sha256": "1705b7ef154c758e2251e74f38f38cc6f7537291014c12b059fdc7c3fc9b37f5",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "e1919b3b98b8bf6c1b99fcc60a0ed46027c97ac947432e1278446c9606f50161"
+      }
+    ]
   },
   {
     "name": "@spz-loader/core",
@@ -473,8 +440,8 @@
   },
   {
     "name": "@tauri-apps/api",
-    "version": "2.12.4",
-    "archive_sha256": "ea354409df3dcc473395111a5f6bf0031c8444cf827604515169aa3af5e9357a",
+    "version": "2.13.0",
+    "archive_sha256": "dbbce04799b538787cf77199b12f0bb67ff454e3ae72116fd463d74d0a914506",
     "notices": [
       {
         "path": "package/LICENSE-APACHE-2.0",
@@ -483,32 +450,88 @@
       {
         "path": "package/LICENSE-MIT",
         "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
-      },
-      {
-        "path": "package/LICENSE.spdx",
-        "sha256": "5e834fe9788c524210deda859c46a550ffa5aa0cba9ea0572f0d81120e97c008"
       }
     ]
   },
   {
     "name": "@tauri-apps/cli",
-    "version": "2.12.4",
-    "archive_sha256": "08613005b02f312eb7d3563e32c95b7eae3e5481e2169f5222f080a26fbb7447",
+    "version": "2.13.0",
+    "archive_sha256": "045adb1463fbe88cba468c32dc5cb8e9a33b39c5a8b62a030ae4b01fededcc3c",
     "notices": [
-      {
-        "path": "package/LICENSE-MIT",
-        "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
-      },
       {
         "path": "package/LICENSE-APACHE-2.0",
         "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      },
+      {
+        "path": "package/LICENSE-MIT",
+        "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
       }
     ]
   },
   {
     "name": "@tauri-apps/cli-darwin-arm64",
-    "version": "2.12.4",
-    "archive_sha256": "dd2f29df11547a231352815cab38d5d626cd32dafa669e3e027a76419e71d59f",
+    "version": "2.13.0",
+    "archive_sha256": "e901cb42708c203679ad9bfcb24add766c1e288418d4d2adf6b9dfc32dfc4b15",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-darwin-x64",
+    "version": "2.13.0",
+    "archive_sha256": "c58d1d7805e262bc9a8bb6a3895bed5daa777eaf9bdf4acc7bf3dd898f0aa0a2",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-linux-arm-gnueabihf",
+    "version": "2.13.0",
+    "archive_sha256": "b23311f59cf1ff6a71c48381a3e06bfc287084244c66b76051d3c786881fce4e",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-linux-arm64-gnu",
+    "version": "2.13.0",
+    "archive_sha256": "1eb00a7d12dabf14bed395dfd9aeb81d7a9cfb5a5d72724571e0f064a385ecf8",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-linux-arm64-musl",
+    "version": "2.13.0",
+    "archive_sha256": "745edf0c926dcdcba1c68f683db9abaf12944f5fcbd2d85387eaae144d199cbf",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-linux-riscv64-gnu",
+    "version": "2.13.0",
+    "archive_sha256": "93bbb37f680d7ddd860c10dc6fd5d591885b07941525d950ec5464218b7543dc",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-linux-x64-gnu",
+    "version": "2.13.0",
+    "archive_sha256": "1b2cb766d4d1ddc5ee6e5cd1e28ac20180ab8f00f9fe7d372ddb43094c208ec5",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-linux-x64-musl",
+    "version": "2.13.0",
+    "archive_sha256": "53f93a3534b6dfd05fa337a2b7c138ca177086a7652022233402833e50ed3c40",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-win32-arm64-msvc",
+    "version": "2.13.0",
+    "archive_sha256": "c79cf92ad8fd9a916f11faf476c3977394dfdf3d8467322044e7237f508bada2",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-win32-ia32-msvc",
+    "version": "2.13.0",
+    "archive_sha256": "31f85cab9a438de2a619f35c56372908761b60bd8d5fd915ab751ee53807daf4",
+    "notices": []
+  },
+  {
+    "name": "@tauri-apps/cli-win32-x64-msvc",
+    "version": "2.13.0",
+    "archive_sha256": "4b2dfe24538c94b13d47d3758c88d0a2769989c0e816169be5df808d8cd9f3e9",
     "notices": []
   },
   {
@@ -530,17 +553,6 @@
       {
         "path": "package/LICENSE",
         "sha256": "c95fecd88f2709bfc34e4d1f1ccc36d17048990e6ba26c283cfecdef0432936b"
-      }
-    ]
-  },
-  {
-    "name": "@types/estree",
-    "version": "1.0.9",
-    "archive_sha256": "ec8f3c0dfb21497db5a3480c45a6cf6f9b18d3b337b2ea4d03e3ef2a9c2bb358",
-    "notices": [
-      {
-        "path": "estree/LICENSE",
-        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       }
     ]
   },
@@ -567,6 +579,17 @@
     ]
   },
   {
+    "name": "@types/semver",
+    "version": "7.8.0",
+    "archive_sha256": "0f63d46ba01bcfd915a9df03502107bc97b09864dafea2c618742b4e8e6987e8",
+    "notices": [
+      {
+        "path": "semver/LICENSE",
+        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      }
+    ]
+  },
+  {
     "name": "@types/trusted-types",
     "version": "2.0.7",
     "archive_sha256": "28521d6d9bcb45f9527cf45b9346e9e2142e81b17c6518229973df04044941d3",
@@ -574,6 +597,306 @@
       {
         "path": "trusted-types/LICENSE",
         "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-aix-ppc64",
+    "version": "7.0.2",
+    "archive_sha256": "b6e558bbdc9206b7b99f6f4f4ce4fa4f6157640ab580cc7d563703767d43d8cc",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-darwin-arm64",
+    "version": "7.0.2",
+    "archive_sha256": "902e2fe1cf0799198ef902c6b8c310a450fef629a6baba41d45641ef75c04ebd",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-darwin-x64",
+    "version": "7.0.2",
+    "archive_sha256": "eba158cb54050f723d5ff781438f33de5640054440bb4f2bd170cfe9bc2eb551",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-freebsd-arm64",
+    "version": "7.0.2",
+    "archive_sha256": "42d23a91be92d7e761cc808b10c34430f1f5f6cb6dc9c594e832fdf7d65d4c5b",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-freebsd-x64",
+    "version": "7.0.2",
+    "archive_sha256": "d982b0db967346becc4ccbc8cdac69e0335995c419bf129616e18a87832edb8c",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-arm",
+    "version": "7.0.2",
+    "archive_sha256": "33a15a7badb207a38957373c410b970319baac8960109232ab64502497caea06",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-arm64",
+    "version": "7.0.2",
+    "archive_sha256": "c83d931ac9dd7549cde6e71246aa9d6a9812843023df3e277fe3b5dcf41dd0ea",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-loong64",
+    "version": "7.0.2",
+    "archive_sha256": "4d0a2d19f0563df4d12b1e4197a5aefc9827b2977aa48282e7647926085d3c1f",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-mips64el",
+    "version": "7.0.2",
+    "archive_sha256": "6743a786c65e33b5b17d34bd9f2a66446dce95dc028cf21b6e6a975e7f576352",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-ppc64",
+    "version": "7.0.2",
+    "archive_sha256": "8c30ad95ff40cff8bba2ab294abde3bfee6fa12b2b649f80ec90ef3188842db1",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-riscv64",
+    "version": "7.0.2",
+    "archive_sha256": "b5afba89cef6c1c9e6142893018fdbd04183abe1e281a710fe31bb9578d2dc72",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-s390x",
+    "version": "7.0.2",
+    "archive_sha256": "badc50ce68cd84c462fcbddfe0c8a7acf9b16a334397cc73e889f6e783f1903d",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-linux-x64",
+    "version": "7.0.2",
+    "archive_sha256": "7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-netbsd-arm64",
+    "version": "7.0.2",
+    "archive_sha256": "afc662ba78fe126f96209b39d6c64c08088ff12b6df363c4bae04a6b79a26000",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-netbsd-x64",
+    "version": "7.0.2",
+    "archive_sha256": "9eb8b25b298b61912cb821e598d883742fa24778267fa88dc94b86acfe3edfe7",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-openbsd-arm64",
+    "version": "7.0.2",
+    "archive_sha256": "c8729f2a2ea9a0f0efb0c36ea7b638ebdaad0eaf31943406a488ab3083e13b5a",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-openbsd-x64",
+    "version": "7.0.2",
+    "archive_sha256": "90aeadb743517361f902c6e7ef1e57113175aaf483fb5f2abc1701c8246c66a4",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-sunos-x64",
+    "version": "7.0.2",
+    "archive_sha256": "a625970be8f04944de633929eb0777c2c60c6c242590b79fc37750cf4a577e85",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-win32-arm64",
+    "version": "7.0.2",
+    "archive_sha256": "0a73534e6ee50cdbb2a29ac48657ca0ad13cf0f424cf63808e4df7baeb87b8be",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      }
+    ]
+  },
+  {
+    "name": "@typescript/typescript-win32-x64",
+    "version": "7.0.2",
+    "archive_sha256": "61fc4e141d2bc687db580e71bbfa63b9c209f0310645d82ca1b457eb3a24fd19",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
       }
     ]
   },
@@ -650,6 +973,17 @@
     ]
   },
   {
+    "name": "detect-libc",
+    "version": "2.1.2",
+    "archive_sha256": "270dec0fc06cff86481da8af2dd8f18dee6b602790b14ef0e1c2c18d7da39427",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+      }
+    ]
+  },
+  {
     "name": "dompurify",
     "version": "3.5.1",
     "archive_sha256": "a13c474a366d6541480de303d81602ee7c5c2f1f4f343e8ccb0cc004a4e9e7ca",
@@ -659,12 +993,12 @@
         "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
       },
       {
-        "path": "package/src/license_header",
-        "sha256": "5803fa925ae1703b9c752921c95a321570e6cabf06fcf2de895ddaf1687cebef"
-      },
-      {
         "path": "package/LICENSE-MPL",
         "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+      },
+      {
+        "path": "package/src/license_header",
+        "sha256": "5803fa925ae1703b9c752921c95a321570e6cabf06fcf2de895ddaf1687cebef"
       }
     ]
   },
@@ -717,8 +1051,8 @@
   },
   {
     "name": "esbuild",
-    "version": "0.25.12",
-    "archive_sha256": "227584145829e5c4782734b3fb7b91b49c6aa12876d6cf070e6a3d9d4de543f9",
+    "version": "0.28.2",
+    "archive_sha256": "e045f94c235c7adc50e77ba2a579c7bec41b496b6b47c3a7845f7c1e19959a88",
     "notices": [
       {
         "path": "package/LICENSE.md",
@@ -843,6 +1177,138 @@
     "notices": []
   },
   {
+    "name": "lightningcss",
+    "version": "1.33.0",
+    "archive_sha256": "d492f4278bb7234ceaa3c2638ef944e108ea17a23db7c6a2367c14fa725598cf",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-android-arm64",
+    "version": "1.33.0",
+    "archive_sha256": "e6fd2befa439a4934dd50a9283820a7b95725246a3251c60588f074aff20509a",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-darwin-arm64",
+    "version": "1.33.0",
+    "archive_sha256": "06e9d271513d7e3f08e680d5e48bb70543c13161ff41bc5b56934726d9a2e913",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-darwin-x64",
+    "version": "1.33.0",
+    "archive_sha256": "c0b555fe6ec4c5c660503b1e87aad7ac90ba5af1e2cb1742155d485a39d5b973",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-freebsd-x64",
+    "version": "1.33.0",
+    "archive_sha256": "828e9a915d504a2796bdbe56643397d3ac639bf9abc629ba11163e7b7ef150a6",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-linux-arm-gnueabihf",
+    "version": "1.33.0",
+    "archive_sha256": "b2a0af78c27da36a2449c2fe71eb3730e6c40d7aaab20bdc3689282432bb3117",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-linux-arm64-gnu",
+    "version": "1.33.0",
+    "archive_sha256": "257b51498dfd90fc99b87afd28408ff9b53162e521db4e06a493e356b8536711",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-linux-arm64-musl",
+    "version": "1.33.0",
+    "archive_sha256": "048a00d8ef519a413e01907a5a50e01d7c4e86ddcde49a5020eed7747196b9f6",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-linux-x64-gnu",
+    "version": "1.33.0",
+    "archive_sha256": "fd485dfd57082c4ef864dd867fa87fd8e1a9b5d58ee85c2b76e28e42c8f3e1d3",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-linux-x64-musl",
+    "version": "1.33.0",
+    "archive_sha256": "f3a1a10f3c393db5ce03438035b94fcd48bc7b7b52bb97f76a3ed52784624441",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-win32-arm64-msvc",
+    "version": "1.33.0",
+    "archive_sha256": "9c211ef0a63a92626091f7c0a97b0ddb39b4278da5b11d13512b7eed9680bd7d",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
+    "name": "lightningcss-win32-x64-msvc",
+    "version": "1.33.0",
+    "archive_sha256": "feb506faf3bdf4139826f521777c71b53c355f8eb6bcdd3220e16c5e131f1197",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e"
+      }
+    ]
+  },
+  {
     "name": "long",
     "version": "5.3.2",
     "archive_sha256": "68033e466773df7d52c9e59341bb729d83716cd920c56460395724456d646b26",
@@ -921,6 +1387,17 @@
     ]
   },
   {
+    "name": "napi-windows-process-start-time",
+    "version": "0.1.0",
+    "archive_sha256": "490f38df1e0897cd3f415681393bd598d4b66ffd03cb2e95ead23c6df73f782f",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143"
+      }
+    ]
+  },
+  {
     "name": "nosleep.js",
     "version": "0.12.0",
     "archive_sha256": "8083971ff9a9044b127ead9890803d6ccc0cdd5800d3a85397f2cfaa8d3bec80",
@@ -977,8 +1454,8 @@
   },
   {
     "name": "playwright",
-    "version": "1.64.0",
-    "archive_sha256": "55cf2db31a1d9037b050ac272bec7a824c3c9ed3ef75a6e26d6e9e89d104f155",
+    "version": "1.65.2",
+    "archive_sha256": "260eead18a57d0cfb65a2373b0cfd36a0f1ae2bdf40edbfd18c7d3db215cfe98",
     "notices": [
       {
         "path": "package/LICENSE",
@@ -992,8 +1469,8 @@
   },
   {
     "name": "playwright-core",
-    "version": "1.64.0",
-    "archive_sha256": "90c8b6b19da0a1b1e9a004cd6ff3e49e82668a0856e01efcc0e2d9c2b4466bb6",
+    "version": "1.65.2",
+    "archive_sha256": "7430e43aaff66666975cef27e2268c670d79ad35da50215e654d9cb7be53643e",
     "notices": [
       {
         "path": "package/LICENSE",
@@ -1018,8 +1495,8 @@
   },
   {
     "name": "postcss",
-    "version": "8.5.30",
-    "archive_sha256": "495f29b8717b6afb646986cf8dbb92364de5139905c7651c1a5f5ef6181c42c1",
+    "version": "8.5.34",
+    "archive_sha256": "524cdd605965ab2d602c9b1bc9387a2747b84a6f7ca6bb7dd6462e86168aada8",
     "notices": [
       {
         "path": "package/LICENSE",
@@ -1120,20 +1597,31 @@
     ]
   },
   {
-    "name": "rollup",
-    "version": "4.64.6",
-    "archive_sha256": "85b859609fb6e48c50edc8f83c70efc60dc329b76e38e69eb5c245bd2160f272",
+    "name": "rolldown",
+    "version": "1.4.0",
+    "archive_sha256": "319e0723f9e524361b84823a726ffc8922ea7ff3605b6037a47651c0fe9c5253",
     "notices": [
       {
-        "path": "package/LICENSE.md",
-        "sha256": "fa1bd040c5bdeefe65b3821cebf474f2733ce65df13089bd151dda1778e62fe8"
+        "path": "package/LICENSE",
+        "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
+      }
+    ]
+  },
+  {
+    "name": "semver",
+    "version": "7.8.5",
+    "archive_sha256": "d85045d4300d7d57c891336b95df532e73f34c22ffcd222452b6d08b9d127d5d",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
       }
     ]
   },
   {
     "name": "source-map-js",
-    "version": "1.2.2",
-    "archive_sha256": "05c8cf8e7c3a6b56cada7668fe9342b10f4b625efc92aba9ba05b9e8fe4d71a3",
+    "version": "1.3.0",
+    "archive_sha256": "93b42c8ee33df072842141fa9218dbf264646db91290fba0cec6b4401aeee08d",
     "notices": [
       {
         "path": "package/LICENSE",
@@ -1216,6 +1704,25 @@
     ]
   },
   {
+    "name": "typescript",
+    "version": "7.0.2",
+    "archive_sha256": "da2513f4b95176d6dde8b51aab7afe8a927656c9d277369793f77f7e59371c08",
+    "notices": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "path": "package/NOTICE.txt",
+        "sha256": "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+      },
+      {
+        "path": "package/vendor/vscode-jsonrpc/License.txt",
+        "sha256": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0"
+      }
+    ]
+  },
+  {
     "name": "urijs",
     "version": "1.19.11",
     "archive_sha256": "b146d0ea58c319cb615df5975c643bddc2630d9909705d0b638dcaa0488a6bf9",
@@ -1228,12 +1735,12 @@
   },
   {
     "name": "vite",
-    "version": "6.4.4",
-    "archive_sha256": "09242e9a1f45c17ef96402dc1b39cfcf93b6a65a5bc965622641be50830fa71b",
+    "version": "8.4.2",
+    "archive_sha256": "b5b11206a57709faf460c32d1819f8fb9fe88dd4099d407720a9ee2d7e821dfc",
     "notices": [
       {
         "path": "package/LICENSE.md",
-        "sha256": "008938a3441801ca3960f8e3ccb4c0738e7996442a53063141d57d3769a7344d"
+        "sha256": "08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa"
       }
     ]
   },

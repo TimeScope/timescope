@@ -78,7 +78,7 @@ feature, checksum and advisory review.
 
 ## Local verification
 
-Use Rust 1.96+ and Node 22.17+. After `npm --prefix frontend ci`:
+Use Rust 1.96+ and Node 26. After `npm --prefix frontend ci`:
 
 ```sh
 cargo test --locked -p chronoscope --test vector_gis --test gis_files --test import_workspace

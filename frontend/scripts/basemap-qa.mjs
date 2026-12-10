@@ -125,7 +125,7 @@ try {
       request_interval_ms: live ? 200 : 0,
     },
   });
-  browser = await chromium.launch();
+  browser = await chromium.launchHardware();
   const page = await browser.newPage({
     viewport: { width: 1720, height: 1080 },
   });
@@ -159,20 +159,34 @@ try {
     { timeout: 30000 },
   );
   const settled = async () => {
-    await page.waitForFunction(
-      () => {
+    try {
+      await page.waitForFunction(
+        () => {
+          const v = window.__chronoscope.view;
+          const s = v.resources.status;
+          return (
+            s.basemapError ||
+            (s.basemapRenderedTiles > 0 &&
+              s.basemapPending === 0 &&
+              v.scene.globe.tilesLoaded)
+          );
+        },
+        null,
+        { timeout: 90000 },
+      );
+    } catch (error) {
+      const diagnostics = await page.evaluate(() => {
         const v = window.__chronoscope.view;
-        const s = v.resources.status;
-        return (
-          s.basemapError ||
-          (s.basemapRenderedTiles > 0 &&
-            s.basemapPending === 0 &&
-            v.scene.globe.tilesLoaded)
-        );
-      },
-      null,
-      { timeout: 90000 },
-    );
+        return {
+          mode: v.mode,
+          tilesLoaded: v.scene.globe.tilesLoaded,
+          visibleTiles: v.scene.globe._surface._tilesToRender.length,
+          graphics: v.diagnostics().graphics,
+          resources: v.resources.status,
+        };
+      });
+      throw new Error("Streets did not settle " + JSON.stringify(diagnostics), { cause: error });
+    }
     await page.waitForTimeout(250);
     const status = await page.evaluate(
       () => window.__chronoscope.view.resources.status,
@@ -188,7 +202,7 @@ try {
         window.__chronoscope.view.mode === mode && !window.__chronoscope.busy,
       mode,
     );
-    await page.waitForTimeout(700);
+    await page.evaluate(() => window.__chronoscope.viewModeIdle());
     await page.evaluate(
       async ({ mode, tilt }) => {
         const q = window.__chronoscope;

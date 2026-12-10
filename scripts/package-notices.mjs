@@ -9,7 +9,6 @@ export const requiredFiles = [
   "vendor/argmin/LICENSE-MIT", "vendor/argmin/LICENSE-APACHE", "vendor/argmin/BACKPORT.md",
     "vendor/rstar/LICENSE-MIT", "vendor/rstar/LICENSE-APACHE", "vendor/rstar/BACKPORT.md",
   "vendor/calamine/LICENSE-MIT.md", "vendor/calamine/BACKPORT.md",
-  "vendor/glib/LICENSE", "vendor/glib/COPYRIGHT", "vendor/glib/BACKPORT.md",
   "LICENSE", "THIRD_PARTY.md", "docs/DATA-ATTRIBUTION.md", "docs/DISTRIBUTION.md",
   "assets/NOTICE.md", "frontend/src/assets/egm96-15-NOTICE.txt",
   "assets/terrain/README.md",

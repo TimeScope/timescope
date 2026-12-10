@@ -183,7 +183,7 @@ pub fn changes() -> Value {
 }
 fn map_config() -> Value {
     object(
-        json!({"url":string(),"layer":string(),"matrix_set":string(),"style":string(),"format":string(),"time":string(),"enabled":boolean(),"level":nullable(integer(0,64)),"protocol":choice(&["wmts","wms130","wms111","cog"]),"follow_time":boolean()}),
+        json!({"url":string(),"layer":string(),"matrix_set":string(),"style":string(),"format":string(),"time":string(),"enabled":boolean(),"level":nullable(integer(0,64)),"protocol":choice(&["wmts","wms130","wms111","cog"]),"follow_time":boolean(),"native_tiles":boolean()}),
         &[
             "url",
             "layer",
@@ -424,9 +424,13 @@ pub fn command_schema(command: &str) -> Option<Value> {
             json!({"path":string(),"metadata_only":boolean()}),
             vec!["path"],
         ),
+        "export_selected" => (
+            json!({"kind":choice(&["events","gis"]),"layer":string()}),
+            vec!["kind", "layer"],
+        ),
         "gis_layers" => (json!({}), vec![]),
         "gis_load" => (
-            json!({"path":string(),"name":string(),"position":vector(3),"scale":{"type":"number","minimum":0.000001,"maximum":1e6}}),
+            json!({"path":string(),"name":string(),"position":vector(3),"scale":{"type":"number","minimum":0.000001,"maximum":1e6},"reproject":{"type":"boolean","description":"Use installed GDAL to convert a local GeoTIFF into a bounded WGS84 overlay."}}),
             vec!["path"],
         ),
         "gis_connect" => (

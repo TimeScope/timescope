@@ -15,7 +15,7 @@ import { createInterface } from "node:readline";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-import ts from "typescript";
+import ts from "typescript-js";
 const out = qaPaths.data;
 const cli =
   process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/chronoscope");

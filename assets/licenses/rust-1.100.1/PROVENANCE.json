@@ -1,0 +1,23 @@
+[
+  {
+    "path": "LICENSE-APACHE",
+    "url": "https://raw.githubusercontent.com/rust-lang/rust/1.100.1/LICENSE-APACHE",
+    "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+  },
+  {
+    "path": "LICENSE-MIT",
+    "url": "https://raw.githubusercontent.com/rust-lang/rust/1.100.1/LICENSE-MIT",
+    "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+  },
+  {
+    "path": "COPYRIGHT",
+    "url": "https://raw.githubusercontent.com/rust-lang/rust/1.100.1/COPYRIGHT",
+    "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+  },
+  {
+    "path": "COPYRIGHT-library.html",
+    "origin": "Official installed rustup toolchain generated standard library notice subset",
+    "sha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+    "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n"
+  }
+]

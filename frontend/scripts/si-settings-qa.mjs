@@ -1,4 +1,4 @@
-import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, qaPaths } from "./qa-runtime.mjs";
 // One scrollable SI settings surface, real Rust MCP connections and explicit grants.
 import assert from "node:assert/strict";
@@ -235,9 +235,12 @@ try {
     "Small windows scroll the shared Settings category while keeping Close visible and clickable",
   );
   await page.setViewportSize({ width: 1400, height: 950 });
-  const pending = context.waitForEvent("page");
-  await page.click("#si-popout");
-  const popup = await pending;
+  await expandRightPane(page);
+  if (!(await page.locator("#si-chat:not([hidden])").isVisible()))
+    await page.locator(':is(#inspector-chat, [data-pane-section="si"]):visible').click();
+  const popout = page.getByRole("button", { name: "Detach AI chat", exact: true });
+  await popout.waitFor({ state: "visible" });
+  const [popup] = await Promise.all([context.waitForEvent("page"), popout.click()]);
   await popup.waitForSelector("#si-settings");
   await popup.click("#si-settings");
   await page.waitForSelector(".preferences-dialog #client-kind");

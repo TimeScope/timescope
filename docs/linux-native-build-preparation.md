@@ -7,8 +7,8 @@ gate in `docs/DISTRIBUTION.md` remains in force.
 
 ## Prepare a persistent build environment
 
-On Ubuntu x86-64, install or provide an isolated Python 3.13, Node 22/npm, Rust
-and Cargo 1.98.0, GTK/WebKitGTK development SDK and matching system runtimes.
+On Ubuntu x86-64, install or provide an isolated Python 3.13, Node 26/npm, Rust
+and Cargo 1.100.1, GTK/WebKitGTK development SDK and matching system runtimes.
 The script writes only to its marked state directory and a `target` symlink in
 this checkout. Give it a **stable, dedicated** state path outside the checkout;
 do not point it at an unrelated cache or existing target directory:
@@ -18,7 +18,7 @@ python3 scripts/prepare_linux_build.py \
   --sdk /absolute/path/to/relocated-sdk \
   --state /absolute/path/to/dedicated-linux-release-state \
   --python /absolute/path/to/python3.13 \
-  --node /absolute/path/to/node22 \
+  --node /absolute/path/to/node26 \
   --npm /absolute/path/to/npm
 source /absolute/path/to/dedicated-linux-release-state/environment.sh
 ```

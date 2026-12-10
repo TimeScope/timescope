@@ -145,32 +145,6 @@
       "remove_when": "The locked release contains the equivalent fix and the owning regression tests pass without that patch."
     },
     {
-      "id": "glib-variant-iterator",
-      "owner": "Chronoscope maintainer \u2014 native dependency security",
-      "purpose": "Backport the fix for C writing through a shared Rust reference in GLib variant iteration while retaining the required 0.18 API.",
-      "source_files": [
-        "vendor/glib/BACKPORT.md",
-        "vendor/glib/BACKPORT-FILES.json",
-        "vendor/glib/src/variant_iter.rs",
-        "Cargo.toml"
-      ],
-      "constraints": [
-        {
-          "file": "vendor/glib/BACKPORT-FILES.json",
-          "keys": [
-            "version"
-          ],
-          "expected": "0.18.5"
-        }
-      ],
-      "regressions": [
-        "scripts/test_glib_backport.py",
-        "tests/glib-backport/Cargo.toml"
-      ],
-      "upstream": "https://github.com/gtk-rs/gtk-rs-core/pull/1343; exact upstream fix and advisory IDs are in the retained backport ledger.",
-      "remove_when": "The verified supported native dependency graph no longer contains affected unpatched GLib. Repeat the exact ledger/graph checks, both debug/release iterator regressions on Linux and native compile/smoke checks; preserve required notices/source access."
-    },
-    {
       "id": "rstar-heapless-removal",
       "owner": "TimeScope maintainer \u2014 geospatial dependencies",
       "purpose": "Use the existing allocation-backed nearest-neighbor heap throughout to remove affected heapless without changing geographic APIs.",

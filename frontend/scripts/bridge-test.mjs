@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { test } from "node:test";
-import ts from "typescript";
+import ts from "typescript-js";
 
 const source = fs.readFileSync(
   new URL("../src/bridge.ts", import.meta.url),

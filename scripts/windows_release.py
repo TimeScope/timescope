@@ -6,6 +6,7 @@ the actual Windows host. No cache purge, policy change, build or publication.
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -65,32 +66,36 @@ def prepare_toolchain(cache, destination, root=ROOT):
             if path.is_symlink():
                 raise ValueError('NSIS cache path symlink refused')
         return path
+
+    def stage_archive(data, prefix, folder, hashes=None):
+        seen = set()
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                name = info.filename.removeprefix(prefix)
+                if (prefix and info.filename == name) or (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError('Unsafe NSIS input archive')
+                target = target_for(folder + '/' + name)
+                if name in seen:
+                    raise ValueError('Duplicate NSIS archive entry: ' + name)
+                seen.add(name)
+                content = archive.read(info)
+                if hashes and name in hashes and digest(content) != hashes[name]:
+                    raise ValueError('NSIS plugin checksum mismatch: ' + name)
+                if target.exists() and target.read_bytes() != content:
+                    raise ValueError('Different existing NSIS cache entry; preserved: ' + name)
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+        if hashes and not hashes.keys() <= seen:
+            raise ValueError('Missing NSIS plugin DLLs')
+
     manifest = metadata(root)
-    data = checked_download(manifest['nsis_binary'], cache)
-    # Exact upstream archive; still reject unsafe members and refuse overwriting
-    # an existing different cache entry. Preserve all unrelated cached tools.
-    with zipfile.ZipFile(__import__('io').BytesIO(data)) as archive:
-        for info in archive.infolist():
-            if info.is_dir():
-                continue
-            name = info.filename.removeprefix('nsis-3.13/')
-            safe_name(name)
-            if info.filename == name or (info.external_attr >> 16) & 0o170000 == 0o120000:
-                raise ValueError('Unsafe NSIS input archive')
-            content = archive.read(info)
-            target = target_for(name)
-            if target.is_symlink() or (target.exists() and target.read_bytes() != content):
-                raise ValueError('Different existing NSIS cache entry; preserved: ' + name)
-            if not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
-    plugin = checked_download(manifest['tauri_plugin_binary'], cache)
-    target = target_for('Plugins/x86-unicode/additional/nsis_tauri_utils.dll')
-    if target.is_symlink() or (target.exists() and target.read_bytes() != plugin):
-        raise ValueError('Different existing Tauri plugin cache entry; preserved')
-    if not target.exists():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(plugin)
+    stage_archive(checked_download(manifest['nsis_binary'], cache), 'nsis-3.13/', 'NSIS-3.13')
+    plugin = manifest['tauri_plugin_binary']
+    stage_archive(checked_download(plugin, cache), '', 'NSIS-plugins/nsis_tauri_utils-' + plugin['version'],
+                  plugin['dll_sha256'])
 
 
 def installer_inventory(directory, root=ROOT):
@@ -266,10 +271,10 @@ def preflight(cache, native=False, root=ROOT):
         if sys.version_info[:2] != (3, 13):
             raise ValueError('Windows release requires Python 3.13')
         rust = subprocess.check_output(['rustc', '-Vv'], text=True)
-        if not rust.startswith('rustc 1.98.0 ') or 'host: x86_64-pc-windows-msvc' not in rust:
-            raise ValueError('Windows release requires Rust 1.98.0')
-        if not subprocess.check_output(['node', '--version'], text=True).startswith('v22.'):
-            raise ValueError('Windows release requires Node 22')
+        if not rust.startswith('rustc 1.100.1 ') or 'host: x86_64-pc-windows-msvc' not in rust:
+            raise ValueError('Windows release requires Rust 1.100.1')
+        if not subprocess.check_output(['node', '--version'], text=True).startswith('v26.'):
+            raise ValueError('Windows release requires Node 26')
         for tool in ['7z', 'llvm-objdump']:
             path = shutil.which(tool) or str(Path(os.environ['ProgramFiles']) / ('7-Zip/7z.exe' if tool == '7z' else 'LLVM/bin/llvm-objdump.exe'))
             if not Path(path).is_file():
@@ -282,7 +287,7 @@ def preflight(cache, native=False, root=ROOT):
         if not runtimes:
             raise ValueError('User-installed WebView2 runtime prerequisite missing')
         result['webview2_runtime'] = runtimes
-        prepare_toolchain(cache, Path(os.environ['LOCALAPPDATA']) / 'tauri/NSIS', root)
+        prepare_toolchain(cache, Path(os.environ['LOCALAPPDATA']) / 'tauri', root)
     return result
 
 

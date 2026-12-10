@@ -66,6 +66,8 @@ pub struct MapConfig {
     pub protocol: MapProtocol,
     #[serde(default)]
     pub follow_time: bool,
+    #[serde(default)]
+    pub native_tiles: bool,
     pub url: String,
     pub layer: String,
     pub matrix_set: String,
@@ -751,6 +753,70 @@ fn new_scope() -> Result<String, String> {
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
+#[derive(Debug)]
+pub(crate) enum MapTransportError {
+    Unavailable(String),
+    Other(String),
+}
+impl From<String> for MapTransportError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+impl From<&str> for MapTransportError {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+impl From<MapTransportError> for String {
+    fn from(error: MapTransportError) -> Self {
+        match error {
+            MapTransportError::Unavailable(message) | MapTransportError::Other(message) => message,
+        }
+    }
+}
+impl MapTransportError {
+    fn from_http(error: reqwest::Error) -> Self {
+        use std::{error::Error as _, io::ErrorKind};
+        let unavailable = error.is_timeout()
+            || std::iter::successors(error.source(), |&cause| cause.source()).any(|cause| {
+                cause.downcast_ref::<std::io::Error>().is_some_and(|error| {
+                    matches!(
+                        error.kind(),
+                        ErrorKind::ConnectionRefused
+                            | ErrorKind::ConnectionReset
+                            | ErrorKind::ConnectionAborted
+                            | ErrorKind::NotConnected
+                            | ErrorKind::BrokenPipe
+                            | ErrorKind::NetworkUnreachable
+                            | ErrorKind::NetworkDown
+                            | ErrorKind::HostUnreachable
+                            | ErrorKind::TimedOut
+                    )
+                }) || error.is_connect() && cause.to_string().starts_with("dns error")
+            });
+        let message = error.without_url().to_string();
+        if unavailable {
+            Self::Unavailable(message)
+        } else {
+            Self::Other(message)
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum CacheRead {
+    Downloaded,
+    Fresh,
+    Stale,
+}
+
+struct AutomaticScope {
+    current: String,
+    previous: Option<String>,
+    recorded: bool,
+}
+
 pub struct TileService {
     pub cache: PathBuf,
     pub auth: crate::wmts_auth::AuthStore,
@@ -762,7 +828,9 @@ pub struct TileService {
     gate: Mutex<Instant>,
     locks: Mutex<BTreeMap<String, Weak<Mutex<()>>>>,
     settings: RwLock<AccessSettings>,
-    automatic_scope: RwLock<String>,
+    automatic_scope: RwLock<AutomaticScope>,
+    retry_after: Mutex<BTreeMap<String, Instant>>,
+    cache_generation: AtomicU64,
     cache_bytes: AtomicU64,
     prune_gate: Mutex<()>,
     pub requests: AtomicU64,
@@ -830,28 +898,19 @@ impl TileService {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => AccessSettings::default(),
             Err(e) => return Err(format!("Cannot read local WMTS settings: {e}")),
         };
-        // Automatic client-certificate cache entries belong to a TLS identity
-        // session. A fresh online process cannot silently reuse a prior identity.
-        // Offline mode explicitly reuses the last session without reauthorizing.
-        let scope_path = cache.parent().unwrap().join("wmts-auto-cache.json");
-        let prior = if settings.offline {
-            std::fs::read(&scope_path)
-                .ok()
-                .filter(|b| b.len() < 1024)
-                .and_then(|b| serde_json::from_slice::<String>(&b).ok())
-                .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        } else {
-            None
-        };
-        let automatic_scope = if let Some(scope) = prior {
-            scope
+        // Online requests always use a new native authentication scope. Keep
+        // the last authorized scope for cache-only reads during an outage.
+        let mut previous = std::fs::read(cache.parent().unwrap().join("wmts-auto-cache.json"))
+            .ok()
+            .filter(|b| b.len() < 1024)
+            .and_then(|b| serde_json::from_slice::<String>(&b).ok())
+            .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+        let recorded = settings.offline && previous.is_some();
+        let current = if settings.offline {
+            previous.take().map_or_else(new_scope, Ok)?
         } else {
             new_scope()?
         };
-        let mut scope_file =
-            tempfile::NamedTempFile::new_in(cache.parent().unwrap()).map_err(|e| e.to_string())?;
-        serde_json::to_writer(&mut scope_file, &automatic_scope).map_err(|e| e.to_string())?;
-        scope_file.persist(&scope_path).map_err(|e| e.to_string())?;
         let cache_bytes = std::fs::read_dir(&cache)
             .map(|entries| {
                 entries
@@ -892,7 +951,13 @@ impl TileService {
             gate: Mutex::new(Instant::now()),
             locks: Mutex::new(BTreeMap::new()),
             settings: RwLock::new(settings),
-            automatic_scope: RwLock::new(automatic_scope),
+            automatic_scope: RwLock::new(AutomaticScope {
+                current,
+                previous,
+                recorded,
+            }),
+            retry_after: Mutex::default(),
+            cache_generation: AtomicU64::new(0),
             cache_bytes: AtomicU64::new(cache_bytes),
             prune_gate: Mutex::new(()),
             requests: AtomicU64::new(0),
@@ -923,7 +988,7 @@ impl TileService {
         max: u64,
         headers: reqwest::header::HeaderMap,
         range: bool,
-    ) -> Result<ServiceResponse, String> {
+    ) -> Result<ServiceResponse, MapTransportError> {
         static RUNTIME: std::sync::OnceLock<Result<tokio::runtime::Runtime, String>> =
             std::sync::OnceLock::new();
         let runtime = RUNTIME
@@ -940,7 +1005,7 @@ impl TileService {
         runtime.block_on(async {
             let work=async {
                 let mut response = client.get(uri).headers(headers).send().await
-                    .map_err(|e| e.without_url().to_string())?;
+                    .map_err(MapTransportError::from_http)?;
                 let status = response.status().as_u16();
                 let headers = response.headers().clone();
                 let mut bytes = Vec::new();
@@ -948,7 +1013,10 @@ impl TileService {
                     return Ok(ServiceResponse { status, headers, bytes });
                 }
                 if response.content_length().is_some_and(|n|n>max){return Err("Map response exceeds size limit".into());}
-                while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())? {
+                while let Some(chunk)=response.chunk().await.map_err(|e| {
+                    if (200..300).contains(&status) { MapTransportError::from_http(e) }
+                    else { e.without_url().to_string().into() }
+                })? {
                     if bytes.len() as u64+chunk.len() as u64>max{return Err("Map response exceeds size limit".into());}
                     bytes.extend_from_slice(&chunk);
                 }
@@ -986,10 +1054,22 @@ impl TileService {
     }
     pub fn cache_info(&self) -> Result<serde_json::Value, String> {
         Ok(
-            serde_json::json!({"directory":self.cache,"bytes":self.cache_bytes.load(Ordering::Relaxed),"settings":self.access_settings()?,"transport":"direct HTTP(S), no proxy/listening server required","automatic_auth_cache":"online session separated; offline explicitly reuses last session without revalidation"}),
+            serde_json::json!({"directory":self.cache,"bytes":self.cache_bytes.load(Ordering::Relaxed),"settings":self.access_settings()?,"transport":"direct HTTP(S), no proxy/listening server required","automatic_auth_cache":"Online sessions use separate authenticated caches. Network outages and offline mode can reuse the last session's cache."}),
         )
     }
+    pub(crate) fn cache_generation(&self) -> u64 {
+        self.cache_generation.load(Ordering::Acquire)
+    }
     pub fn clear_cache(&self) -> Result<(), String> {
+        let _guard = self
+            .prune_gate
+            .lock()
+            .map_err(|_| "Map cache unavailable")?;
+        self.cache_generation.fetch_add(1, Ordering::AcqRel);
+        self.retry_after
+            .lock()
+            .map_err(|_| "Map cache unavailable")?
+            .clear();
         for entry in std::fs::read_dir(&self.cache)
             .map_err(|e| e.to_string())?
             .flatten()
@@ -1003,22 +1083,35 @@ impl TileService {
     }
     pub fn reset_authentication(&self) -> Result<(), String> {
         self.native.reset();
-        let scope = new_scope()?;
-        let mut file = tempfile::NamedTempFile::new_in(self.cache.parent().unwrap())
-            .map_err(|e| e.to_string())?;
-        serde_json::to_writer(&mut file, &scope).map_err(|e| e.to_string())?;
-        file.persist(self.cache.parent().unwrap().join("wmts-auto-cache.json"))
-            .map_err(|e| e.to_string())?;
-        *self
+        self.retry_after
+            .lock()
+            .map_err(|_| "Map cache unavailable")?
+            .clear();
+        let mut scope = self
             .automatic_scope
             .write()
-            .map_err(|_| "Authentication cache unavailable")? = scope;
+            .map_err(|_| "Authentication cache unavailable")?;
+        let current = new_scope()?;
+        self.persist_automatic_scope(&current)?;
+        *scope = AutomaticScope {
+            current,
+            previous: None,
+            recorded: true,
+        };
+        Ok(())
+    }
+    fn persist_automatic_scope(&self, scope: &str) -> Result<(), String> {
+        let mut file = tempfile::NamedTempFile::new_in(self.cache.parent().unwrap())
+            .map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut file, scope).map_err(|e| e.to_string())?;
+        file.persist(self.cache.parent().unwrap().join("wmts-auto-cache.json"))
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
     pub fn automatic_cache_scope(&self) -> Result<String, String> {
         self.automatic_scope
             .read()
-            .map(|s| s.clone())
+            .map(|s| s.current.clone())
             .map_err(|_| "Authentication cache unavailable".into())
     }
     fn scoped_key(&self, url: &str, profile: &Option<crate::wmts_auth::Entry>) -> String {
@@ -1029,7 +1122,7 @@ impl TileService {
             {
                 self.automatic_scope
                     .read()
-                    .map(|s| format!("native-automatic-{s}"))
+                    .map(|s| format!("native-automatic-{}", s.current))
                     .unwrap_or_else(|_| "unavailable".into())
             }
             None => String::new(),
@@ -1115,6 +1208,52 @@ impl TileService {
     }
 
     pub fn fetch(&self, url: &str, max: u64, ttl: Duration) -> Result<(Vec<u8>, bool), String> {
+        self.fetch_cached(url, max, ttl, false)
+            .map(|(bytes, cached)| (bytes, cached != CacheRead::Downloaded))
+    }
+
+    fn cached_file(
+        &self,
+        path: &std::path::Path,
+        max: u64,
+        ttl: Duration,
+        allow_expired: bool,
+    ) -> Option<(Vec<u8>, CacheRead)> {
+        use std::io::Read;
+        let file = std::fs::File::open(path).ok()?;
+        let meta = file.metadata().ok()?;
+        if !meta.is_file() || meta.len() > max {
+            return None;
+        }
+        let fresh = meta.modified().ok()?.elapsed().ok()? < ttl;
+        if !fresh && !allow_expired {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(max + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > max {
+            return None;
+        }
+        self.hits.fetch_add(1, Ordering::Relaxed);
+        Some((
+            bytes,
+            if fresh {
+                CacheRead::Fresh
+            } else {
+                CacheRead::Stale
+            },
+        ))
+    }
+
+    fn fetch_cached(
+        &self,
+        url: &str,
+        max: u64,
+        ttl: Duration,
+        allow_fallback: bool,
+    ) -> Result<(Vec<u8>, CacheRead), String> {
+        crate::operation::check()?;
+        let generation = self.cache_generation();
         if url.len() > 4096 || url.chars().any(char::is_control) {
             return Err(
                 "WMTS resource URL must be at most 4096 bytes without control characters".into(),
@@ -1139,50 +1278,55 @@ impl TileService {
         let automatic = entry.is_none()
             && uri.scheme() == "https"
             && cfg!(any(target_os = "macos", target_os = "windows"));
-        let name = format!(
-            "{:x}",
-            Sha256::digest(self.scoped_key(url, &entry).as_bytes())
-        );
+        let automatic_session = if automatic {
+            Some(self.automatic_cache_scope()?)
+        } else {
+            None
+        };
+        let key = match &automatic_session {
+            Some(session) => format!("native-automatic-{session}\0{url}"),
+            None => self.scoped_key(url, &entry),
+        };
+        let name = format!("{:x}", Sha256::digest(key.as_bytes()));
         let mut path = self.cache.join(&name);
-        // Only responses confirmed by the native transport to have used no
-        // client identity enter this persistent anonymous namespace.
-        let anonymous = self
-            .cache
-            .join(format!("{:x}", Sha256::digest(url.as_bytes())));
-        if automatic {
-            if let Ok(meta) = anonymous.metadata() {
-                if meta.len() <= max
-                    && meta
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.elapsed().ok())
-                        .is_some_and(|age| {
-                            age < ttl || self.access_settings().is_ok_and(|s| s.offline)
-                        })
-                {
-                    self.hits.fetch_add(1, Ordering::Relaxed);
-                    return std::fs::read(&anonymous)
-                        .map(|b| (b, true))
-                        .map_err(|e| e.to_string());
-                }
+        // Only responses confirmed to have used no client identity enter the
+        // persistent anonymous namespace.
+        let anonymous = automatic.then(|| {
+            self.cache
+                .join(format!("{:x}", Sha256::digest(url.as_bytes())))
+        });
+        let cached = |current: &std::path::Path, allow_expired| {
+            anonymous
+                .iter()
+                .map(PathBuf::as_path)
+                .chain([current])
+                .find_map(|path| self.cached_file(path, max, ttl, allow_expired))
+        };
+        let previous_cached = || {
+            let scope = self.automatic_scope.read().ok()?;
+            if automatic_session.as_deref() != Some(scope.current.as_str()) {
+                return None;
             }
-        }
-        if let Ok(m) = path.metadata() {
-            if m.len() <= max
-                && m.modified()
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|age| age < ttl || self.access_settings().is_ok_and(|s| s.offline))
-            {
-                self.hits.fetch_add(1, Ordering::Relaxed);
-                return std::fs::read(&path)
-                    .map(|b| (b, true))
-                    .map_err(|e| e.to_string());
-            }
-        }
+            let previous = scope.previous.as_ref()?;
+            let key = format!("native-automatic-{previous}\0{url}");
+            self.cached_file(
+                &self
+                    .cache
+                    .join(format!("{:x}", Sha256::digest(key.as_bytes()))),
+                max,
+                ttl,
+                true,
+            )
+            .map(|(bytes, _)| (bytes, CacheRead::Stale))
+        };
         let settings = self.access_settings()?;
+        if let Some(hit) = cached(&path, settings.offline) {
+            return Ok(hit);
+        }
         if settings.offline {
-            return Err("WMTS offline mode: requested resource is not in the disk cache".into());
+            return previous_cached().ok_or_else(|| {
+                "WMTS offline mode: requested resource is not in the disk cache".into()
+            });
         }
         let lock = {
             let mut locks = self.locks.lock().map_err(|_| "Map cache unavailable")?;
@@ -1197,52 +1341,86 @@ impl TileService {
             lock
         };
         let _resource = lock.lock().map_err(|_| "Map request unavailable")?;
-        if let Ok(m) = path.metadata() {
-            if m.len() <= max
-                && m.modified()
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|age| age < ttl)
-            {
-                self.hits.fetch_add(1, Ordering::Relaxed);
-                return std::fs::read(&path)
-                    .map(|b| (b, true))
-                    .map_err(|e| e.to_string());
+        crate::operation::check()?;
+        if let Some(hit) = cached(&path, false) {
+            return Ok(hit);
+        }
+        let origin = uri.origin().ascii_serialization();
+        let fallback = || cached(&path, true).or_else(previous_cached);
+        if allow_fallback
+            && self.retry_after.lock().is_ok_and(|origins| {
+                origins
+                    .get(&origin)
+                    .is_some_and(|until| *until > Instant::now())
+            })
+        {
+            if let Some(hit) = fallback() {
+                return Ok(hit);
             }
         }
         let _flight = self.begin_request(&settings)?;
-        let (bytes, authenticated) = if profile.is_some() || automatic {
-            #[cfg(target_os = "macos")]
-            let response = self.native.fetch(profile, url, max)?;
-            #[cfg(not(target_os = "macos"))]
-            let response = crate::wmts_auth::fetch(profile, url, max)?;
-            if response.status == 429 {
-                *self.gate.lock().map_err(|_| "Map scheduler unavailable")? =
-                    Instant::now() + Duration::from_secs(60);
-                return Err("WMTS rate limited; paused for 60 seconds. No automatic retry.".into());
-            }
-            if (300..400).contains(&response.status) {
-                return Err("WMTS client authentication does not follow cross-origin redirects; configure the final HTTPS endpoint directly".into());
-            }
-            if !(200..300).contains(&response.status) {
-                return Err(format!(
-                    "WMTS HTTP {} (native client authentication)",
-                    response.status
-                ));
-            }
-            (response.bytes, response.authenticated)
+        let request = if profile.is_some() || automatic {
+            self.download_authenticated(profile, url, max)
         } else {
-            let response = Self::download(&self.client, url, max, Default::default(), false)?;
-            self.rate_limit(&response)?;
-            if !(200..300).contains(&response.status) {
-                return Err(format!("WMTS HTTP {}", response.status));
-            }
-            (response.bytes, false)
+            Self::download(&self.client, url, max, Default::default(), false).and_then(|response| {
+                self.rate_limit(&response)?;
+                if !(200..300).contains(&response.status) {
+                    return Err(format!("WMTS HTTP {}", response.status).into());
+                }
+                Ok((response.bytes, false))
+            })
         };
-        if automatic && !authenticated {
-            path = anonymous;
+        if !matches!(&request, Err(MapTransportError::Unavailable(_))) {
+            if let Ok(mut origins) = self.retry_after.lock() {
+                origins.remove(&origin);
+            }
+        }
+        let (bytes, authenticated) = match request {
+            Ok(result) => result,
+            Err(MapTransportError::Unavailable(message)) if allow_fallback => {
+                crate::operation::check()?;
+                if let Some(hit) = fallback() {
+                    if let Ok(mut origins) = self.retry_after.lock() {
+                        let now = Instant::now();
+                        origins.retain(|_, until| *until > now);
+                        if origins.len() < 64 {
+                            origins.insert(origin, now + Duration::from_secs(10));
+                        }
+                    }
+                    return Ok(hit);
+                }
+                return Err(message);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        crate::operation::check()?;
+        if !authenticated {
+            if let Some(anonymous) = anonymous {
+                path = anonymous;
+            }
         }
 
+        let guard = self
+            .prune_gate
+            .lock()
+            .map_err(|_| "Map cache unavailable")?;
+        if generation != self.cache_generation() {
+            return Ok((bytes, CacheRead::Downloaded));
+        }
+        if let Some(session) = automatic_session.filter(|_| authenticated) {
+            let mut scope = self
+                .automatic_scope
+                .write()
+                .map_err(|_| "Authentication cache unavailable")?;
+            if scope.current != session {
+                return Ok((bytes, CacheRead::Downloaded));
+            }
+            if !scope.recorded {
+                self.persist_automatic_scope(&session)?;
+                scope.recorded = true;
+                scope.previous = None;
+            }
+        }
         let mut temp = tempfile::NamedTempFile::new_in(&self.cache).map_err(|e| e.to_string())?;
         std::io::Write::write_all(&mut temp, &bytes).map_err(|e| e.to_string())?;
         let previous = path.metadata().map(|m| m.len()).unwrap_or(0);
@@ -1258,8 +1436,36 @@ impl TileService {
         ) {
             current = actual;
         }
+        drop(guard);
         self.prune();
-        Ok((bytes, false))
+        Ok((bytes, CacheRead::Downloaded))
+    }
+    fn download_authenticated(
+        &self,
+        profile: Option<&crate::wmts_auth::Profile>,
+        url: &str,
+        max: u64,
+    ) -> Result<(Vec<u8>, bool), MapTransportError> {
+        #[cfg(target_os = "macos")]
+        let response = self.native.fetch(profile, url, max)?;
+        #[cfg(not(target_os = "macos"))]
+        let response = crate::wmts_auth::fetch_with_status(profile, url, max)?;
+        if response.status == 429 {
+            *self.gate.lock().map_err(|_| "Map scheduler unavailable")? =
+                Instant::now() + Duration::from_secs(60);
+            return Err("WMTS rate limited; paused for 60 seconds. No automatic retry.".into());
+        }
+        if (300..400).contains(&response.status) {
+            return Err("WMTS client authentication does not follow cross-origin redirects; configure the final HTTPS endpoint directly".into());
+        }
+        if !(200..300).contains(&response.status) {
+            return Err(format!(
+                "WMTS HTTP {} (native client authentication)",
+                response.status
+            )
+            .into());
+        }
+        Ok((response.bytes, response.authenticated))
     }
     fn prune(&self) {
         let limit = self
@@ -1305,8 +1511,13 @@ impl TileService {
         }
     }
     pub fn capabilities(&self, url: &str) -> Result<Capabilities, String> {
+        self.capabilities_for_cache(url)
+            .map(|(capabilities, _)| capabilities)
+    }
+    pub(crate) fn capabilities_for_cache(&self, url: &str) -> Result<(Capabilities, bool), String> {
         let url = capability_url(url)?;
-        let (xml, _) = self.fetch(&url, 8 * 1024 * 1024, Duration::from_secs(86400))?;
+        let (xml, cached) =
+            self.fetch_cached(&url, 8 * 1024 * 1024, Duration::from_secs(86400), true)?;
         let mut result =
             parse(std::str::from_utf8(&xml).map_err(|_| "Capabilities are not UTF-8")?)?;
         let base = reqwest::Url::parse(&url).map_err(|e| e.to_string())?;
@@ -1325,7 +1536,7 @@ impl TileService {
         if let Some(endpoint) = &mut result.kvp_url {
             *endpoint = base.join(endpoint).map_err(|e| e.to_string())?.into();
         }
-        Ok(result)
+        Ok((result, cached != CacheRead::Stale))
     }
     pub fn rasters(
         &self,
@@ -1398,17 +1609,20 @@ impl TileService {
         })
     }
     fn load_tile(&self, request: TileRequest, ttl_days: u64) -> Result<RasterTile, String> {
-        self.load_tile_with_ttl(request, Duration::from_secs(ttl_days * 86400))
+        self.load_tile_with_ttl(request, Duration::from_secs(ttl_days * 86400), true)
     }
     pub(crate) fn load_tile_with_ttl(
         &self,
         request: TileRequest,
         ttl: Duration,
+        allow_fallback: bool,
     ) -> Result<RasterTile, String> {
         use base64::Engine;
 
         crate::operation::check()?;
-        let (bytes, hit) = self.fetch(&request.url, 4 * 1024 * 1024, ttl)?;
+        let (bytes, cached) =
+            self.fetch_cached(&request.url, 4 * 1024 * 1024, ttl, allow_fallback)?;
+        let hit = cached != CacheRead::Downloaded;
         let format = image::guess_format(&bytes).map_err(|_| "WMTS returned non-image tile")?;
         let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
         let mut limits = image::Limits::default();

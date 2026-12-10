@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+// Source-level tests still use the JavaScript compiler API from TypeScript 5.
+import ts from "typescript-js";
 
 const sourceFile = (name) => new URL(`../src/${name}.ts`, import.meta.url);
 const javascriptUrl = (source) =>

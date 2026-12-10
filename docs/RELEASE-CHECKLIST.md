@@ -23,7 +23,7 @@ packages, native acceptance, rights or publication authorization.
 
 - Choose one clean, reviewed application commit. Record it in the release notes and build evidence. If platforms must use different source, label that explicitly instead of implying equivalent builds.
 - Resolve the release's rights/source-access questions in [distribution](DISTRIBUTION.md) and [third-party exceptions](../THIRD_PARTY.md). Inventory the actual packaged components and notices; do not use the lockfile alone as a binary-compliance claim.
-- Run locked dependency/security audits for the actual source and target. Review the maintained [GLib backport](../vendor/glib/BACKPORT.md) for Linux rather than dismissing a finding solely because the version number is unchanged.
+- Run locked dependency/security audits for the actual source and target. Check the Linux GTK and GLib dependency graph for advisories.
 
 ## Build and verify locally
 

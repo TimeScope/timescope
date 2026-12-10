@@ -61,8 +61,8 @@ def preflight(target, environment):
     versions = {name: capture(command, environment) for name, command in {
         'rust': ['rustc', '-Vv'], 'cargo': ['cargo', '-V'], 'node': ['node', '--version'],
         'npm': ['npm', '--version']}.items()}
-    if not versions['rust'].startswith('rustc 1.98.') or not versions['node'].startswith('v22.'):
-        raise ValueError('Prepared release environment requires Rust 1.98 and Node 22')
+    if not versions['rust'].startswith('rustc 1.100.1 ') or not versions['node'].startswith('v26.'):
+        raise ValueError('Prepared release environment requires Rust 1.100.1 and Node 26')
     if sys.version_info[:2] != (3, 13):
         raise ValueError('Prepared release environment requires Python 3.13')
     # Exercise the capabilities required by real rejection tests before any

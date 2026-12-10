@@ -126,3 +126,141 @@ fn inbound_mcp_and_si_cannot_configure_connections_or_execute_ungranted_programs
             .is_err());
     }
 }
+
+#[test]
+fn stdio_discovery_and_selected_event_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let child = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    connect(&e, child.path());
+
+    let export = tool(&e, "timescope_export_selected");
+    let definition = &export["definition"];
+    assert_eq!(
+        definition["inputSchema"]["required"],
+        json!(["kind", "layer"])
+    );
+    assert_eq!(definition["annotations"]["readOnlyHint"], false);
+    assert_eq!(definition["annotations"]["destructiveHint"], false);
+
+    let query = tool(&e, "timescope_query");
+    let select = tool(&e, "timescope_select");
+    e.invoke(
+        "client_grants",
+        json!({"id":"child","grants":[
+            {"tool":query["definition"]["name"],"fingerprint":query["fingerprint"],"access":"read"},
+            {"tool":select["definition"]["name"],"fingerprint":select["fingerprint"],"access":"action"},
+            {"tool":definition["name"],"fingerprint":export["fingerprint"],"access":"action"}
+        ]}),
+    )
+    .unwrap();
+    let call = |tool: &Value, args: Value| {
+        let result = e
+            .invoke(
+                "client_call",
+                json!({"id":"child","tool":tool["definition"]["name"],"fingerprint":tool["fingerprint"],"arguments":args,"allow_actions":true}),
+            )
+            .unwrap();
+        assert_ne!(result["isError"], true, "{result}");
+        result["structuredContent"].clone()
+    };
+    let original = call(&query, json!({"limit":1}))["events"][0].clone();
+    call(&select, json!({"ids":[original["id"]]}));
+    let exported = call(&export, json!({"kind":"events","layer":original["source"]}));
+    assert_eq!(exported["count"], 1);
+    let copy = call(&query, json!({"source":exported["name"]}));
+    assert_eq!(copy["count"], 1);
+    let copy = &copy["events"][0];
+    assert_ne!(copy["id"], original["id"]);
+    let mut expected = original;
+    expected["id"] = copy["id"].clone();
+    expected["source"] = exported["name"].clone();
+    assert_eq!(*copy, expected);
+}
+
+#[test]
+fn current_mcp_stdio_discovery_uses_rmcp_and_preserves_workspace_scope() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        process::{Command, Stdio},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let fixture = outside.path().join("events.geojson");
+    std::fs::write(&fixture, r#"{"type":"FeatureCollection","features":[]}"#).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_timescope"))
+        .args(["--demo-data", "--data-dir"])
+        .arg(root.path())
+        .args(["mcp", "--root"])
+        .arg(root.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut id = 0;
+    let mut call = |method: &str, mut args: Value| {
+        id += 1;
+        args["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientInfo":{"name":"TimeScope test","version":"1.0"},
+            "io.modelcontextprotocol/clientCapabilities":{},
+        });
+        writeln!(
+            input,
+            "{}",
+            json!({"jsonrpc":"2.0","method":method,"id":id,"params":args})
+        )
+        .unwrap();
+        let mut line = String::new();
+        loop {
+            assert!(output.read_line(&mut line).unwrap() > 0);
+            let response: Value = serde_json::from_str(&line).unwrap();
+            if response["id"] == id {
+                break response;
+            }
+            line.clear();
+        }
+    };
+    let found = call("server/discover", json!({}));
+    assert!(
+        found["result"]["supportedVersions"]
+            .as_array()
+            .is_some_and(|versions| versions.contains(&json!("2026-07-28"))),
+        "{found}"
+    );
+    let tools = call("tools/list", json!({}));
+    assert!(tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|tool| tool["name"] == "timescope_export_selected"));
+    let result = call(
+        "tools/call",
+        json!({"name":"timescope_query","arguments":{"limit":1,"fields":["id"]}}),
+    );
+    assert_eq!(
+        result["result"]["structuredContent"]["events"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let denied = call(
+        "tools/call",
+        json!({"name":"timescope_gis_load","arguments":{"path":fixture}}),
+    );
+    assert_eq!(
+        denied["result"]["structuredContent"]["error"]["code"],
+        "SCOPE_DENIED"
+    );
+    let resources = call("resources/list", json!({}));
+    assert!(resources["result"]["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|resource| resource["uri"] == "chronoscope://workspace"));
+    drop(input);
+    assert!(child.wait().unwrap().success());
+}

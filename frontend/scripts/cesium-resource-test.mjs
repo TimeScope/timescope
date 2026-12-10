@@ -81,11 +81,15 @@ const cesiumUrl = new URL(
   "../node_modules/cesium/Source/Cesium.js",
   import.meta.url,
 ).href;
+const nativeWmtsUrl = moduleUrl("wmts-native-tiles", (s) =>
+  s.replace('from "cesium"', `from ${JSON.stringify(cesiumUrl)}`),
+);
 const resourceUrl = moduleUrl("cesium-resources", (s) =>
   s
     .replace('from "cesium"', `from ${JSON.stringify(cesiumUrl)}`)
     .replace('from "./geographic"', `from ${JSON.stringify(moduleUrl("geographic"))}`)
     .replace('from "./cesium-resource-math"', `from ${JSON.stringify(mathUrl)}`)
+    .replace('from "./wmts-native-tiles"', `from ${JSON.stringify(nativeWmtsUrl)}`)
     .replace(/import earthUrl from .*?;/, 'const earthUrl="local-blue-marble";')
     .replace(/import geoidUrl from .*?;/, 'const geoidUrl="local-geoid";'),
 );
@@ -96,6 +100,14 @@ const {
   } = await import(resourceUrl),
   { QuantizedMeshTerrainData, HeightmapTerrainData, Cartographic, Rectangle } =
     await import(cesiumUrl);
+const { nativeWmtsLevel } = await import(nativeWmtsUrl);
+const rootWmtsTile = {
+  row: 0, col: 0, matrix: "named-zoom",
+  bounds: [-180, -85.0511287798066, 180, 85.0511287798066],
+};
+assert.equal(nativeWmtsLevel([{ request: rootWmtsTile }]), 0);
+assert.equal(nativeWmtsLevel([{ request: { ...rootWmtsTile, geographic: true } }]), undefined);
+assert.equal(nativeWmtsLevel([{ request: { ...rootWmtsTile, bounds: [-175, -80, 180, 80] } }]), undefined);
 // Rounded Rust/Mercator viewport limits can be a few nanometres outside
 // Cesium's exact scheme; native tile lookup must still find both corners.
 const imagery = new RasterPacketImageryProvider(

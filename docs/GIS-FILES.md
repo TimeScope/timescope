@@ -29,6 +29,8 @@ Native reference layers use Cesium's loader support and limitations, rather than
 
 **Open** a GeoTIFF to add its image overlay. TimeScope retains the original file and packages a geographic display image up to 1,536 pixels on the longest side. It reads north-up EPSG:4326 and EPSG:3857 grids with interleaved byte-aligned grayscale or 8/16-bit RGB or RGBA samples. NoData is transparent. Higher-bit grayscale grids are stretched over their valid displayed range. Elevation grids display as grayscale imagery. DTED remains the terrain input.
 
+For a local GeoTIFF with an embedded projected CRS or a rotated grid, select **Reproject to WGS84 using installed GDAL** in the Open GIS File dialog. The app must have `gdalwarp` on its PATH. The equivalent `gis_load` option is `"reproject":true`. TimeScope retains the original file and packages a WGS84 display overlay from a bounded 1,536 × 1,536 reprojection. The saved workspace can reopen without GDAL. This option uses the TIFF's internal metadata and operates on the local file.
+
 Choose **Layers → Add service** for these connections.
 
 - **WMS** uses the endpoint and published layer identifier. Choose WMS 1.3.0 or 1.1.1, EPSG:4326 or EPSG:3857, and PNG or JPEG. WMS 1.3.0 also supports CRS:84. A dated WMS or WMTS layer can follow the timeline by UTC day when its provider accepts daily dates. Map layers can be reordered and have opacity and zoom controls.

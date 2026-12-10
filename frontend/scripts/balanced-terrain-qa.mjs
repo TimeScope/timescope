@@ -110,7 +110,7 @@ async function reopen() {
   await page.close();
   await open();
 }
-const launchBrowser = () => chromium.launch();
+const launchBrowser = () => chromium.launchHardware();
 
 async function navigationContinuity(mode) {
   await page.evaluate(() => {
@@ -191,6 +191,7 @@ async function frame(label, mode, bounds) {
   // the entire idle measurement, rather than measuring that transition.
   const deadline = Date.now() + 90000;
   let idleFrames;
+  let readinessSample;
   const readiness = () =>
     page.evaluate(() => {
       const v = window.__chronoscope.view;
@@ -206,6 +207,7 @@ async function frame(label, mode, bounds) {
     const before = await readiness();
     await page.waitForTimeout(1200);
     const after = await readiness();
+    readinessSample = { before, after };
     if (
       before.ready &&
       after.ready &&
@@ -219,7 +221,7 @@ async function frame(label, mode, bounds) {
   assert.notEqual(
     idleFrames,
     undefined,
-    "Terrain did not finish refinement and become idle",
+    label + " terrain did not finish refinement and become idle " + JSON.stringify(readinessSample),
   );
   const state = await page.evaluate(() => {
     const v = window.__chronoscope.view;
@@ -373,7 +375,7 @@ try {
     restoredThroughMenu: true,
     builtinWorkspaceBytes: fs.statSync(workspace).size,
     customDtedReplacementAndReopen: true,
-    note: "Real GMTED2010 pack; Metal on macOS, software WebGL elsewhere; maps disabled for offline terrain QA. DTED lifecycle uses the documented synthetic fixture.",
+    note: "Real GMTED2010 pack with hardware WebGL requested and maps disabled for offline terrain QA. DTED lifecycle uses the documented synthetic fixture.",
   };
   writeJsonReport(path.join(out, "browser-report.json"), report);
   console.log(JSON.stringify(report, null, 2));

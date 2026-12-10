@@ -4,6 +4,7 @@ import { withLocalApp } from "./local-browser.mjs";
 import { revealDemo } from "./demo-picker.mjs";
 
 const expected = [
+  ["columbia-gorge", "globe", 0],
   ["ancient-y-dna", "time", 1],
   ["flight-altitude", "time", 1],
   ["hurricanes", "globe", 4],
@@ -17,6 +18,7 @@ const expected = [
 ];
 
 await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
+  await api("wmts_access", { settings: { offline: true } });
   const { demos } = await api("demo_catalog");
   assert.deepEqual(demos.map(demo => {
     assert.equal(demo.previews.length, 1);
@@ -112,9 +114,13 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
             }),
             stripVisible: rail.bottom <= body.bottom + 1,
             creditVisible: credit.bottom <= body.bottom + 1,
-            railCropped: previews.every(frame => {
-              const image = frame.querySelector("img").getBoundingClientRect();
-              return image.right - frame.getBoundingClientRect().right >= image.width * 0.17;
+            previewCropMatchesAsset: previews.every(frame => {
+              const element = frame.querySelector("img");
+              const image = element.getBoundingClientRect();
+              const bounds = frame.getBoundingClientRect();
+              if (element.getAttribute("src") === "/demos/columbia-gorge-globe.jpg")
+                return Math.abs(image.left - bounds.left) < 1 && Math.abs(image.right - bounds.right) < 1;
+              return image.right - bounds.right >= image.width * 0.17;
             }),
           };
         });
@@ -165,13 +171,30 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
   for (const [id, count, mode] of [["local-wildlife", 3439, "map"], ["hurricanes", 3568, "globe"], ["earthquakes", 8500, "globe"]]) {
     if (id !== demo.id) await openPicker();
     await (await revealDemo(page, id)).click();
-    if (await page.locator("#unsaved-discard").isVisible()) await page.click("#unsaved-discard");
-    await page.waitForFunction(
-      ({ count, mode }) => window.__chronoscope?.snapshot?.count === count &&
-        !window.__chronoscope.busy && window.__chronoscope.view.mode === mode,
-      { count, mode },
+    const waitForDemo = allowDiscard => page.waitForFunction(
+      ({ count, mode, allowDiscard }) => {
+        const app = window.__chronoscope;
+        const discard = document.querySelector("#unsaved-discard");
+        return (allowDiscard && discard?.getClientRects().length) ||
+          (app?.snapshot?.count === count && !app.busy && app.view.mode === mode);
+      },
+      { count, mode, allowDiscard },
       { polling: 100 },
     );
+    try {
+      await waitForDemo(true);
+      const discard = page.locator("#unsaved-discard");
+      if (await discard.isVisible()) {
+        await discard.click();
+        await waitForDemo(false);
+      }
+    } catch (error) {
+      const state = await page.evaluate(() => {
+        const app = window.__chronoscope;
+        return { count: app.snapshot.count, mode: app.view.mode, busy: app.busy, status: app.statusMessage };
+      });
+      throw new Error(`Demo ${id} did not open: ${JSON.stringify(state)}`, { cause: error });
+    }
     const snapshot = await api("snapshot", { compact: true });
     assert.equal(snapshot.scene.mode, mode);
     assert.equal(snapshot.count, count);

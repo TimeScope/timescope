@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 const root = path.resolve(import.meta.dirname, "..");
 const require = createRequire(path.join(root, "frontend/package.json"));
-const ts = require("typescript"),
+const ts = require("typescript-js"),
   { PNG } = require("pngjs");
 const { values } = parseArgs({
   options: {

@@ -1,9 +1,11 @@
 """Inert all-file Windows packaging fixtures; no native code or network runs."""
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import windows_release as release
 
@@ -101,6 +103,38 @@ class CoverageTests(unittest.TestCase):
                 release.checked_download(record, cache)
             network.assert_not_called()
         self.assertEqual(path.read_bytes(), b'changed cache')
+
+    def test_stages_versioned_nsis_and_plugin_caches(self):
+        def archive(contents):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, 'w') as output:
+                for name, value in contents.items():
+                    output.writestr(name, value)
+            return data.getvalue()
+
+        plugin_name = 'Plugins/x86-unicode/nsis_tauri_utils.dll'
+        plugin = b'MZ inert installer plugin'
+        nsis = archive({'nsis-3.13/makensis.exe': b'MZ inert compiler'})
+        plugin_zip = archive({plugin_name: plugin})
+        info = {
+            'nsis_binary': {'sha256': release.digest(nsis), 'bytes': len(nsis)},
+            'tauri_plugin_binary': {'version': '0.6.1', 'sha256': release.digest(plugin_zip),
+                                    'bytes': len(plugin_zip),
+                                    'dll_sha256': {plugin_name: release.digest(plugin)}},
+        }
+        cache = Path(self.temp.name) / 'tool-cache'
+        destination = Path(self.temp.name) / 'tauri'
+        self.put(self.root, release.PROVENANCE, json.dumps(info).encode())
+        for data in (nsis, plugin_zip):
+            self.put(cache, release.digest(data) + '.download', data)
+        release.prepare_toolchain(cache, destination, self.root)
+        self.assertTrue((destination / 'NSIS-3.13/makensis.exe').is_file())
+        plugin_path = destination / 'NSIS-plugins/nsis_tauri_utils-0.6.1' / plugin_name
+        self.assertEqual(plugin_path.read_bytes(), plugin)
+        plugin_path.write_bytes(b'different existing file')
+        with self.assertRaisesRegex(ValueError, 'preserved'):
+            release.prepare_toolchain(cache, destination, self.root)
+        self.assertEqual(plugin_path.read_bytes(), b'different existing file')
 
     def test_local_checks_cannot_claim_native_windows_capability(self):
         with patch.object(release.sys, 'platform', 'darwin'):

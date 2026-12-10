@@ -14,6 +14,7 @@ fn derived(command: &str) -> Option<Value> {
         "system_resources" => schema!(crate::system_resources::Resources),
         "statistics" => schema!(crate::store::statistics::Report),
         "analysis_prepare" => schema!(crate::analysis_assist::Plan),
+        "export_selected" => schema!(crate::gis::SelectionExport),
         "gis_load" | "gis_set" | "gis_connect" | "gis_refresh" => schema!(crate::gis::LayerResult),
         "gis_layers" => schema!(crate::gis::LayersResult),
         "gis_table" => schema!(crate::gis::TableResult),

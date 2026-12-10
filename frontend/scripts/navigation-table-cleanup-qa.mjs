@@ -124,16 +124,23 @@ await withLocalApp(
         x: rect.x + rect.width * 0.4,
         y: rect.y + rect.height * 0.4,
       };
-      const pivot = await page.evaluate(() => {
-        const v = window.__chronoscope.view,
-          p = v.centerGround();
-        return {
-          target: { x: p.x, y: p.y, z: p.z },
-          pixel: v.project(p),
-          tilt: v.tilt(),
-        };
-      });
       for (const button of ["right", "middle"]) {
+        const pivot = await page.evaluate(({ button, start }) => {
+          const v = window.__chronoscope.view;
+          const canvas = v.viewer.canvas.getBoundingClientRect();
+          const pixel = { x: start.x - canvas.left, y: start.y - canvas.top };
+          // Middle drag orbits the surface under the pointer, while right drag
+          // keeps the centre ground point fixed.
+          const p = button === "middle"
+            ? (v.scene.pickPositionSupported && v.scene.pickPosition(pixel)) || v.groundAt(pixel)
+            : v.centerGround();
+          if (!p) throw new Error("The rotation fixture must start over the surface");
+          return {
+            target: { x: p.x, y: p.y, z: p.z },
+            pixel: v.project(p),
+            tilt: v.tilt(),
+          };
+        }, { button, start });
         for (let repeat = 0; repeat < 4; repeat++) {
           await page.mouse.move(start.x, start.y);
           await page.mouse.down({ button });
@@ -154,7 +161,7 @@ await withLocalApp(
           );
           assert(drift < 0.5, `${mode} ${button} fixed pivot drift ${drift}px`);
           assert(
-            Math.abs(after.tilt - pivot.tilt) < 0.02,
+            button === "middle" || Math.abs(after.tilt - pivot.tilt) < 0.02,
             `${mode} ${button} horizontal drag retains tilt`,
           );
         }

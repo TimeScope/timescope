@@ -223,7 +223,7 @@ pub struct DataStore {
     dataset_summary_cache: RefCell<Option<Value>>,
     dataset_summary_cache_bytes: std::cell::Cell<usize>,
     selection_summary_cache: RefCell<BTreeMap<String, Value>>,
-    selected_entities_cache: RefCell<Option<(u64, u64, Value)>>,
+    selected_groups_cache: RefCell<Option<(u64, u64, Value)>>,
     facet_cache: RefCell<BTreeMap<String, (u64, u64, Value)>>,
     summary_cache_bytes: std::cell::Cell<usize>,
     selection_cache_bytes: std::cell::Cell<usize>,
@@ -298,7 +298,7 @@ impl DataStore {
             dataset_summary_cache: RefCell::default(),
             dataset_summary_cache_bytes: std::cell::Cell::new(0),
             selection_summary_cache: RefCell::default(),
-            selected_entities_cache: RefCell::default(),
+            selected_groups_cache: RefCell::default(),
             facet_cache: RefCell::default(),
             summary_cache_bytes: std::cell::Cell::new(0),
             selection_cache_bytes: std::cell::Cell::new(0),
@@ -938,6 +938,23 @@ impl DataStore {
                 return Err("Invalid workspace resource cache".into());
             }
             std::fs::create_dir_all(parent).map_err(err)?;
+            // Readers can retain a verified cached resource across workspace
+            // opens. In particular Windows may refuse to replace an open file.
+            if std::fs::symlink_metadata(&output)
+                .is_ok_and(|metadata| metadata.is_file() && metadata.len() == size)
+            {
+                let matches = std::fs::File::open(&output).is_ok_and(|file| {
+                    use std::io::{copy, Read};
+                    let mut cached = crate::input_limits::CheckedReader(file).take(size + 1);
+                    let mut digest = Sha256::new();
+                    copy(&mut cached, &mut digest)
+                        .is_ok_and(|read| read == size && format!("{:x}", digest.finalize()) == sha)
+                });
+                crate::operation::check()?;
+                if matches {
+                    continue;
+                }
+            }
             // Atomic replacement also avoids following a pre-existing leaf symlink.
             let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(err)?;
             std::io::Write::write_all(&mut temp, &bytes).map_err(err)?;

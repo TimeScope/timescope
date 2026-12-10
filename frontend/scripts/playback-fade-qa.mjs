@@ -1,3 +1,4 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +29,7 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
     },
   });
   await page.reload();
+  await holdFullGraphicsProfile(page);
   await page.waitForFunction(
     () =>
       window.__chronoscope?.snapshot?.count === 202 &&
@@ -224,6 +226,7 @@ await withLocalApp("playback-fade", async ({ page, api, out, pass }) => {
   await api("save", { path: saved, scene });
   await api("open", { path: saved });
   await page.reload();
+  await holdFullGraphicsProfile(page);
   await page.waitForFunction(
     () =>
       window.__chronoscope?.snapshot?.count === 202 &&

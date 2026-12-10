@@ -100,7 +100,7 @@ The [TimeScope 26.12.50 Windows x64 preview](https://github.com/TimeScope/timesc
 
 [Windows x64 prerelease 2](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2) includes the compact navigation fix and the current Help attribution menu.
 
-Build with Rust 1.96+, Node 22.17+ and [platform prerequisites](docs/INSTALLATION.md):
+Build with Rust 1.96+, Node 26 and [platform prerequisites](docs/INSTALLATION.md):
 
 ```sh
 npm --prefix frontend ci

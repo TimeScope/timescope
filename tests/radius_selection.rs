@@ -53,3 +53,55 @@ fn radius_selection_is_exact_across_pages_filters_and_dateline() {
         1105
     );
 }
+
+#[test]
+fn indexed_radius_keeps_polar_points_and_polygon_centers_in_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let template = chronoscope::demo::dataset().events.remove(0);
+    let mut events = Vec::new();
+    for (i, (lat, lon)) in [
+        (89.99, -179.0),
+        (89.99, 90.0),
+        (89.0, 179.0),
+        (-89.99, 179.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut event = template.clone();
+        event.id = i as u64 + 1;
+        event.lat = Some(lat);
+        event.lon = Some(lon);
+        event.source = if i == 1 { "other" } else { "target" }.into();
+        events.push(event);
+    }
+    let mut polygon = template;
+    polygon.id = 5;
+    polygon.lat = None;
+    polygon.lon = None;
+    polygon.source = "target".into();
+    polygon.geometry_wkt = Some("POLYGON((-80 49,-77 49,-77 50,-80 49))".into());
+    polygon.derive_shape_center().unwrap();
+    let (lat, lon) = polygon.location().unwrap();
+    events.push(polygon);
+    let engine = Engine::new(
+        Project::new(Dataset {
+            events,
+            ..Dataset::default()
+        }),
+        dir.path().into(),
+    )
+    .unwrap();
+    let polar = json!({"radius":{"latitude":90,"longitude":179,"meters":1500},"source":"target","apply_filter":false});
+    assert_eq!(engine.invoke("select_query", polar).unwrap()["selected"], 1);
+    assert_eq!(
+        engine.invoke("snapshot", json!({"compact":true})).unwrap()["selected"],
+        json!(["1"])
+    );
+    let exact = json!({"radius":{"latitude":lat,"longitude":lon,"meters":1},"source":"target","apply_filter":false});
+    assert_eq!(engine.invoke("select_query", exact).unwrap()["selected"], 1);
+    assert_eq!(
+        engine.invoke("snapshot", json!({"compact":true})).unwrap()["selected"],
+        json!(["5"])
+    );
+}

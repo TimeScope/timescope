@@ -3,7 +3,7 @@
 use super::*;
 use crate::import::{RawImport, RawTable};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Feature {
     pub id: String,
@@ -12,6 +12,29 @@ pub struct Feature {
     pub time: Option<String>,
     pub end: Option<String>,
     pub entity: String,
+    #[serde(skip)]
+    export: Option<(Value, Value)>,
+}
+impl Feature {
+    fn retain_export(
+        mut self,
+        selected: Option<&BTreeSet<&str>>,
+        geometry: Value,
+        raw: &Value,
+    ) -> Self {
+        if selected.is_some_and(|ids| ids.contains(self.id.as_str())) {
+            let mut attributes = serde_json::Map::new();
+            for (key, value) in &self.properties {
+                let original = raw.get(key).filter(|original| text(original) == *value);
+                attributes.insert(
+                    key.clone(),
+                    original.cloned().unwrap_or_else(|| json!(value)),
+                );
+            }
+            self.export = Some((geometry, Value::Object(attributes)));
+        }
+        self
+    }
 }
 fn text(v: &Value) -> String {
     match v {
@@ -79,6 +102,7 @@ fn feature(
         time,
         end,
         entity,
+        export: None,
     }
 }
 fn number(v: &Value) -> Result<f64, String> {
@@ -248,7 +272,7 @@ fn validate_crs(v: &Value) -> Result<(), String> {
     }
     Ok(())
 }
-fn geojson(v: &Value) -> Result<Vec<Feature>, String> {
+fn geojson(v: &Value, export: Option<&BTreeSet<&str>>) -> Result<Vec<Feature>, String> {
     validate_crs(v)?;
     let features = if v["type"] == "FeatureCollection" {
         array(&v["features"])?.clone()
@@ -279,12 +303,25 @@ fn geojson(v: &Value) -> Result<Vec<Feature>, String> {
                 .map(text)
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| (i + 1).to_string());
-            let shape = wkt(if is_feature { &f["geometry"] } else { &f }, &mut vertices)?;
-            Ok(feature(id, p, shape, None, None, None))
+            let geometry = if is_feature { &f["geometry"] } else { &f };
+            let shape = wkt(geometry, &mut vertices)?;
+            let metadata = &f["_timescope_feature"];
+            let row = feature(
+                id, p, shape,
+                metadata["time"].as_str().map(str::to_owned),
+                metadata["end"].as_str().map(str::to_owned),
+                metadata["entity"].as_str().map(str::to_owned),
+            );
+            let mut row = row;
+            if export.is_some_and(|ids| ids.contains(row.id.as_str())) {
+                row.export = Some((geometry.clone(), f["properties"].clone()));
+            }
+            Ok(row)
+
         })
         .collect()
 }
-fn topology(v: &Value) -> Result<Vec<Feature>, String> {
+fn topology(v: &Value, export: Option<&BTreeSet<&str>>) -> Result<Vec<Feature>, String> {
     validate_crs(v)?;
     let transform = v.get("transform");
     let point = |p: &Value| -> Result<Value, String> {
@@ -413,7 +450,7 @@ fn topology(v: &Value) -> Result<Vec<Feature>, String> {
             fs.push(json!({"type":"Feature","id":g.get("id").cloned().unwrap_or(json!(format!("{name}/{index}"))),"properties":props,"geometry":geometry(&g,&arcs,&point,0)?}));
         }
     }
-    geojson(&json!({"type":"FeatureCollection","features":fs}))
+    geojson(&json!({"type":"FeatureCollection","features":fs}), export)
 }
 fn xml(bytes: &[u8]) -> Result<roxmltree::Document<'_>, String> {
     let s = std::str::from_utf8(bytes).map_err(|_| "GIS XML must be UTF-8")?;
@@ -479,7 +516,11 @@ fn kml_geometry(n: roxmltree::Node<'_, '_>, depth: usize) -> Result<Option<Value
     };
     Ok(Some(c))
 }
-fn kml(bytes: &[u8], warnings: &mut Vec<String>) -> Result<Vec<Feature>, String> {
+fn kml(
+    bytes: &[u8],
+    warnings: &mut Vec<String>,
+    export: Option<&BTreeSet<&str>>,
+) -> Result<Vec<Feature>, String> {
     let doc = xml(bytes)?;
     if doc.root_element().tag_name().name() != "kml" {
         return Err("Expected KML root element".into());
@@ -562,15 +603,19 @@ fn kml(bytes: &[u8], warnings: &mut Vec<String>) -> Result<Vec<Feature>, String>
                                 .map_err(|_| "Invalid gx:Track coordinate".to_owned())
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    let shape = wkt(&json!({"type":"Point","coordinates":coords}), &mut vertices)?;
-                    out.push(feature(
-                        format!("{id}/{segment}/{j}"),
-                        p.clone(),
-                        shape,
-                        Some(time),
-                        None,
-                        Some(p.get("name").cloned().unwrap_or_else(|| id.clone())),
-                    ));
+                    let geometry = json!({"type":"Point","coordinates":coords});
+                    let shape = wkt(&geometry, &mut vertices)?;
+                    out.push(
+                        feature(
+                            format!("{id}/{segment}/{j}"),
+                            p.clone(),
+                            shape,
+                            Some(time),
+                            None,
+                            Some(p.get("name").cloned().unwrap_or_else(|| id.clone())),
+                        )
+                        .retain_export(export, geometry, &Value::Null),
+                    );
                 }
             }
         } else {
@@ -586,7 +631,13 @@ fn kml(bytes: &[u8], warnings: &mut Vec<String>) -> Result<Vec<Feature>, String>
             } else {
                 json!({"type":"GeometryCollection","geometries":geoms})
             };
-            out.push(feature(id, p, wkt(&g, &mut vertices)?, when, end, None));
+            out.push(
+                feature(id, p, wkt(&g, &mut vertices)?, when, end, None).retain_export(
+                    export,
+                    g,
+                    &Value::Null,
+                ),
+            );
         }
         if out.len() > MAX_FEATURES {
             return Err("KML exceeds 250000 extracted features".into());
@@ -594,7 +645,7 @@ fn kml(bytes: &[u8], warnings: &mut Vec<String>) -> Result<Vec<Feature>, String>
     }
     Ok(out)
 }
-fn gpx(bytes: &[u8]) -> Result<Vec<Feature>, String> {
+fn gpx(bytes: &[u8], export: Option<&BTreeSet<&str>>) -> Result<Vec<Feature>, String> {
     let doc = xml(bytes)?;
     if doc.root_element().tag_name().name() != "gpx" {
         return Err("Expected GPX root element".into());
@@ -672,14 +723,26 @@ fn gpx(bytes: &[u8]) -> Result<Vec<Feature>, String> {
         {
             p.insert("track_segment".into(), segment.range().start.to_string());
         }
-        out.push(feature(
-            (i + 1).to_string(),
-            p,
-            wkt(&json!({"type":"Point","coordinates":[x,y]}), &mut vertices)?,
-            child_text(n, "time"),
-            None,
-            Some(entity),
-        ));
+        let geometry = json!({"type":"Point","coordinates":[x,y]});
+        let shape = wkt(&geometry, &mut vertices)?;
+        let altitude = prop(&p, &["ele"])
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .filter(|z| z.is_finite());
+        let geometry = match altitude {
+            Some(z) if export.is_some() => json!({"type":"Point","coordinates":[x,y,z]}),
+            _ => geometry,
+        };
+        out.push(
+            feature(
+                (i + 1).to_string(),
+                p,
+                shape,
+                child_text(n, "time"),
+                None,
+                Some(entity),
+            )
+            .retain_export(export, geometry, &Value::Null),
+        );
         if out.len() > MAX_FEATURES {
             return Err("GPX exceeds 250000 points".into());
         }
@@ -751,7 +814,11 @@ fn sample_time(v: &Value, epoch: Option<&str>) -> Result<String, String> {
         .ok_or("CZML sample time out of range")?;
     Ok(out.to_rfc3339())
 }
-fn czml(v: &Value, warnings: &mut Vec<String>) -> Result<Vec<Feature>, String> {
+fn czml(
+    v: &Value,
+    warnings: &mut Vec<String>,
+    export: Option<&BTreeSet<&str>>,
+) -> Result<Vec<Feature>, String> {
     let packets = array(v)?;
     if packets
         .first()
@@ -825,18 +892,22 @@ fn czml(v: &Value, warnings: &mut Vec<String>) -> Result<Vec<Feature>, String> {
                     };
                     let mut attrs = props.clone();
                     attrs.insert("czml_id".into(), id.clone());
-                    out.push(feature(
-                        if sampled || positions.len() > 1 {
-                            format!("{id}/{pos_index}/{sample_index}")
-                        } else {
-                            id.clone()
-                        },
-                        attrs,
-                        wkt(&json!({"type":"Point","coordinates":coords}), &mut vertices)?,
-                        time,
-                        if sampled { None } else { default_end.clone() },
-                        Some(entity.clone()),
-                    ));
+                    let geometry = json!({"type":"Point","coordinates":coords});
+                    out.push(
+                        feature(
+                            if sampled || positions.len() > 1 {
+                                format!("{id}/{pos_index}/{sample_index}")
+                            } else {
+                                id.clone()
+                            },
+                            attrs,
+                            wkt(&geometry, &mut vertices)?,
+                            time,
+                            if sampled { None } else { default_end.clone() },
+                            Some(entity.clone()),
+                        )
+                        .retain_export(export, geometry, &p["properties"]),
+                    );
                 }
             }
         }
@@ -850,7 +921,7 @@ fn czml(v: &Value, warnings: &mut Vec<String>) -> Result<Vec<Feature>, String> {
                         .and_then(|v| v.get("positions"))
                         .map(|v| (true, v))
                 });
-            let shape = if let Some((polygon, positions)) = geom {
+            let geometry = if let Some((polygon, positions)) = geom {
                 if let Some(values) = positions["cartographicDegrees"].as_array() {
                     if values.len() % 3 != 0 {
                         return Err("Invalid CZML geometry coordinates".into());
@@ -862,28 +933,28 @@ fn czml(v: &Value, warnings: &mut Vec<String>) -> Result<Vec<Feature>, String> {
                     if polygon && !coords.is_empty() && coords.first() != coords.last() {
                         coords.push(coords[0].clone());
                     }
-                    wkt(
-                        &if polygon {
-                            json!({"type":"Polygon","coordinates":[coords]})
-                        } else {
-                            json!({"type":"LineString","coordinates":coords})
-                        },
-                        &mut vertices,
-                    )?
+                    if polygon {
+                        json!({"type":"Polygon","coordinates":[coords]})
+                    } else {
+                        json!({"type":"LineString","coordinates":coords})
+                    }
                 } else {
-                    None
+                    Value::Null
                 }
             } else {
-                None
+                Value::Null
             };
-            out.push(feature(
-                id,
-                props,
-                shape,
-                default_time,
-                default_end,
-                Some(entity),
-            ));
+            out.push(
+                feature(
+                    id,
+                    props,
+                    wkt(&geometry, &mut vertices)?,
+                    default_time,
+                    default_end,
+                    Some(entity),
+                )
+                .retain_export(export, geometry, &p["properties"]),
+            );
         }
         if out.len() > MAX_FEATURES {
             return Err("CZML exceeds 250000 extracted samples".into());
@@ -896,18 +967,30 @@ pub(super) fn parse(
     bytes: &[u8],
     warnings: &mut Vec<String>,
 ) -> Result<Vec<Feature>, String> {
+    parse_document(format, bytes, warnings, None)
+}
+
+fn parse_document(
+    format: &Format,
+    bytes: &[u8],
+    warnings: &mut Vec<String>,
+    export: Option<&BTreeSet<&str>>,
+) -> Result<Vec<Feature>, String> {
     let out = match format {
-        Format::Geojson => {
-            geojson(&serde_json::from_slice(bytes).map_err(|e| format!("Invalid GeoJSON: {e}"))?)?
-        }
-        Format::Topojson => {
-            topology(&serde_json::from_slice(bytes).map_err(|e| format!("Invalid TopoJSON: {e}"))?)?
-        }
-        Format::Kml | Format::Kmz => kml(bytes, warnings)?,
-        Format::Gpx => gpx(bytes)?,
+        Format::Geojson => geojson(
+            &serde_json::from_slice(bytes).map_err(|e| format!("Invalid GeoJSON: {e}"))?,
+            export,
+        )?,
+        Format::Topojson => topology(
+            &serde_json::from_slice(bytes).map_err(|e| format!("Invalid TopoJSON: {e}"))?,
+            export,
+        )?,
+        Format::Kml | Format::Kmz => kml(bytes, warnings, export)?,
+        Format::Gpx => gpx(bytes, export)?,
         Format::Czml => czml(
             &serde_json::from_slice(bytes).map_err(|e| format!("Invalid CZML: {e}"))?,
             warnings,
+            export,
         )?,
         Format::Tiles3d | Format::Gltf => {
             let v: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
@@ -965,6 +1048,37 @@ pub(super) fn parse(
     }
     Ok(out)
 }
+pub(super) fn selected_geojson(layer: &Layer, bytes: &[u8]) -> Result<Value, String> {
+    let selected: BTreeSet<_> = layer.selected.iter().map(String::as_str).collect();
+    // Capture source data before parse_document disambiguates duplicate IDs.
+    let source_ids = selected
+        .iter()
+        .copied()
+        .chain(selected.iter().filter_map(|id| {
+            let (original, row) = id.rsplit_once("/row/")?;
+            row.parse::<usize>().ok().map(|_| original)
+        }))
+        .collect();
+    let mut rows = Vec::with_capacity(selected.len());
+    for feature in parse_document(&layer.format, bytes, &mut vec![], Some(&source_ids))? {
+        crate::operation::check()?;
+        if !selected.contains(feature.id.as_str()) {
+            continue;
+        }
+        let (geometry, properties) = feature
+            .export
+            .ok_or("Selected GIS feature is unavailable")?;
+        rows.push(json!({
+            "type": "Feature", "id": feature.id, "geometry": geometry, "properties": properties,
+            "_timescope_feature": {"time": feature.time, "end": feature.end, "entity": feature.entity}
+        }));
+    }
+    if rows.len() != selected.len() {
+        return Err("CONFLICT: selected features are missing from the source layer".into());
+    }
+    Ok(json!({"type":"FeatureCollection","features":rows}))
+}
+
 pub(super) fn bounds(features: &[Feature]) -> (Option<[f64; 4]>, Option<[f64; 2]>) {
     let mut bounds: Option<[f64; 4]> = None;
     let mut times: Option<[f64; 2]> = None;
@@ -995,7 +1109,7 @@ pub(super) fn bounds(features: &[Feature]) -> (Option<[f64; 4]>, Option<[f64; 2]
 pub fn raw_import(path: &Path) -> Result<RawImport, String> {
     // Use the same bounded reader/package validation for CLI and desktop conversions.
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let layer = assets::load(path, dir.path(), None, 1.)?;
+    let layer = assets::load(path, dir.path(), None, 1., false)?;
     raw_from_layer(&layer)
 }
 pub fn raw_from_layer(layer: &Layer) -> Result<RawImport, String> {

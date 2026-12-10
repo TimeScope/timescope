@@ -1,7 +1,9 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {withLocalApp} from './local-browser.mjs';
 await withLocalApp('terrain-preparation-recovery',async({page,api,root,pass})=>{
+ await holdFullGraphicsProfile(page);
  await api('open',{path:path.join(root,'samples/animal-gps-black-rock-forest-2023-03.chronoscope')});
  const prefs=await api('preferences');await api('preferences',{preferences:{...prefs,terrain_builtin:true,terrain_path:null,terrain_vertical_datum:'egm96'}});
  const changed=await api('view_set',{mode:'globe',fit:true,globe_time:false,globe_altitude:false,display:{mode:'points',spatial_culling:false,show_points:true,show_tracks:true,show_trails:false,bloom:false}});

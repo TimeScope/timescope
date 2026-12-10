@@ -1,4 +1,5 @@
 import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 // Offline integration: actual Rust bridge + browser renderer + local WMTS fixture.
 import fs from "node:fs";
 import path from "node:path";
@@ -121,6 +122,7 @@ try {
       },
       { lat, lon },
     );
+  await expandRightPane(page);
   const area = await at(43.247, -79.973);
   await page.mouse.click(area.x, area.y);
   await page.waitForSelector("#edit-wkt");
@@ -840,6 +842,21 @@ try {
       window.__chronoscope.view.resources.status.tileCount === 0,
   );
   stackEvidence.terrain = terrainStack;
+  const cachedBeforeClear = (await api("wmts_access")).bytes;
+  assert.ok(cachedBeforeClear > 0);
+  await page.click("#settings");
+  await page.click("#preferences-tab-maps");
+  if (!(await page.locator(".map-advanced").evaluate((e) => e.open)))
+    await page.locator(".map-advanced summary").click();
+  await page.click("#maps-cache-clear");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.locator("#preferences-tab-maps[aria-selected=true]").waitFor();
+  assert.equal((await api("wmts_access")).bytes, cachedBeforeClear);
+  await page.click("#maps-cache-clear");
+  await page.click("#confirm-cache-clear");
+  await page.locator("#preferences-tab-maps[aria-selected=true]").waitFor();
+  assert.equal((await api("wmts_access")).bytes, 0);
+  console.log("Map settings clear cache confirmation and disk removal passed");
   assert.deepEqual(errors, []);
   assert.deepEqual(
     publicRequests,
@@ -859,6 +876,7 @@ try {
         datumCaveat:
           "N43 source says MSL; EGM96 explicitly selected as test assumption, not source-proven datum",
         offlineReuse: true,
+        cacheClearFromMapSettings: true,
         stack: stackEvidence,
         savedServerSwitching:
           "Two named local WMTS servers and two layers persist and switch after reload",

@@ -136,8 +136,11 @@ def package_source(root, output):
                 archive.writestr(info, content)
                 manifest['files'].append({'path': name, 'bytes': len(content),
                                           'sha256': hashlib.sha256(content).hexdigest()})
-            archive.writestr('chronoscope/' + MANIFEST,
-                             json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+            info = zipfile.ZipInfo('chronoscope/' + MANIFEST, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o600) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, json.dumps(manifest, indent=2, sort_keys=True) + '\n')
         verify_archive(staged)
         staged.replace(output)
     finally:

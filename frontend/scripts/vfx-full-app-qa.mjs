@@ -1,3 +1,4 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -80,6 +81,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
     assert.equal(desktopConfig.productName, "TimeScope");
     assert.equal(desktopConfig.identifier, "org.timescope.desktop");
     await page.reload();
+    if (functionalOnly) await holdFullGraphicsProfile(page);
     await page.waitForFunction(() => window.__chronoscope?.snapshot?.count === 100000 && !window.__chronoscope.busy);
     await page.evaluate(() => window.__chronoscope.sceneIdle());
     await page.waitForFunction(() => window.__chronoscope.view.residentPlaybackActive);

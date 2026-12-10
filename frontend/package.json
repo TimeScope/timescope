@@ -1,6 +1,6 @@
 {
   "name": "chronoscope-ui",
-  "version": "26.12.70",
+  "version": "26.12.100",
   "private": true,
   "type": "module",
   "scripts": {
@@ -69,7 +69,8 @@
     "test:view-sync": "node scripts/view-sync-qa.mjs",
     "capture:demo-thumbnails": "node scripts/capture-demo-thumbnails.mjs",
     "test:navigation-preferences": "node scripts/navigation-preferences-qa.mjs",
-    "build:raw": "tsc && vite build",
+    "check:types": "tsc --noEmit",
+    "build:raw": "npm run check:types && vite build",
     "test:priority-demos": "node scripts/priority-demos-qa.mjs",
     "test:import-grid": "node scripts/import-grid-qa.mjs",
     "test:renderer-reuse": "node scripts/renderer-reuse-qa.mjs",
@@ -83,7 +84,7 @@
     "test:import-safety": "node scripts/import-safety-qa.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "^2",
     "cesium": "1.148.1",
     "dompurify": "3.5.1",
@@ -95,14 +96,15 @@
     "semver": "7.8.5"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.4",
+    "@tauri-apps/cli": "2.13.0",
     "@types/katex": "^0.16.8",
     "@types/semver": "7.8.0",
-    "esbuild": "^0.25.12",
-    "playwright": "^1.64.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.2",
     "pngjs": "^7.0.0",
     "prettier": "^3.9.10",
-    "typescript": "^5.7.3",
-    "vite": "^6.4.5"
+    "typescript": "^7.0.2",
+    "typescript-js": "npm:typescript@5.9.3",
+    "vite": "^8.4.2"
   }
 }

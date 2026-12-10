@@ -88,7 +88,9 @@ impl DataStore {
     ) -> Result<Value, String> {
         let mut result = self.base_summary(filter, include_statistics)?;
         result["selected_histogram"] = self.selected_histogram(filter)?;
-        result["selected_entities"] = self.selected_entities()?;
+        let selected = self.selected_groups()?;
+        result["selected_entities"] = selected["entities"].clone();
+        result["selected_sources"] = selected["sources"].clone();
         result["facets"] = self.sidebar_facets(filter)?;
         Ok(result)
     }
@@ -249,27 +251,25 @@ impl DataStore {
     // Independent of viewport/filter and bounded selection IDs: a selected row
     // must remain shaded even when its events are outside the current window.
     // Cache against selection/data changes, never per playback frame.
-    fn selected_entities(&self) -> Result<Value, String> {
-        if let Some((data, selection, value)) = self.selected_entities_cache.borrow().as_ref() {
+    fn selected_groups(&self) -> Result<Value, String> {
+        if let Some((data, selection, value)) = self.selected_groups_cache.borrow().as_ref() {
             if *data == self.data_revision && *selection == self.selection_revision {
                 return Ok(value.clone());
             }
         }
-        let mut query = self.connection.prepare(
-            "SELECT e.entity,count(*) FROM selection s JOIN events e ON e.id=s.id GROUP BY e.entity ORDER BY e.entity LIMIT 5000",
-        ).map_err(err)?;
-        let mut entities = serde_json::Map::new();
-        for row in query
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)))
-            .map_err(err)?
-        {
-            let (name, count) = row.map_err(err)?;
-            entities.insert(name, json!(count));
-        }
-        let result = Value::Object(entities);
-        *self.selected_entities_cache.borrow_mut() =
-            Some((self.data_revision, self.selection_revision, result.clone()));
-        Ok(result)
+        let groups = |column| -> Result<BTreeMap<String, u64>, String> {
+            let mut query = self.connection.prepare(&format!(
+                "SELECT e.{column},count(*) FROM selection s JOIN events e ON e.id=s.id GROUP BY e.{column} ORDER BY e.{column} LIMIT 5000",
+            )).map_err(err)?;
+            let rows = query
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(err)?;
+            rows.collect::<Result<_, _>>().map_err(err)
+        };
+        let value = json!({"entities":groups("entity")?, "sources":groups("source")?});
+        *self.selected_groups_cache.borrow_mut() =
+            Some((self.data_revision, self.selection_revision, value.clone()));
+        Ok(value)
     }
     fn selected_histogram(&self, filter: &Filter) -> Result<Value, String> {
         let key = serde_json::to_string(&(self.data_revision, self.selection_revision, filter))

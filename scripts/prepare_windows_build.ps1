@@ -24,7 +24,7 @@ $started = [DateTime]::UtcNow
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $BuildHome = [IO.Path]::GetFullPath($BuildHome)
-if (-not $TargetDirectory) { $TargetDirectory = Join-Path $BuildHome 'target\windows-x86_64\rust-1.98.0' }
+if (-not $TargetDirectory) { $TargetDirectory = Join-Path $BuildHome 'target\windows-x86_64\rust-1.100.1' }
 $TargetDirectory = [IO.Path]::GetFullPath($TargetDirectory)
 if (-not $Report) { $Report = Join-Path $BuildHome ('receipts\preparation-' + $started.ToString('yyyyMMddTHHmmssfffZ') + '.json') }
 $Report = [IO.Path]::GetFullPath($Report)
@@ -83,14 +83,14 @@ try {
     $receipt.developer_mode_after = Read-DeveloperMode
     $workspace = [IO.Path]::GetDirectoryName($root)
     $nodeCandidates = @($NodePath, $env:CHRONOSCOPE_NODE)
-    $nodeCandidates += @(Get-ChildItem -Path (Join-Path $workspace '.tools\node-v22.*-win-x64\node.exe') -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object FullName)
+    $nodeCandidates += @(Get-ChildItem -Path (Join-Path $workspace '.tools\node-v26.*-win-x64\node.exe') -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object FullName)
     $nodeCandidates += @(Command-Path 'node.exe')
-    $node = Find-VersionedTool $nodeCandidates '^v22\.'
+    $node = Find-VersionedTool $nodeCandidates '^v26\.'
     $pythonCandidates = @($PythonPath, $env:CHRONOSCOPE_PYTHON)
     $pythonCandidates += @(Get-ChildItem -Path (Join-Path $env:APPDATA 'uv\python\cpython-3.13.*-windows-x86_64-none\python.exe') -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object FullName)
     $pythonCandidates += @(Command-Path 'python.exe')
     $python = Find-VersionedTool $pythonCandidates '^Python 3\.13\.'
-    Add-Check 'node-22' ([bool]$node) $node
+    Add-Check 'node-26' ([bool]$node) $node
     Add-Check 'python-3.13' ([bool]$python) $python
     $npmCli = if ($node) { Join-Path ([IO.Path]::GetDirectoryName($node.path)) 'node_modules\npm\bin\npm-cli.js' } else { $null }
     $npmVersion = if ($npmCli -and (Test-Path -LiteralPath $npmCli)) { (& $node.path $npmCli --version | Out-String).Trim() } else { $null }
@@ -99,24 +99,24 @@ try {
     if (-not $rustup -and (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.cargo\bin\rustup.exe'))) { $rustup = Join-Path $env:USERPROFILE '.cargo\bin\rustup.exe' }
     $rustc = $null; $llvm = $null
     if ($rustup) {
-        $rustc = (& $rustup which --toolchain 1.98.0 rustc 2>&1 | Out-String).Trim()
+        $rustc = (& $rustup which --toolchain 1.100.1 rustc 2>&1 | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $rustc)) { $rustc = $null }
     }
     if ($rustc) {
         $rustVersion = (& $rustc -Vv | Out-String).Trim()
-        Add-Check 'rust-1.98.0' ($rustVersion -match '^rustc 1\.98\.0 ' -and $rustVersion -match 'host: x86_64-pc-windows-msvc') $rustVersion
+        Add-Check 'rust-1.100.1' ($rustVersion -match '^rustc 1\.100\.1 ' -and $rustVersion -match 'host: x86_64-pc-windows-msvc') $rustVersion
         $toolchain = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($rustc))
         $llvm = Join-Path $toolchain 'lib\rustlib\x86_64-pc-windows-msvc\bin\llvm-objdump.exe'
         foreach ($component in @('cargo-clippy.exe', 'rustfmt.exe')) {
             Add-Check $component (Test-Path -LiteralPath (Join-Path $toolchain ('bin\' + $component))) $toolchain
         }
-    } else { Add-Check 'rust-1.98.0' $false 'Install rustup toolchain 1.98.0 with clippy, rustfmt and llvm-tools-preview.' }
+    } else { Add-Check 'rust-1.100.1' $false 'Install rustup toolchain 1.100.1 with clippy, rustfmt and llvm-tools-preview.' }
     Add-Check 'llvm-objdump' ([bool]$llvm -and (Test-Path -LiteralPath $llvm)) $llvm
     $zipCandidates = @($SevenZipPath, (Join-Path $workspace '.tools\7zip\7z.exe'), (Join-Path ${env:ProgramFiles} '7-Zip\7z.exe'), (Command-Path '7z.exe'))
     $zip = $zipCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
     $zipVersion = if ($zip) { (& $zip i 2>&1 | Select-Object -First 4 | Out-String).Trim() } else { $null }
     Add-Check '7zip' ([bool]$zipVersion) @{ path = $zip; version = $zipVersion }
-    $nsis = Join-Path $env:LOCALAPPDATA 'tauri\NSIS\makensis.exe'
+    $nsis = Join-Path $env:LOCALAPPDATA 'tauri\NSIS-3.13\makensis.exe'
     $nsisVersion = if (Test-Path -LiteralPath $nsis) { (& $nsis /VERSION | Out-String).Trim() } else { $null }
     Add-Check 'nsis' ([bool]$nsisVersion) @{ path = $nsis; version = $nsisVersion }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -128,7 +128,7 @@ try {
         Get-ChildItem -LiteralPath $registry -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { $_.name -match 'WebView2' -and $_.pv -and $_.pv -ne '0.0.0.0' } | Select-Object name, pv
     })
     Add-Check 'webview2-runtime' ($webview.Count -gt 0) $webview
-    $env:RUSTUP_TOOLCHAIN = '1.98.0'
+    $env:RUSTUP_TOOLCHAIN = '1.100.1'
     $env:CARGO_INCREMENTAL = '0'
     $env:CARGO_BUILD_JOBS = "$CargoJobs"
     $env:RUST_TEST_THREADS = "$TestThreads"

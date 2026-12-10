@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { withLocalApp } from "./local-browser.mjs";
+import { chromium } from "./qa-runtime.mjs";
 await withLocalApp("resource-pressure", async ({ page, api, out, pass }) => {
   const rows = ["entity,timestamp,latitude,longitude,value"];
   for (let i = 0; i < 12000; i++) rows.push(`Track ${i % 40},${new Date(Date.UTC(2026, 9, 29) + Math.floor(i / 40) * 1000).toISOString()},${40 + (i % 40) * .005},${-74 + Math.floor(i / 40) * .001},${i}`);
@@ -24,6 +25,8 @@ await withLocalApp("resource-pressure", async ({ page, api, out, pass }) => {
   await page.evaluate(() => window.__chronoscope.sceneIdle());
   const before = await page.evaluate(() => window.__chronoscope.view.diagnostics());
   assert.equal(before.pointCount, 12000);
+  const recoveryProfile = /llvmpipe|swiftshader|software.*rasterizer/i.test(before.resourceGovernor.graphicsRenderer || "")
+    ? "balanced" : "full";
   const scene = (await api("snapshot", { compact: true })).scene;
   const prefs = await api("preferences");
   memory = { ...memory, total_bytes: 8 * 1024 ** 3, available_bytes: 200 * 1024 ** 2 };
@@ -71,23 +74,39 @@ await withLocalApp("resource-pressure", async ({ page, api, out, pass }) => {
   pass("Playback remains available under critical limits without afterimage allocations");
   // A cheap real animation isolates recovery policy from overload. Keep the
   // actual clock, render loop and resource-check timer: no synthetic time jumps.
+  await page.setViewportSize({ width: 1050, height: 720 });
   memory = { ...memory, total_bytes: 32 * 1024 ** 3, available_bytes: 20 * 1024 ** 3 };
-  await page.evaluate(async () => {
-    const view = window.__chronoscope.view;
-    view.setDisplayOptions({ ...view.display, show_points: false, show_tracks: false, show_trails: false });
-    await window.__chronoscope.liveViewRequest("view_playback", { action: "play" });
+  await api("view_set", {
+    display: { ...scene.display, show_points: false, show_tracks: false, show_trails: false },
   });
-  await page.waitForFunction(() => {
-    const d = window.__chronoscope.view.diagnostics();
-    return d.resourceGovernor.profile === "full";
-  }, undefined, { timeout: 175000 });
+  await page.evaluate(async () => {
+    const app = window.__chronoscope;
+    await app.refresh();
+    await app.sceneIdle();
+    await app.liveViewRequest("view_playback", { action: "play" });
+  });
+  try {
+    await page.waitForFunction(profile => {
+      const d = window.__chronoscope.view.diagnostics();
+      return d.resourceGovernor.profile === profile;
+    }, recoveryProfile, { timeout: 175000 });
+  } finally {
+    const diagnostics = await page.evaluate(() => window.__chronoscope.view.diagnostics());
+    fs.writeFileSync(path.join(out, "recovery.json"), JSON.stringify(diagnostics, null, 2));
+  }
   const recovered = await page.evaluate(() => window.__chronoscope.view.diagnostics());
   assert.equal(recovered.renderErrorCount, 0);
   assert.equal(await page.evaluate(() => window.__chronoscope.view.playback), true);
   await page.evaluate(() => window.__chronoscope.liveViewRequest("view_playback", { action: "pause" }));
-  await page.evaluate(()=>window.__chronoscope.refresh());
-  await page.waitForFunction(()=>window.__chronoscope.view.residentPlaybackActive,null,{timeout:15000});
+  await api("view_set", { display: scene.display });
+  await page.evaluate(() => window.__chronoscope.refresh());
+  if (recoveryProfile === "full")
+    await page.waitForFunction(() => window.__chronoscope.view.residentPlaybackActive, null, { timeout: 15000 });
+  else {
+    assert.equal(recovered.resourceGovernor.reason, "software-graphics");
+    assert.equal(await page.evaluate(() => window.__chronoscope.view.residentPlaybackActive), false);
+  }
   pass("Real continuous playback recovers through all capped profiles when memory and render headroom return");
   await page.screenshot({ path: path.join(out, "automatic-critical.png") });
   fs.writeFileSync(path.join(out, "measurements.json"), JSON.stringify({ injectedPressure: true, before, after, final, recovered }, null, 2));
-});
+}, { launch: () => chromium.launchHardware() });

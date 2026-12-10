@@ -51,11 +51,11 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
-          toolchain: '1.98.0'
+          toolchain: '1.100.1'
           components: rustfmt, clippy
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: '22'
+          node-version: '26'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
@@ -95,9 +95,9 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dependency-cache
-          key: deps-v1-${{ inputs.platform }}-rust198-sdk${{ steps.windows-prerequisites.outputs.native-identity || '266' }}-portable-${{ hashFiles('Cargo.lock', 'frontend/package-lock.json') }}-${{ github.run_id }}
+          key: deps-v1-${{ inputs.platform }}-rust11001-sdk${{ steps.windows-prerequisites.outputs.native-identity || '266' }}-portable-${{ hashFiles('Cargo.lock', 'frontend/package-lock.json') }}-${{ github.run_id }}
           restore-keys: |
-            deps-v1-${{ inputs.platform }}-rust198-sdk${{ steps.windows-prerequisites.outputs.native-identity || '266' }}-portable-${{ hashFiles('Cargo.lock', 'frontend/package-lock.json') }}
+            deps-v1-${{ inputs.platform }}-rust11001-sdk${{ steps.windows-prerequisites.outputs.native-identity || '266' }}-portable-${{ hashFiles('Cargo.lock', 'frontend/package-lock.json') }}
       - name: Restore dependency files
         continue-on-error: true
         run: python scripts/ci_cache.py restore --directory "$RUNNER_TEMP/dependency-cache"
@@ -262,7 +262,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dependency-cache
-          key: deps-v1-${{ inputs.platform }}-rust198-sdk${{ steps.windows-prerequisites.outputs.native-identity || '266' }}-portable-${{ hashFiles('Cargo.lock', 'frontend/package-lock.json') }}-${{ github.run_id }}
+          key: deps-v1-${{ inputs.platform }}-rust11001-sdk${{ steps.windows-prerequisites.outputs.native-identity || '266' }}-portable-${{ hashFiles('Cargo.lock', 'frontend/package-lock.json') }}-${{ github.run_id }}
       - name: Retain source validation diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

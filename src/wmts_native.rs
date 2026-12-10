@@ -3,7 +3,10 @@
 //! Shared by WMTS GETs and SI POSTs; each service owns an independent client.
 #[cfg(target_os = "macos")]
 mod macos {
-    use crate::wmts_auth::{Profile, Response};
+    use crate::{
+        wmts::MapTransportError,
+        wmts_auth::{Profile, Response},
+    };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use std::{
         io::{BufRead, Write},
@@ -78,7 +81,7 @@ mod macos {
             max: u64,
             post: Option<(&serde_json::Value, &str)>,
             timeout: Duration,
-        ) -> Result<Response, String> {
+        ) -> Result<Response, MapTransportError> {
             let body = post
                 .map(|(body, _)| serde_json::to_vec(body))
                 .transpose()
@@ -144,7 +147,11 @@ mod macos {
             let json: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|_| "Invalid native WMTS response")?;
             if let Some(error) = json["error"].as_str() {
-                return Err(error.to_owned());
+                return Err(if json["network_unavailable"] == true {
+                    MapTransportError::Unavailable(error.to_owned())
+                } else {
+                    error.into()
+                });
             }
             let status = json["status"]
                 .as_u64()
@@ -171,7 +178,7 @@ mod macos {
             profile: Option<&Profile>,
             url: &str,
             max: u64,
-        ) -> Result<Response, String> {
+        ) -> Result<Response, MapTransportError> {
             self.request(profile, url, max, None, Duration::from_secs(90))
         }
         pub fn post(
@@ -183,6 +190,7 @@ mod macos {
             timeout: Duration,
         ) -> Result<Response, String> {
             self.request(profile, url, 1024 * 1024, Some((body, key)), timeout)
+                .map_err(Into::into)
         }
         fn request(
             &self,
@@ -191,7 +199,7 @@ mod macos {
             max: u64,
             post: Option<(&serde_json::Value, &str)>,
             timeout: Duration,
-        ) -> Result<Response, String> {
+        ) -> Result<Response, MapTransportError> {
             let mut session = loop {
                 crate::operation::check()?;
                 match self.0.try_lock() {
@@ -218,7 +226,7 @@ mod macos {
                 .unwrap()
                 .request(profile, url, max, post, timeout);
             // Cancellation/failure drops the connection and its remembered choices.
-            if result.is_err()
+            if matches!(&result, Err(MapTransportError::Other(_)))
                 || result
                     .as_ref()
                     .is_ok_and(|response| matches!(response.status, 401 | 403))

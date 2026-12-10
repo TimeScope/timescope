@@ -234,7 +234,7 @@ def stage(target, output, max_bytes):
             evidence['linkage'] = subprocess.check_output(['ldd', str(gui)], text=True)
             (root / 'INSTALL.txt').write_text('Linux x64: chmod +x TimeScope_*.AppImage then run it. FUSE-free option: --appimage-extract-and-run. See native source/replacement record for covered shared libraries.\n')
         shutil.copytree(ROOT / 'frontend/dist/third-party', root / 'third-party')
-        (root / 'SOURCE-ACCESS.txt').write_text('Exact application source and dependency sources with retained licenses/NOTICE and SHA256 manifests accompany these downloads on the same release: chronoscope-source.zip and chronoscope-dependency-sources.tar.xz. MPL covered source is included. Application source includes patched GLib and frontend Knockout modification. Root MIT does not replace upstream/data/media licenses. See third-party/docs/DISTRIBUTION.md. Linux additionally requires its native source archive and replacement instructions.\n')
+        (root / 'SOURCE-ACCESS.txt').write_text('Exact application source and dependency sources with retained licenses/NOTICE and SHA256 manifests accompany these downloads on the same prerelease: chronoscope-source.zip and chronoscope-dependency-sources.tar.xz. MPL covered source is included. Application source includes local patched crates and frontend Knockout modification. Root MIT does not replace upstream/data/media licenses. See third-party/docs/DISTRIBUTION.md. Linux additionally requires its native source archive and replacement instructions.\n')
         if target == deb.TARGET:
             install = root / 'INSTALL.txt'
             install.write_text('Ubuntu 24.04 LTS amd64 only. Extract this ZIP, then run sudo apt install ./'

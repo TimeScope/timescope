@@ -1,12 +1,15 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { PNG } from "pngjs";
 import { withLocalApp } from "./local-browser.mjs";
+import { chromium } from "./qa-runtime.mjs";
 
 await withLocalApp(
   "vfx-coverage-v2",
   async ({ page, api, out, root, pass }) => {
+    await holdFullGraphicsProfile(page);
     const details = [];
     const save = () =>
       fs.writeFileSync(
@@ -182,12 +185,20 @@ await withLocalApp(
             () => window.__chronoscope.view.smoothPlaybackActive,
           ),
         );
-        await page.evaluate(() =>
-          window.__chronoscope.liveViewRequest("view_navigate", {
-            action: "zoom",
-            factor: 1.05,
-          }),
-        );
+        await page.evaluate(async () => {
+          const app = window.__chronoscope;
+          // Playback can commit a new filter between preparing and dispatching
+          // the navigation request. Require an accepted zoom at a live revision.
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await app.liveViewRequest("view_navigate", { action: "zoom", factor: 1.05 });
+              return;
+            } catch (error) {
+              if (error.code !== "CONFLICT" || attempt >= 2) throw error;
+              await app.sceneIdle();
+            }
+          }
+        });
         await page.waitForTimeout(1000);
         assert(
           await page.evaluate(
@@ -357,4 +368,5 @@ await withLocalApp(
         .catch(() => {});
     }
   },
+  { launch: () => chromium.launchHardware() },
 );

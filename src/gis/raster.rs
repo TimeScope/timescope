@@ -33,8 +33,139 @@ pub(super) fn local(path: &Path) -> Result<RasterImage, String> {
         .ok_or_else(|| "GeoTIFF has no WGS84 coverage".into())
 }
 
+pub(super) fn reproject_local(path: &Path) -> Result<RasterImage, String> {
+    use std::{
+        process::{Command, Stdio},
+        time::{Duration, Instant},
+    };
+
+    let program = std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .filter(|directory| directory.is_absolute())
+        .map(|directory| {
+            directory.join(if cfg!(windows) {
+                "gdalwarp.exe"
+            } else {
+                "gdalwarp"
+            })
+        })
+        .find(|candidate| candidate.is_file())
+        .ok_or(
+            "UNAVAILABLE: install GDAL (gdalwarp on the application PATH) to reproject a GeoTIFF",
+        )?;
+
+    // Give GDAL a single bounded local input, with no sidecars or datasets
+    // from the source directory. The regular TimeScope decoder reads output.
+    let work = tempfile::tempdir().map_err(error)?;
+    let input = work.path().join("source.tif");
+    let output = work.path().join("wgs84.tif");
+    let original = crate::input_limits::CheckedReader(File::open(path).map_err(error)?);
+    let size = std::io::copy(
+        &mut original.take(super::MAX_ASSET + 1),
+        &mut File::create(&input).map_err(error)?,
+    )
+    .map_err(error)?;
+    if size > super::MAX_ASSET {
+        return Err("RESOURCE_LIMIT: GeoTIFF exceeds the 256 MiB input limit".into());
+    }
+    let color =
+        raster_color(&mut Decoder::new(File::open(&input).map_err(error)?).map_err(error)?)?;
+    if !matches!(
+        color,
+        ColorType::Gray(8 | 16 | 32 | 64)
+            | ColorType::GrayA(8 | 16)
+            | ColorType::RGB(8 | 16)
+            | ColorType::RGBA(8 | 16)
+    ) {
+        return Err("GeoTIFF reprojection requires supported grayscale, RGB or RGBA bands".into());
+    }
+    let mut command = Command::new(program);
+    command
+        .current_dir(work.path())
+        .env("PROJ_NETWORK", "OFF")
+        .env("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+        .env("GDAL_PAM_ENABLED", "NO")
+        .env("GDAL_CACHEMAX", "64")
+        .env("GDAL_NUM_THREADS", "1")
+        .args([
+            "-q",
+            "-if",
+            "GTiff",
+            "-of",
+            "GTiff",
+            "-t_srs",
+            "EPSG:4326",
+            "-ts",
+            "1536",
+            "1536",
+            "-wm",
+            "64",
+            "-co",
+            "TILED=YES",
+            "-nomd",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if matches!(color, ColorType::GrayA(_) | ColorType::RGBA(_)) {
+        command.arg("-srcalpha");
+    }
+    if !matches!(color, ColorType::Gray(32 | 64)) {
+        command.args(["-dstalpha", "-co", "ALPHA=NON-PREMULTIPLIED"]);
+    }
+    let mut child = command.arg(&input).arg(&output).spawn().map_err(error)?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let pending = (|| {
+            crate::operation::check()?;
+            if Instant::now() > deadline {
+                return Err("RESOURCE_LIMIT: GDAL reprojection exceeded 60 seconds".into());
+            }
+            child.try_wait().map_err(error)
+        })();
+        match pending {
+            Ok(Some(status)) if status.success() => return local(&output),
+            Ok(Some(_)) => return Err("GDAL could not reproject this GeoTIFF. Check that the file includes a supported source CRS.".into()),
+            Ok(None) => std::thread::sleep(Duration::from_millis(30)),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e);
+            }
+        }
+    }
+}
+
 fn error(e: impl std::fmt::Display) -> String {
     format!("GeoTIFF: {e}")
+}
+
+fn raster_color(reader: &mut Decoder<impl Read + Seek>) -> Result<ColorType, String> {
+    let color = reader.colortype().map_err(error)?;
+    // The TIFF decoder exposes gray plus alpha as multiband. Accept the extra
+    // band only when the TIFF declares unassociated alpha explicitly.
+    if let ColorType::Multiband {
+        bit_depth: bit_depth @ (8 | 16),
+        num_samples: 2,
+    } = color
+    {
+        if reader
+            .get_tag_unsigned::<u16>(Tag::PhotometricInterpretation)
+            .map_err(error)?
+            == 1
+            && reader
+                .find_tag(Tag::ExtraSamples)
+                .map_err(error)?
+                .map(|value| value.into_u16_vec().map_err(error))
+                .transpose()?
+                .as_deref()
+                == Some(&[2])
+        {
+            return Ok(ColorType::GrayA(bit_depth));
+        }
+    }
+    Ok(color)
 }
 
 impl Grid {
@@ -192,7 +323,7 @@ pub(crate) fn render(
             ((w[2] - w[0]) / (right - left)).max((w[3] - w[1]) / (top - bottom))
         })
         .fold(0., f64::max);
-    let base_color = reader.colortype().map_err(error)?;
+    let base_color = raster_color(&mut reader)?;
     let mut overview = 0;
     let mut overview_size = grid.size;
     // COG overviews are reduced-resolution IFDs. Other pages and mask IFDs
@@ -206,7 +337,7 @@ pub(crate) fn render(
             .find_tag_unsigned::<u32>(Tag::NewSubfileType)
             .map_err(error)?
             != Some(1)
-            || reader.colortype().map_err(error)? != base_color
+            || raster_color(&mut reader)? != base_color
         {
             continue;
         }
@@ -249,7 +380,7 @@ fn sample(
     {
         return Err("GeoTIFF requires interleaved bands".into());
     }
-    let color = reader.colortype().map_err(error)?;
+    let color = raster_color(reader)?;
     let bands =
         match color {
             ColorType::Gray(8 | 16 | 32 | 64) => 1,

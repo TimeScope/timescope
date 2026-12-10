@@ -474,6 +474,23 @@ impl Engine {
         Ok(())
     }
     /// Cheap change token for MCP subscriptions; never acquires the workspace gate.
+    fn refresh_wmts_capabilities(&self, url: &str) -> Result<Arc<Capabilities>, String> {
+        let generation = self.maps.cache_generation();
+        let key = self.maps.metadata_key(url)?;
+        let (capabilities, cacheable) = self.maps.capabilities_for_cache(url)?;
+        let capabilities = Arc::new(capabilities);
+        if cacheable {
+            let mut cached = self
+                .capabilities
+                .lock()
+                .map_err(|_| "Map metadata unavailable")?;
+            if generation == self.maps.cache_generation() {
+                cached.insert(key, capabilities.clone());
+            }
+        }
+        Ok(capabilities)
+    }
+
     pub fn resource_version(&self) -> Value {
         let jobs = self
             .jobs
@@ -1051,6 +1068,7 @@ impl Engine {
             "revision" => Ok(
                 json!({"revision":self.revision_counter.load(std::sync::atomic::Ordering::Acquire)}),
             ),
+            "export_selected" => self.export_selected(args),
             "file_probe" | "gis_layers" | "gis_load" | "gis_set" | "gis_remove" | "gis_read"
             | "gis_table" | "gis_connect" | "gis_refresh" => self.invoke_gis(command, args),
             "system_resources" => serde_json::to_value(crate::system_resources::sample())
@@ -1927,27 +1945,12 @@ impl Engine {
                         return Err("INVALID_ARGUMENT: invalid radius query".into());
                     }
                     let f = query_filter(&s.project, &args, true)?;
-                    let table = s.store.ordered_table(
+                    s.store.radius_ids(
                         &f,
                         args["source"].as_str(),
-                        "time",
-                        false,
-                        None,
-                        "",
-                    )?;
-                    let count = s.store.table_count(&table)?;
-                    let mut ids = BTreeSet::new();
-                    for offset in (0..count).step_by(1000) {
-                        for event in s.store.page(&table, offset, 1000)? {
-                            if event.location().is_some_and(|location| {
-                                crate::analysis::geodesic_distance((latitude, longitude), location)
-                                    <= meters
-                            }) {
-                                ids.insert(event.id);
-                            }
-                        }
-                    }
-                    ids
+                        (latitude, longitude),
+                        meters,
+                    )?
                 } else if let Some(ids) = args["_chart_ids"].as_array() {
                     ids.iter()
                         .map(|v| {
@@ -2702,11 +2705,7 @@ impl Engine {
             }
             "wmts_capabilities" => {
                 let url: String = arg(&args, "url")?;
-                let c = Arc::new(self.maps.capabilities(&url)?);
-                self.capabilities
-                    .lock()
-                    .map_err(|_| "Map metadata unavailable")?
-                    .insert(self.maps.metadata_key(&url)?, c.clone());
+                let c = self.refresh_wmts_capabilities(&url)?;
                 serde_json::to_value(&*c).map_err(|e| e.to_string())
             }
             "map_rasters" => {
@@ -2731,12 +2730,7 @@ impl Engine {
                 let c = if let Some(c) = cached {
                     c
                 } else {
-                    let c = Arc::new(self.maps.capabilities(&config.url)?);
-                    self.capabilities
-                        .lock()
-                        .map_err(|_| "Map metadata unavailable")?
-                        .insert(self.maps.metadata_key(&config.url)?, c.clone());
-                    c
+                    self.refresh_wmts_capabilities(&config.url)?
                 };
                 let offset = args["offset"].as_u64().unwrap_or(0);
                 let limit = args["limit"].as_u64().unwrap_or(16) as usize;

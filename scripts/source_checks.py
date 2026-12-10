@@ -46,8 +46,7 @@ def quick_plan(inventory):
     """Routine source checks: no Rust compile, app build or network fetch."""
     plan = check_plan(inventory)
     return [*plan['unit'], next(c for c in plan['prebuild'] if c['name'] == 'repository-asset-budget'),
-            {'name': 'frontend-types', 'command': ['node', 'frontend/node_modules/typescript/bin/tsc',
-                                                  '--project', 'frontend/tsconfig.json', '--noEmit'], 'timeout': 420},
+            {'name': 'frontend-types', 'command': ['npm', '--prefix', 'frontend', 'run', 'check:types'], 'timeout': 420},
             *plan['frontend']]
 
 def main():

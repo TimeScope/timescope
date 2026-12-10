@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import ts from "typescript";
+import ts from "typescript-js";
 import { deferred, loadModule, parseSource, requireNode, transpile } from "./test-modules.mjs";
 
 const { SceneTransitions } = await loadModule("scene-transitions");

@@ -25,6 +25,7 @@ pub const COMMANDS: &[&str] = &[
     "import_preview",
     "file_probe",
     "gis_load",
+    "export_selected",
     "gis_connect",
     "gis_refresh",
     "gis_import_preview",

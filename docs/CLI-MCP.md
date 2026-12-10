@@ -182,6 +182,8 @@ For custom app data locations, use `--data-dir DIR mcp --attach`, or `--connect 
 
 ## Standalone MCP
 
+Standalone `timescope mcp` also accepts MCP `2026-07-28` metadata-based requests over stdio. `server/discover` lists supported versions. Start with `initialize` to use the earlier session protocol, including its resource subscriptions and MCP Apps presentation. Both use the same TimeScope tools, workspace and local file root.
+
 ```sh
 timescope --project study.timescope mcp --root /absolute/path/to/studies
 ```
@@ -256,6 +258,18 @@ Responses include exact count, offset/limit, rows and `next_cursor`. Pass the cu
 
 `select_query`/`select_visible` select all exact backend matches, including unlocated and undisplayed events. `selection_contains` checks exact IDs without transferring an entire large selection. Snapshots return selection counts and a bounded list; saved view/group identity lists are similarly bounded and disclose counts/limits. Exact sets remain in the backend and portable workspace.
 
+### Radius selection and selected-feature layers
+
+Right-click empty map space to open **Select within radius**. The equivalent CLI command uses WGS84 decimal degrees for the center and metres for the radius. The search uses geodesic distance to located Events, including derived polygon centers. Set `apply_filter:false` to search all workspace Events, as the map dialog does.
+
+```sh
+timescope --attach call select_query --args '{"radius":{"latitude":25,"longitude":-80,"meters":5000},"apply_filter":false,"mode":"replace"}'
+timescope --attach call export_selected --args '{"kind":"events","layer":"Incidents"}'
+timescope --attach call export_selected --args '{"kind":"gis","layer":"GIS_LAYER_ID"}'
+```
+
+Use the exact Event source name from query results (empty for unattributed Events), or the reference layer ID from `gis_layers` after selecting its rows with `gis_set`. `export_selected` returns the new layer name and copied feature count. It preserves geometry and attributes, supports undo, and persists when you save the workspace. For a standalone CLI workflow, keep selection and export in the same session or batch and save the resulting workspace. The MCP tools `timescope_select_query` and `timescope_export_selected` accept the same arguments.
+
 ## Long operations
 
 Start `job_start` with `{command,arguments}`, then poll `job_status`, fetch `job_result`, and release it with `job_release`. Long-job commands include open, import_preview/validate/commit, gis_load, gis_import_preview, query, aggregate, analyze, save and export. Nested command schemas, file scopes and mutation controls still apply. `job_cancel` signals cooperative interruption. Status/result/cancel are available while an operation owns the workspace gate.
@@ -304,7 +318,7 @@ See [SI and aggregation](SI-AGGREGATION.md) for all commands, privacy/protocol l
 
 ## Map cache and WKT (0.7)
 
-`wmts_access` reads local settings/cache usage. With `settings`, it merges concurrency (1–32), request_interval_ms (0 by default), cache_limit_mb (8192 default, 0 unlimited), tile_ttl_days (30 default) and offline (false) into local configuration. `wmts_cache_clear` removes cached resources. Neither uses a proxy or separate server. `wmts_plan_page` supports offset/limit (up to 4096) and target_pixels for automatic resolution; a chosen config.level/index is honored. `wmts_rasters` defaults to 16 tiles per response, **not per viewport**; continue using next_offset until null. Image response/IPC limits still apply; agent responses omit image data unless include_data is true.
+`wmts_access` reads local settings/cache usage. With `settings`, it merges concurrency (1–32), request_interval_ms (0 by default), cache_limit_mb (8192 default, 0 unlimited), tile_ttl_days (30 default) and offline (false) into local configuration. If the network is unavailable, WMTS capabilities and tiles can fall back to matching cached resources after expiry. Explicit offline mode skips network requests. Clear the local map cache with `timescope call wmts_cache_clear` or `timescope_wmts_cache_clear` in MCP. Use `--attach` to clear the running desktop's cache and in-memory capabilities. `wmts_plan_page` supports offset/limit (up to 4096) and target_pixels for automatic resolution. A chosen config.level/index is honored. `wmts_rasters` defaults to 16 tiles per response, with `next_offset` continuing the viewport until null. Agent responses omit image data unless `include_data` is true.
 
 Import mapping accepts geometry_wkt: a source column index. Canonical geometry_wkt is original WKT text, queryable/exportable/editable; edits revalidate and update derived POINT lat/lon or derive shape center anchors while retaining full geometry; other non-point shapes keep null scalar coordinates. Changing scalar point coordinates detaches the old WKT geometry. `render_geometries` accepts filters/source/offset/limit/max_vertices and reports bounded features, total count, limited, vertex_count and bounds. POINT geometry is already in render_data; other types are returned separately. Geographic bounds use true geometry intersection, including polygon holes. Full protocol/CRS/type limits are in [Map cache and WKT](MAPS-WKT.md).
 

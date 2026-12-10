@@ -1,8 +1,10 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {withLocalApp} from './local-browser.mjs';
 await withLocalApp('upload-paging',async({page,api,out,pass})=>{
+ await holdFullGraphicsProfile(page);
  const csv=path.join(out,'one-entity.csv');
  fs.writeFileSync(csv,'entity,timestamp,latitude,longitude\n'+Array.from({length:20000},(_,i)=>
   `one,${new Date(Date.UTC(2026,0,1)+i*1000).toISOString()},${30+Math.floor(i/200)*.01},${-80+(i%200)*.01}`).join('\n'));

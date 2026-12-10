@@ -103,3 +103,17 @@ export function recordRendererErrors(page, errors, { log = false } = {}) {
     if (/Cesium render failure/.test(text) && !text.includes("QA injected")) errors.push(text);
   });
 }
+
+// Exercise resident rendering on a controlled full profile. The browser still
+// uses its actual renderer, and explicit pressure checks still use the governor.
+export async function holdFullGraphicsProfile(page) {
+  await page.evaluate(async () => {
+    const app = window.__chronoscope;
+    await app.ready;
+    const view = app.view;
+    clearTimeout(view.resourceTimer);
+    view.resourceGovernor.level = 0;
+    view.applyResourceGraphics();
+    await app.refresh(false, false);
+  });
+}

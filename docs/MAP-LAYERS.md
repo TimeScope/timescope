@@ -43,6 +43,8 @@ CLI and inbound MCP use `preferences` with `preferences.map_layers`. Each entry 
 
 ## Loading and limits
 
+The **Use native Cesium tiles (experimental)** checkbox in **Map layers** enables a trial path for a single visible WMTS layer with 256-pixel standard Web Mercator tiles. Cesium receives cached image tiles directly with the layer's opacity. The existing Rust loader supplies the same capabilities, authenticated tile requests and disk cache. Larger viewports with more than 128 planned tiles, nonstandard matrices and multiple visible layers use the normal compositor.
+
 Two layer loaders share the normal Rust tile scheduler (eight network workers by default), cancellation and direct disk cache. They progressively composite into one image, so an extra source does not add a separate map mesh or terrain surface. CPU source/composite canvases share an approximately 32-megapixel budget; individual images are at most 4096 pixels per edge. Many overlapping layers can reduce effective image resolution and add decode/compositing cost. Zoom rules avoid unnecessary requests; they do not impose a test-only tile limit.
 
 Failures are isolated by source. Check the reported error instead of assuming a missing overlay has no data. The existing viewport-bounds planner still has limitations for coverage spanning the antimeridian; the new wrap-aware zoom calculation does not remove that coverage limitation. Globe views near the horizon can require broad coverage. Offline caching depends on previously fetched regions/resolutions and provider terms.

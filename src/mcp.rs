@@ -1,10 +1,11 @@
 //! MCP JSON-RPC 2.0 stdio server. Stdout is reserved for protocol messages.
 use crate::engine::Engine;
+mod sdk;
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 pub(crate) const TOOL_PREFIX: &str = "timescope_";
 
@@ -55,6 +56,11 @@ fn tool_output_schema(command: &str) -> Value {
     output
 }
 pub fn tools() -> Vec<Value> {
+    static TOOLS: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
+    TOOLS.get_or_init(build_tools).clone()
+}
+
+fn build_tools() -> Vec<Value> {
     let description = |name: &str| {
         match name{
  "job_start"=>"Start a bounded asynchronous import/query/analysis/save/export. Returns a job_id immediately. Nested arguments use the corresponding command schema, including mutation controls. Poll job_status, fetch job_result, then job_release; use job_cancel to interrupt.",
@@ -88,12 +94,13 @@ pub fn tools() -> Vec<Value> {
  "gis_remove"=>"Remove a GIS reference layer from the workspace; undoable. Does not delete the source file.",
  "gis_read"=>"Read a packaged GIS resource by layer ID and relative resource name, at most 1 MiB per chunk. No arbitrary filesystem or network access.",
  "gis_table"=>"Read bounded searchable/sortable original GIS feature attributes and geometry. Reference rows have optional source timestamps; no synthetic event dates or centers.",
+ "export_selected"=>"Copy only the selected features from one layer into a new layer in the current workspace, with geometry and attributes. For kind events, layer is the exact Event source name (empty for unattributed events). For kind gis, layer is the ID returned by gis_layers. Returns the new layer name and feature count.",
  "gis_import_preview"=>"Prepare Events import from an already packaged GIS layer. Returns the standard import_id and mapping. Review timestamp mapping before import_commit; use append:true to preserve events.",
  "import_commit"=>"Commit the ticketed import into indexed storage, including altitude unit/reference mapping. Rejected rows require accept_rejected:true. append:true preserves existing events.",
  "import_validate"=>"Validate a manual mapping against six sample events without committing.",
  "import_review"=>"Validate the complete source into a disposable disk store without publishing Events. Reports rejection counts, missing locations and canonical duplicate candidates; bounded reason examples are disclosed.",
  "import_rejections_export"=>"Revalidate an import ticket and atomically export every rejected source row number and reason as formula-protected CSV within the file root. Does not commit Events. Existing files require overwrite:true.",
- "select_query"=>"Select every exact backend match, including events omitted by rendering LOD. mode replace/add/subtract/toggle.",
+ "select_query"=>"Select every exact backend match, including events omitted by rendering LOD. For a radius search, pass radius with WGS84 latitude, longitude and a positive distance in meters. Uses located Events, including derived polygon centers. Set apply_filter:false to search across the workspace. Modes are replace/add/subtract/toggle.",
  "edit_many"=>"Atomically apply typed canonical field changes to up to 10000 exact string IDs; retains source attributes.",
  "batch"=>"Atomically apply up to 100 workspace operations as one revision and one undo entry. File I/O, imports, nested batches, history operations, and chart or pattern evidence selection are excluded. Resolve evidence first and use explicit event IDs inside a batch. Any failure rolls back all changes.",
  "assist_ui"=>"Inspect or drive the focused AI dialogs in the running desktop: open-explain/open-tags, explicit-provider generate, cancel, status, close. No arbitrary DOM or scripts. Use assist_tags_apply separately to apply reviewed additions. Generation starts asynchronously; poll status to verify its busy indicator.",
@@ -143,7 +150,8 @@ pub fn tools() -> Vec<Value> {
  "preferences"=>"Read or update the local profile preferences. Send only fields to change, such as liquid_glass (off by default), theme, basemap or reference_visible. Use attached MCP to apply appearance in the running desktop.",
  "basemap_resource"=>"Read a bounded public OpenFreeMap Streets style, tile, font or sprite through the direct local map cache. Fixed HTTPS provider allowlist; not an arbitrary URL fetcher. preferences.basemap selects streets or none. Network work never holds the workspace operation gate.",
  "wmts_servers"=>"List or replace the custom named WMTS server library (up to 32). The sole built-in map is OpenFreeMap Positron, selected using preferences.basemap=streets; the legacy preset list is empty. Each connection retains its imagery layer, matrix set, style, time and resolution. Library presets stay on this computer; preferences.map_layers selects the ordered, independently enabled workspace layers with opacity and zoom rules. preferences.map remains the legacy single-source setting.",
- "wmts_access"=>"Inspect or configure local concurrent WMTS loading and direct disk caching, optional offline mode and request pacing. No proxy/server required. Default has no imposed rate delay. cache_limit_mb=0 means unlimited disk cache. Settings stay local.",
+ "wmts_access"=>"Inspect or configure local WMTS concurrency, disk cache, offline mode and request pacing. If the network is unavailable, WMTS loads cached capabilities and tiles even after expiration. Offline mode skips network requests. cache_limit_mb=0 means unlimited disk cache. Settings stay local.",
+ "wmts_cache_clear"=>"Clear the local map cache, including cached WMTS capabilities and tiles. Already displayed imagery can stay visible until the view reloads. Returns current cache usage and settings.",
  "wmts_plan_page"=>"Page all tiles at the requested resolution without testing-only downsampling/tile caps. Pass offset/limit and optional target_pixels for automatic resolution; next_offset continues coverage.",
  "display_data"=>"Exact reversible hierarchical display bins over all matching located events, optionally scoped to a viewport and UTC time slabs. Returns count, selection count, weights, time coverage and exact cell membership descriptors. In flat 2D use density_shape:hexagon for H3 cells with hex_id and boundary, or square for Web Mercator bins. Pass a cell to query/attribute_table/select_query; summaries never replace records. Not DBSCAN or inferential density analysis.",
  "render_data"=>"Bounded packed representative render points: stride 32, or 48 when altitude is present (Float64 metres at offset 32 and reference code at 40). Globe Altitude omits missing/unresolved heights and inferred locations. Use query for exhaustive data and dataset_schema to discover altitude_m/altitude_reference.",
@@ -158,7 +166,7 @@ pub fn tools() -> Vec<Value> {
                 return None;
             }
             let readonly = effects.mcp_read_only;
-            Some(json!({"name":format!("{TOOL_PREFIX}{name}"),"description":description(name),"inputSchema":tool_input_schema(name),"outputSchema":tool_output_schema(name),"annotations":{"readOnlyHint":readonly,"destructiveHint":matches!(*name,"client_call"|"aggregate_apply"|"si_run"|"delete"|"edit"|"edit_many"|"reassign"|"open"|"demo_open"|"import_commit"|"batch"|"job_start"|"save"|"export"|"import_rejections_export"|"wmts_auth_set"|"wmts_auth_remove"),"idempotentHint":readonly,"openWorldHint":name.starts_with("wmts_")||*name=="basemap_resource"||matches!(*name,"view_reset"|"si_run"|"client_call"|"assist_explain"|"assist_tags")}}))
+            Some(json!({"name":format!("{TOOL_PREFIX}{name}"),"description":description(name),"inputSchema":tool_input_schema(name),"outputSchema":tool_output_schema(name),"annotations":{"readOnlyHint":readonly,"destructiveHint":matches!(*name,"client_call"|"aggregate_apply"|"si_run"|"delete"|"edit"|"edit_many"|"reassign"|"open"|"demo_open"|"import_commit"|"batch"|"job_start"|"save"|"export"|"import_rejections_export"|"wmts_auth_set"|"wmts_auth_remove"|"wmts_cache_clear"),"idempotentHint":readonly||*name=="wmts_cache_clear","openWorldHint":(name.starts_with("wmts_")&&*name!="wmts_cache_clear")||*name=="basemap_resource"||matches!(*name,"view_reset"|"si_run"|"client_call"|"assist_explain"|"assist_tags")}}))
         })
         .collect()
 }
@@ -523,25 +531,80 @@ pub fn read_message(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, String
         Ok(Some(line))
     }
 }
+type Output = Arc<Mutex<std::io::Stdout>>;
+
+fn write(value: &impl serde::Serialize, out: &Output) -> Result<(), String> {
+    let mut out = out.lock().map_err(|_| "Protocol output unavailable")?;
+    serde_json::to_writer(&mut *out, value).map_err(|e| e.to_string())?;
+    writeln!(out).map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())
+}
+
+fn read_request(reader: &mut impl BufRead, output: &Output) -> Result<Option<Value>, String> {
+    loop {
+        let bytes = match read_message(reader) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Ok(None),
+            Err(message) => {
+                write(&rpc_error(Value::Null, -32600, &message), output)?;
+                continue;
+            }
+        };
+        let request = match serde_json::from_slice(&bytes) {
+            Ok(request) => request,
+            Err(_) => {
+                write(&rpc_error(Value::Null, -32700, "Parse error"), output)?;
+                continue;
+            }
+        };
+        if let Some(error) = envelope_error(&request) {
+            write(&error, output)?;
+            continue;
+        }
+        return Ok(Some(request));
+    }
+}
+
 pub fn serve(engine: Arc<Engine>, root: PathBuf) -> Result<(), String> {
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Mutex,
-    };
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     if !root.is_dir() {
         return Err("MCP root must be a directory".into());
     }
     let output = Arc::new(Mutex::new(std::io::stdout()));
+    let stdin = std::io::stdin();
+    let mut reader = stdin.lock();
+    while let Some(first) = read_request(&mut reader, &output)? {
+        if first["method"] == "ping" {
+            if let Some(reply) = handle(&engine, &root, first) {
+                write(&reply, &output)?;
+            }
+        } else if first["method"] == "server/discover"
+            || first["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"]
+                .as_str()
+                .is_some_and(|version| version >= "2026-07-28")
+        {
+            return sdk::serve(engine, root, output, reader, first);
+        } else {
+            return serve_legacy(engine, root, output, reader, first);
+        }
+    }
+    Ok(())
+}
+
+fn serve_legacy(
+    engine: Arc<Engine>,
+    root: PathBuf,
+    output: Output,
+    mut reader: impl BufRead,
+    first: Value,
+) -> Result<(), String> {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
     let cancellations: Arc<Mutex<std::collections::BTreeMap<String, Arc<AtomicBool>>>> =
         Arc::new(Mutex::new(Default::default()));
     let (sender, queue) = mpsc::sync_channel::<(Value, Arc<AtomicBool>)>(64);
-    let write = move |value: &Value, out: &Arc<Mutex<std::io::Stdout>>| {
-        let mut out = out.lock().map_err(|_| "Protocol output unavailable")?;
-        serde_json::to_writer(&mut *out, value).map_err(|e| e.to_string())?;
-        writeln!(out).map_err(|e| e.to_string())?;
-        out.flush().map_err(|e| e.to_string())
-    };
     let subscriptions = Arc::new(subscriptions::Subscriptions::default());
     let subscription_engine = engine.clone();
     let subscription_output = output.clone();
@@ -620,29 +683,16 @@ pub fn serve(engine: Arc<Engine>, root: PathBuf) -> Result<(), String> {
         }
         Ok(())
     });
-    let stdin = std::io::stdin();
-    let mut reader = stdin.lock();
+    let mut first = Some(first);
     let result = (|| {
         loop {
-            let bytes = match read_message(&mut reader) {
-                Ok(Some(bytes)) => bytes,
-                Ok(None) => break,
-                Err(message) => {
-                    write(&rpc_error(Value::Null, -32600, &message), &output)?;
-                    continue;
-                }
+            let request = match first.take() {
+                Some(request) => request,
+                None => match read_request(&mut reader, &output)? {
+                    Some(request) => request,
+                    None => break,
+                },
             };
-            let request: Value = match serde_json::from_slice(&bytes) {
-                Ok(v) => v,
-                Err(_) => {
-                    write(&rpc_error(Value::Null, -32700, "Parse error"), &output)?;
-                    continue;
-                }
-            };
-            if let Some(error) = envelope_error(&request) {
-                write(&error, &output)?;
-                continue;
-            }
             if request["method"] == "notifications/cancelled" {
                 let key = request["params"]["requestId"].to_string();
                 if let Some(flag) = cancellations

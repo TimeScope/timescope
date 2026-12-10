@@ -4,6 +4,7 @@ mod assets;
 mod normalize;
 pub(crate) mod raster;
 mod vector;
+pub(crate) use assets::export_selected;
 pub(crate) use assets::validate_scoped_package;
 pub use assets::{features, load, read, validate_package};
 pub use normalize::{raw_from_layer, raw_import, Feature};
@@ -229,6 +230,12 @@ pub fn mime(name: &str) -> &'static str {
         "glb" => "model/gltf-binary",
         _ => "application/octet-stream",
     }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct SelectionExport {
+    pub name: String,
+    pub count: usize,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

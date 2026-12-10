@@ -3,7 +3,7 @@ import { deferred, readSource } from "./test-modules.mjs";
 import vm from "node:vm";
 import crypto from "node:crypto";
 import { test } from "node:test";
-import ts from "typescript";
+import ts from "typescript-js";
 const source = readSource("si-chat");
 const code = ts.transpileModule(source, {
   compilerOptions: {

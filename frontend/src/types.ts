@@ -19,6 +19,7 @@ export interface Snapshot {
   workspace_id: string;
   field_roles?: import("./field-roles").FieldRoles;
   gis_layers?: GisLayer[];
+  selected_sources?: Record<string, number>;
   lifecycle?: {
     dirty: boolean;
     source: string | null;
@@ -106,6 +107,7 @@ export interface Terrain {
   tiles: number;
 }
 export interface Raster {
+  nativeWmts?: { level: number; opacity: number };
   total_tiles?: number;
   next_offset?: number | null;
   tiles: {

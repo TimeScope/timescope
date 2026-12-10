@@ -1,4 +1,4 @@
-import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { blockExternalRequests, expandRightPane, openWorkspacePage, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
 // Real Rust jobs and UI; deterministic loopback model, no external requests.
 import assert from "node:assert/strict";
@@ -86,7 +86,8 @@ try {
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => report.errors.push(e.message));
   await blockExternalRequests(page, url, () => report.publicRequests++);
-  await page.goto(url + "/#token=" + token);
+  await openWorkspacePage(page, url, token, { count: 3568 });
+  await expandRightPane(page);
   await page.waitForSelector("#suggest-tags");
   const openTags = async () => {
     await page.click("#suggest-tags");

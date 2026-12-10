@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
-import ts from "typescript";
+import ts from "typescript-js";
 import { Camera, SceneMode } from "@cesium/engine";
 import { Cartesian3, Ellipsoid, GeographicProjection } from "@cesium/core";
 import View from "@cesium/engine/Source/Scene/View.js";

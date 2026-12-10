@@ -183,7 +183,7 @@ same prerelease. Every locked Cargo registry and frontend npm source archive
 is hash-verified against its lockfile, including conservative optional/build
 extras. Original license/copyright/NOTICE files remain within those archives;
 SOURCE-ACCESS.json records exact public URLs, versions and hashes. The app
-source ZIP supplies complete patched GLib and the Knockout transformation.
+source ZIP supplies local patched crate sources and the Knockout transformation.
 Covered MPL source is thus delivered alongside the executable rather than
 relying on a generic upstream homepage. Apache alternatives are selected where
 available; mandatory AND and data/media notices remain applicable.

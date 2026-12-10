@@ -1,3 +1,4 @@
+import { chromium } from "./qa-runtime.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -208,4 +209,4 @@ await withLocalApp("flight-pan", async ({ page, api, out, pass }) => {
     JSON.stringify(slow, null, 2) + "\n",
   );
   await page.screenshot({ path: path.join(out, "flight-pan.png") });
-});
+}, { launch: () => chromium.launchHardware() });

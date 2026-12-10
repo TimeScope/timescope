@@ -1,5 +1,4 @@
 import { defineConfig } from "vite";
-import { readFile } from "node:fs/promises";
 
 const knockoutPath =
   /[/\\]@cesium[/\\]widgets[/\\]Source[/\\]ThirdParty[/\\]knockout-3\.5\.1\.js$/;
@@ -13,50 +12,38 @@ function cspSafeKnockout(code: string) {
     );
   return code.replace(original, "globalThis");
 }
+const knockoutCspPlugin = {
+  name: "cesium-knockout-csp-global",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (!knockoutPath.test(id)) return;
+    return { code: cspSafeKnockout(code), map: null };
+  },
+};
+
 export default defineConfig({
   base: "./",
-  plugins: [
-    {
-      name: "cesium-knockout-csp-global",
-      enforce: "pre",
-      transform(code, id) {
-        if (!knockoutPath.test(id)) return;
-        return { code: cspSafeKnockout(code), map: null };
-      },
-    },
-  ],
+  plugins: [knockoutCspPlugin],
   optimizeDeps: {
-    esbuildOptions: {
-      plugins: [
-        {
-          name: "cesium-knockout-csp-global",
-          setup(build) {
-            build.onLoad({ filter: knockoutPath }, async ({ path }) => ({
-              contents: cspSafeKnockout(await readFile(path, "utf8")),
-              loader: "js",
-            }));
-          },
-        },
-      ],
+    rolldownOptions: {
+      plugins: [knockoutCspPlugin],
     },
   },
   define: { CESIUM_BASE_URL: JSON.stringify("./cesium/") },
   build: {
-    rollupOptions: {
+    // Keep the previous browser targets for older system WebViews.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+    rolldownOptions: {
       input: { main: "index.html", si: "si.html", tables: "tables.html" },
       output: {
-        onlyExplicitManualChunks: true,
-        manualChunks(id) {
-          if (
-            id.includes("vite/preload-helper") ||
-            id.includes("commonjsHelpers")
-          )
-            return "runtime-helpers";
-          if (
-            id.includes("/node_modules/@cesium/") ||
-            id.includes("/node_modules/cesium/")
-          )
-            return "cesium";
+        codeSplitting: {
+          groups: [
+            {
+              name: "cesium",
+              test: /[/\\]node_modules[/\\](?:@cesium|cesium)[/\\]/,
+              entriesAware: true,
+            },
+          ],
         },
       },
     },

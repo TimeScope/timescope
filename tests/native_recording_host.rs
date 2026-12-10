@@ -158,7 +158,10 @@ fn complete_mcp_discovery_and_capability_resource_use_the_live_provider() {
     assert!(!instructions.contains("MP4 on macOS"));
     let listed = rpc("tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 122);
+    assert_eq!(tools.len(), chronoscope::mcp::tools().len());
+    assert!(tools
+        .iter()
+        .any(|tool| tool["name"] == "timescope_export_selected"));
     for name in [
         "timescope_gis_connect",
         "timescope_gis_refresh",

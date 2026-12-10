@@ -57,9 +57,9 @@ def prepare(sdk, state, python_path, node_path, npm_path, allow_skew=False):
     node_version = run_checked([str(node_path), '--version'])
     rust_version = run_checked(['rustc', '--version'])
     cargo_version = run_checked(['cargo', '--version'])
-    if (python_version != '3.13' or not node_version.startswith('v22.') or
-            not rust_version.startswith('rustc 1.98.0 ') or not cargo_version.startswith('cargo 1.98.0 ')):
-        raise ValueError('Release requires Python 3.13, Node 22 and Rust/Cargo 1.98.0; found ' + python_version + ', ' + node_version + ', ' + rust_version + ', ' + cargo_version)
+    if (python_version != '3.13' or not node_version.startswith('v26.') or
+            not rust_version.startswith('rustc 1.100.1 ') or not cargo_version.startswith('cargo 1.100.1 ')):
+        raise ValueError('Release requires Python 3.13, Node 26 and Rust/Cargo 1.100.1; found ' + python_version + ', ' + node_version + ', ' + rust_version + ', ' + cargo_version)
     sdk = sdk.resolve(strict=True)
     if not state.is_absolute() or state.is_symlink():
         raise ValueError('State must be an absolute, non-symlink directory')
@@ -185,8 +185,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--sdk', required=True, type=Path)
     p.add_argument('--python', required=True, type=Path, help='Python 3.13 executable')
-    p.add_argument('--node', required=True, type=Path, help='Node 22 executable')
-    p.add_argument('--npm', required=True, type=Path, help='npm executable for Node 22')
+    p.add_argument('--node', required=True, type=Path, help='Node 26 executable')
+    p.add_argument('--npm', required=True, type=Path, help='npm executable for Node 26')
     p.add_argument('--state', required=True, type=Path)
     p.add_argument('--allow-sdk-runtime-version-skew', action='store_true')
     p.add_argument('--run', nargs=argparse.REMAINDER)

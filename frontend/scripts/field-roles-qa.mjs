@@ -1,4 +1,4 @@
-import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -120,6 +120,7 @@ try {
       .selectOption(role);
   };
   const open = async () => {
+    await expandRightPane(page);
     await page.locator("#chart-customize").evaluate((e) => (e.open = true));
     await page.locator("#chart-options").evaluate((e) => (e.open = true));
     await page.locator("#chart-field-roles").click();

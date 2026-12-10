@@ -70,3 +70,106 @@ fn merge_requires_append_and_an_existing_layer() {
         assert_eq!(e.invoke("snapshot", json!({})).unwrap()["count"], 0);
     }
 }
+
+#[test]
+fn export_selected_events_copies_complete_rows_from_one_layer_and_is_undoable() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("zones.csv");
+    std::fs::write(
+        &file,
+        concat!(
+            "entity,time,geometry,value,owner\n",
+            "A,2026-10-31T12:00:00Z,\"POLYGON((-73 40,-72 40,-72 41,-73 40))\",42,First\n",
+            "B,2026-10-31T13:00:00Z,\"LINESTRING(-74 41,-75 42)\",6,Second\n",
+        ),
+    )
+    .unwrap();
+    let other = dir.path().join("other.csv");
+    std::fs::write(
+        &other,
+        "entity,time,latitude,longitude\nC,2026-10-31T12:00:00Z,40,-73\n",
+    )
+    .unwrap();
+    let e = Engine::new(Project::empty(), dir.path().into()).unwrap();
+    import(&e, &file, None);
+    let preview = e.invoke("import_preview", json!({"path":other})).unwrap();
+    e.invoke(
+        "import_commit",
+        json!({"import_id":preview["import_id"],"append":true}),
+    )
+    .unwrap();
+    let all = e.invoke("query", json!({"apply_filter":false})).unwrap();
+    let rows = all["events"].as_array().unwrap();
+    let original = rows.iter().find(|row| row["entity"] == "A").unwrap();
+    assert!(original["geometry_wkt"]
+        .as_str()
+        .unwrap()
+        .starts_with("POLYGON"));
+    let unrelated = rows.iter().find(|row| row["entity"] == "C").unwrap();
+    let source = original["source"].as_str().unwrap();
+    let command = json!({"kind":"events","layer":source});
+    assert!(e.invoke("export_selected", command.clone()).is_err());
+    e.invoke("select", json!({"ids":[original["id"], unrelated["id"]]}))
+        .unwrap();
+    e.invoke("filter", json!({"filter":{"hidden_sources":[source]}}))
+        .unwrap();
+
+    let result = e.invoke("export_selected", command.clone()).unwrap();
+    chronoscope::schema::validate_output("export_selected", &result).unwrap();
+    let name = result["name"].as_str().unwrap();
+    assert_eq!(result["count"], 1);
+    let query = |engine: &Engine| {
+        engine
+            .invoke("query", json!({"source":name,"apply_filter":false}))
+            .unwrap()
+    };
+    let rows = query(&e);
+    let copy = &rows["events"][0];
+    assert_eq!(rows["count"], 1);
+    assert_ne!(copy["id"], original["id"]);
+    let mut expected = original.clone();
+    expected["id"] = copy["id"].clone();
+    expected["source"] = json!(name);
+    assert_eq!(*copy, expected);
+    let snap = e.invoke("snapshot", json!({})).unwrap();
+    assert_eq!(snap["selected_count"], 2);
+    assert_eq!(snap["selected_sources"][source], 1);
+    e.invoke("undo", json!({})).unwrap();
+    assert_eq!(query(&e)["count"], 0);
+    e.invoke("redo", json!({})).unwrap();
+    assert_eq!(query(&e)["events"][0], *copy);
+
+    let duplicate = e.invoke("export_selected", command).unwrap();
+    assert_ne!(duplicate["name"], name);
+    assert_eq!(duplicate["count"], 1);
+    let workspace = dir.path().join("selection.timescope");
+    e.invoke("save", json!({"path":workspace})).unwrap();
+    let reopened = Engine::new(Project::empty(), dir.path().join("reopened")).unwrap();
+    reopened.invoke("open", json!({"path":workspace})).unwrap();
+    assert_eq!(query(&reopened)["events"][0], *copy);
+}
+
+#[test]
+fn export_selected_events_uses_the_full_selection_across_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("many.csv");
+    let mut csv = "entity,time,latitude,longitude\n".to_string();
+    for i in 0..1002 {
+        csv.push_str(&format!("A{i},2026-10-31T12:00:00Z,40,-73\n"));
+    }
+    std::fs::write(&file, csv).unwrap();
+    let e = Engine::new(Project::empty(), dir.path().into()).unwrap();
+    import(&e, &file, None);
+    e.invoke("select_visible", json!({})).unwrap();
+    let snap = e.invoke("snapshot", json!({"selection_limit":1})).unwrap();
+    assert_eq!(snap["selected"].as_array().unwrap().len(), 1);
+    assert_eq!(snap["selected_count"], 1002);
+    let result = e
+        .invoke(
+            "export_selected",
+            json!({"kind":"events","layer":snap["layers"][0]["source"]}),
+        )
+        .unwrap();
+    assert_eq!(result["count"], 1002);
+    assert_eq!(e.invoke("snapshot", json!({})).unwrap()["count"], 2004);
+}

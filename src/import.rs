@@ -1091,7 +1091,7 @@ impl Mapping {
                                 .any(|o| timestamps::date(s, o).is_ok())
                     })
                 {
-                    for c in 0..table.headers.len() {
+                    for (c, header) in table.headers.iter().enumerate() {
                         if c == day {
                             continue;
                         }
@@ -1110,10 +1110,7 @@ impl Mapping {
                             })
                         {
                             mapping.clock = Some(c);
-                            notes.push(format!(
-                                "Clock column detected from values: {}.",
-                                table.headers[c]
-                            ));
+                            notes.push(format!("Clock column detected from values: {}.", header));
                             break;
                         }
                     }
@@ -1176,7 +1173,7 @@ impl Mapping {
             warnings.push("No timestamp column recognized; choose one manually.".into());
         }
         if mapping.mgrs.is_none() && !(mapping.lat.is_some() && mapping.lon.is_some()) {
-            for c in 0..table.headers.len() {
+            for (c, header) in table.headers.iter().enumerate() {
                 let sample: Vec<_> = values(c).take(30).collect();
                 if sample.is_empty() {
                     continue;
@@ -1193,7 +1190,7 @@ impl Mapping {
                 if valid * 10 >= sample.len() * 8 {
                     mapping.mgrs = Some(c);
                     mapping.coordinate_system = C::Mgrs;
-                    notes.push(format!("MGRS detected from values in {}; spaces and 0–10 grid digits are supported.",table.headers[c]));
+                    notes.push(format!("MGRS detected from values in {}; spaces and 0–10 grid digits are supported.",header));
                     break;
                 }
             }
@@ -1217,7 +1214,7 @@ impl Mapping {
         } else if mapping.easting.is_some() {
             mapping.coordinate_system = C::Utm;
         } else if mapping.lat.is_none() && mapping.lon.is_none() {
-            for c in 0..table.headers.len() {
+            for (c, header) in table.headers.iter().enumerate() {
                 let sample: Vec<_> = values(c).take(30).collect();
                 if sample.is_empty() {
                     continue;
@@ -1233,7 +1230,7 @@ impl Mapping {
                     mapping.coordinate_system = C::Dms;
                     notes.push(format!(
                         "Combined DMS latitude/longitude detected in {}.",
-                        table.headers[c]
+                        header
                     ));
                     break;
                 }
@@ -1250,10 +1247,7 @@ impl Mapping {
                 {
                     mapping.coordinate_column = Some(c);
                     mapping.coordinate_system = C::Utm;
-                    notes.push(format!(
-                        "Combined UTM coordinates detected in {}.",
-                        table.headers[c]
-                    ));
+                    notes.push(format!("Combined UTM coordinates detected in {}.", header));
                     break;
                 }
                 if sample
@@ -1269,7 +1263,7 @@ impl Mapping {
                     mapping.coordinate_system = C::Dd;
                     notes.push(format!(
                         "Combined latitude/longitude detected in {}.",
-                        table.headers[c]
+                        header
                     ));
                     break;
                 }

@@ -114,6 +114,7 @@ commands! {
     RenderData => "render_data", Never, false, false, false, true, false;
     RenderGeometries => "render_geometries", Never, false, false, false, true, false;
     FileProbe => "file_probe", Never, false, false, false, true, false;
+    ExportSelected => "export_selected", Always, true, true, true, true, false;
     GisLayers => "gis_layers", Never, false, false, false, true, false;
     GisConnect => "gis_connect", Always, false, false, true, true, false;
     GisRefresh => "gis_refresh", Always, false, false, true, true, false;

@@ -8,7 +8,7 @@ Choose the release for the downloaded app's version and platform. The latest
 source on main may differ from a published executable; use that executable's
 release manifest and source archives for its exact build revision.
 
-Download chronoscope-source.zip (complete application/local crates/patched GLib)
+Download chronoscope-source.zip (complete application and local patched crates)
 and chronoscope-dependency-sources.tar.xz (exact checksum-verified Cargo and npm
 registry archives with original license/copyright/NOTICE files). The release's
 checksum and source/release manifests identify the matching revisions. Extract .crate/.tgz
@@ -18,7 +18,7 @@ packages. Apache-2.0 alternatives are selected where offered; combined/AND
 obligations and independent data/media terms remain applicable.
 
 The application source includes frontend/vite.config.ts modification replacing
-Knockout global eval lookup with globalThis and vendor/glib/BACKPORT.md.
+Knockout global eval lookup with globalThis and includes the local patched crates.
 Build/replacement commands and exact toolchain are in .github/workflows/build.yml
 and docs/DISTRIBUTION.md. You may modify covered libraries and reverse-engineer
 for debugging those modifications to the extent required by their licenses.

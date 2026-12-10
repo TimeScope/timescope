@@ -94,6 +94,9 @@ class SourceArchiveTests(unittest.TestCase):
 
     def test_archive_bytes_are_reproducible_for_same_inputs(self):
         source.package_source(self.repo, self.output)
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertEqual(archive.getinfo('chronoscope/' + source.MANIFEST).date_time,
+                             (1980, 1, 1, 0, 0, 0))
         digest = hashlib.sha256(self.output.read_bytes()).digest()
         source.package_source(self.repo, self.output)
         self.assertEqual(digest, hashlib.sha256(self.output.read_bytes()).digest())

@@ -70,7 +70,8 @@ enum Command {
         #[command(subcommand)]
         command: ViewCommand,
     },
-    /// Execute any engine operation with JSON arguments (see docs/CLI-MCP.md).
+    /// Execute an engine operation, including select_query, export_selected and wmts_cache_clear.
+    /// Use `timescope schema COMMAND` to inspect its JSON arguments.
     Call {
         command: String,
         #[arg(long, default_value = "{}")]

@@ -1,9 +1,11 @@
+import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {withLocalApp} from './local-browser.mjs';
 
 await withLocalApp('track-wrap-fallback',async({page,api,out,pass})=>{
+ await holdFullGraphicsProfile(page);
  const csv=path.join(out,'wide-timed-track.csv');
  fs.writeFileSync(csv,'entity,timestamp,latitude,longitude\nA,2026-01-01,10,-10\nA,2026-01-02,10,-11\nA,2026-01-10,30,-110\n');
  const ticket=await api('import_preview',{path:csv});await api('import_commit',{import_id:ticket.import_id,append:false});

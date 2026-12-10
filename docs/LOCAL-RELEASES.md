@@ -5,7 +5,7 @@ stable release checkout and its ignored `target`, Cargo and npm caches between
 releases. Changing checkout paths, compiler/SDK versions or portable flags can
 invalidate compiled objects. Do not copy a build from one platform to another.
 
-The prepared environments use Rust 1.98.0, Node 22.23.4 and Python 3.13.18.
+The prepared environments use Rust 1.100.1, Node 26.15.0 and Python 3.13.18.
 The installed platform SDK remains part of every verification receipt. Release
 optimization remains Thin LTO and one code-generation unit. Keep the personal
 Mac resource guard; benchmark other hosts' worker limits against actual memory

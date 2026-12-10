@@ -201,7 +201,17 @@ final class Transport: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate 
         if rejected { reply(["error": "Map response exceeds size limit"]) }
         else if let error = error {
             // Don't echo a URL, certificate subject or provider diagnostic into logs.
-            reply(["error": authenticationFailure ?? "Native WMTS TLS/authentication failed or was cancelled (OS code \((error as NSError).code)). Check the card, client certificate and server trust."])
+            let failure = error as NSError
+            let networkCodes = [NSURLErrorNotConnectedToInternet, NSURLErrorCannotFindHost,
+                                NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed,
+                                NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut]
+            let response = task.response as? HTTPURLResponse
+            let unavailable = authenticationFailure == nil && failure.domain == NSURLErrorDomain
+                && networkCodes.contains(failure.code)
+                && (response.map { (200..<300).contains($0.statusCode) } ?? true)
+            let message = unavailable ? "WMTS network connection unavailable"
+                : (authenticationFailure ?? "Native WMTS TLS/authentication failed or was cancelled (OS code \(failure.code)). Check the card, client certificate and server trust.")
+            reply(["error": message, "network_unavailable": unavailable])
         } else if let response = task.response as? HTTPURLResponse {
             let authenticated = pending.flatMap({ URL(string: $0.url) }).map { url in
                 choices.keys.contains { $0.hasPrefix(origin(url) + "|") }

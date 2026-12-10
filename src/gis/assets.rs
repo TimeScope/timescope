@@ -235,6 +235,7 @@ pub fn load(
     data_dir: &Path,
     position: Option<[f64; 3]>,
     scale: f64,
+    reproject: bool,
 ) -> Result<Layer, String> {
     crate::input_limits::ensure(path)?;
     let path = path.canonicalize().map_err(|e| e.to_string())?;
@@ -257,8 +258,15 @@ pub fn load(
         bounded(&path, MAX_SOURCE)?
     };
     let format = super::format(&path, &probe)?;
+    if reproject && format != Format::Geotiff {
+        return Err("INVALID_ARGUMENT: GDAL reprojection is available for local GeoTIFFs".into());
+    }
     let raster = if format == Format::Geotiff {
-        Some(super::raster::local(&path)?)
+        Some(if reproject {
+            super::raster::reproject_local(&path)?
+        } else {
+            super::raster::local(&path)?
+        })
     } else {
         None
     };
@@ -280,6 +288,10 @@ pub fn load(
         .as_ref()
         .map(|p| p.warnings.clone())
         .unwrap_or_default();
+    if reproject {
+        warnings
+            .push("Imported a WGS84 overlay from GDAL's bounded 1536 × 1536 reprojection.".into());
+    }
     let count;
     {
         let mut zip = zip::ZipWriter::new(&mut tmp);
@@ -580,4 +592,13 @@ pub fn features(layer: &Layer) -> Result<Vec<Feature>, String> {
         return Ok(vec![]);
     }
     normalize::parse(&layer.format, &document(layer)?, &mut vec![])
+}
+
+pub(crate) fn export_selected(layer: &Layer, data_dir: &Path) -> Result<Layer, String> {
+    let selected = normalize::selected_geojson(layer, &document(layer)?)?;
+    let directory = tempfile::tempdir_in(data_dir).map_err(|e| e.to_string())?;
+    let path = directory.path().join("selected.geojson");
+    serde_json::to_writer(File::create(&path).map_err(|e| e.to_string())?, &selected)
+        .map_err(|e| e.to_string())?;
+    load(&path, data_dir, None, 1., false)
 }

@@ -5,7 +5,7 @@
       "dmg"
     ],
     "macOS": {
-      "bundleVersion": "2612.7.0",
+      "bundleVersion": "2612.10.0",
       "signingIdentity": "-"
     },
     "resources": {

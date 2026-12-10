@@ -9,8 +9,8 @@ delete caches, alter source, change user/machine PATH, or reduce release gates.
 . "$env:USERPROFILE/.chronoscope-build/environment.ps1"
 ```
 
-The script requires installed Rust 1.98.0 with rustfmt, Clippy and LLVM tools;
-Node 22; Python 3.13; MSVC x64 tools; WebView2 Evergreen; Tauri's cached NSIS;
+The script requires installed Rust 1.100.1 with rustfmt, Clippy and LLVM tools;
+Node 26; Python 3.13; MSVC x64 tools; WebView2 Evergreen; Tauri's cached NSIS;
 and 7zip. Explicit `-NodePath`, `-PythonPath`, and `-SevenZipPath` override
 discovery. Missing tools fail preparation with a JSON receipt rather than being
 silently downloaded. Install missing prerequisites through their supported
@@ -23,7 +23,7 @@ before constructing absolute links.
 Cargo registry, npm cache and target paths persist independently of the source
 checkout. `-TargetDirectory` adopts an existing warm target without moving or
 deleting it. Otherwise the target namespace is
-`ChronoscopeBuild/target/windows-x86_64/rust-1.98.0`. The generated environment
+`ChronoscopeBuild/target/windows-x86_64/rust-1.100.1`. The generated environment
 retains an existing Cargo home/npm cache and uses two Cargo workers and four test
 threads by default; both are explicit parameters. No `RUSTFLAGS`, release LTO or
 codegen setting is changed. Use the shared portable build wrapper/pipeline for

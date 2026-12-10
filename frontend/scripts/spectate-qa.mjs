@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Cartesian3, Cartographic, PolylinePipeline } from "cesium";
 import { withLocalApp } from "./local-browser.mjs";
+import { chromium } from "./qa-runtime.mjs";
 
 await withLocalApp("spectate", async ({ page, api, out, pass }) => {
   const csv = path.join(out, "tracks.csv");
@@ -74,17 +75,42 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
       action: "configure", speed, increment_seconds: 3600,
     }), speed);
   await setRate(0.25);
+  await page.evaluate(() => {
+    const view = window.__chronoscope.view;
+    const startSpectating = view.startSpectating;
+    const updateSpectate = view.updateSpectate;
+    const probe = window.__spectateProbe = { first: null, second: null, crossing: null };
+    view.startSpectating = function (...args) {
+      startSpectating.apply(this, args);
+      probe.initialOffset = this.spectate.offset;
+      this.startSpectating = startSpectating;
+    };
+    // Pair the offset and pose with the clock timestamp that produced them.
+    view.updateSpectate = function (now) {
+      updateSpectate.call(this, now);
+      const state = this.spectate;
+      if (!state || state.offset === state.duration) return;
+      const { offset } = state;
+      const { latitude, longitude } = this.camera.positionCartographic;
+      if (!probe.first) probe.first = { offset, now };
+      else if (!probe.second && now - probe.first.now >= 250)
+        probe.second = { offset, now };
+      const lon = longitude * 180 / Math.PI;
+      if (Math.abs(lon) > 179 && Math.abs(offset - 900) < 150)
+        probe.crossing = { lat: latitude * 180 / Math.PI, lon };
+      if (probe.second && probe.crossing) this.updateSpectate = updateSpectate;
+    };
+  });
   await row("Survey").click({ button: "right" });
   await menuItem("Spectate").click();
   await page.getByRole("button", { name: "Stop spectating Survey" }).waitFor();
-  const reading = () => page.evaluate(() => ({
-    offset: window.__chronoscope.view.spectate.offset, wall: performance.now(),
-  }));
-  const first = await reading();
-  assert(first.offset >= 0 && first.offset < 450);
-  await page.waitForTimeout(350);
-  const second = await reading();
-  assert(Math.abs((second.offset - first.offset) / (second.wall - first.wall) - 0.9) < 0.18);
+  await page.waitForFunction(() => {
+    const probe = window.__spectateProbe;
+    return probe.second && probe.crossing;
+  });
+  const { initialOffset, first, second, crossing } = await page.evaluate(() => window.__spectateProbe);
+  assert.equal(initialOffset, 0);
+  assert(Math.abs((second.offset - first.offset) / (second.now - first.now) - 0.9) < 0.18);
   assert(await page.locator('[data-view="globe"]').evaluate((button) => button.classList.contains("active")));
   assert(await page.locator("#navigation-zoom").isDisabled());
 
@@ -93,8 +119,6 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
     const { latitude, longitude, height } = camera.positionCartographic;
     return { lat: latitude * 180 / Math.PI, lon: longitude * 180 / Math.PI, height, heading: camera.heading };
   });
-  await page.waitForFunction(() => window.__chronoscope.view.spectate.offset >= 900);
-  const crossing = await position();
   assert(Math.abs(crossing.lat) < 1e-6 && Math.abs(crossing.lon) > 179, JSON.stringify(crossing));
   await setRate(2);
   const atEnd = () => {
@@ -267,12 +291,20 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
   );
   pass("Time Spectate follows projected tracks and Time Height, with both directions, elevation, and mouse look");
 
-  await page.evaluate(() => window.__chronoscope.view.setTimeAltitude(true));
+  await api("view_set", { time_altitude: true });
+  await page.evaluate(async () => {
+    await window.__chronoscope.refresh();
+    await window.__chronoscope.sceneIdle();
+  });
   await row("Survey").click({ button: "right" });
   await menuItem("Spectate").click();
   await page.getByText("Spectate in Altitude mode needs two events with usable heights at different times.").waitFor();
   assert(await page.locator("#spectate-status").isHidden());
-  await page.evaluate(() => window.__chronoscope.view.setTimeAltitude(false));
+  await api("view_set", { time_altitude: false });
+  await page.evaluate(async () => {
+    await window.__chronoscope.refresh();
+    await window.__chronoscope.sceneIdle();
+  });
 
   await setRate(0.25);
   await row("Diagonal").click({ button: "right" });
@@ -300,4 +332,4 @@ await withLocalApp("spectate", async ({ page, api, out, pass }) => {
   assert(diagonal.lon < -179.99, JSON.stringify(diagonal));
   await page.keyboard.press("Escape");
   pass("Altitude Spectate excludes missing heights and diagonal Time tracks use Cesium's date-line seam");
-});
+}, { launch: () => chromium.launchHardware() });

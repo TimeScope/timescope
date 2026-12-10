@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
-NODE = '22.23.4'
+NODE = '26.15.0'
 PYTHON = '3.13.18'
 UV = '0.13.6'
 UV_SHA256 = '51361029b7cf91185d0092c4b356d110b4ad629e9cb11593f1e006ac72a72ca9'
@@ -79,17 +79,17 @@ def main():
     alias3.symlink_to(python)
     cargo_home = Path(environment.get('CARGO_HOME', str(Path.home()/'.cargo')))
     rustup = cargo_home/'bin/rustup'
-    subprocess.run([str(rustup), 'toolchain', 'install', '1.98.0', '--profile', 'minimal', '--component', 'clippy,rustfmt'], check=True)
+    subprocess.run([str(rustup), 'toolchain', 'install', '1.100.1', '--profile', 'minimal', '--component', 'clippy,rustfmt'], check=True)
     developer = environment.get('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
     sdk = subprocess.check_output(['xcrun', '--sdk', 'macosx', '--show-sdk-path'], env=dict(environment, DEVELOPER_DIR=developer), text=True).strip()
     exports = {'CARGO_HOME': str(cargo_home), 'RUSTUP_HOME': environment.get('RUSTUP_HOME', str(Path.home()/'.rustup')),
-               'RUSTUP_TOOLCHAIN': '1.98.0', 'DEVELOPER_DIR': developer, 'SDKROOT': sdk,
+               'RUSTUP_TOOLCHAIN': '1.100.1', 'DEVELOPER_DIR': developer, 'SDKROOT': sdk,
                'MACOSX_DEPLOYMENT_TARGET': '11.0', 'npm_config_cache': str(tools/'npm-cache')}
     lines = ['# Prepared local release environment. No system/global settings changed.']
     lines += ['export '+k+'='+shlex.quote(v) for k,v in exports.items()]
     lines += ['export PATH='+shlex.quote(str(tools/'bin')+':'+str(node/'bin')+':'+str(cargo_home/'bin'))+':"$PATH"']
     output = tools/'environment.sh'; output.write_text('\n'.join(lines)+'\n')
-    print(json.dumps({'environment': str(output), 'rust': '1.98.0', 'node': NODE, 'python': PYTHON, 'uv': UV}))
+    print(json.dumps({'environment': str(output), 'rust': '1.100.1', 'node': NODE, 'python': PYTHON, 'uv': UV}))
 
 
 if __name__ == '__main__': main()

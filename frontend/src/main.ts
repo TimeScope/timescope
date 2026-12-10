@@ -69,6 +69,7 @@ import { call, chooseFile, CommandError, native } from "./bridge";
 import { SpaceTimeView } from "./view";
 import type { TerrainTileSource } from "./cesium-resources";
 import { mapLayers, layerVisible, MapStack } from "./map-stack";
+import { nativeWmtsLevel, nativeWmtsTileLimit } from "./wmts-native-tiles";
 import {
   decode,
   escape as esc,
@@ -925,7 +926,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   preferences = s.preferences;
   view.setReferenceVisible(preferences.reference_visible !== false);
   const dateDisplayChanged = setDateTimeDisplay(preferences);
-  await view.setBasemap(mapsEnabled() && (!lastMapStack?.hasContent || lastMapStack.fullyOpaque()) ? "none" : preferences.basemap || "none");
+  await view.setBasemap(mapsEnabled() && !lastRaster?.nativeWmts && (!lastMapStack?.hasContent || lastMapStack.fullyOpaque()) ? "none" : preferences.basemap || "none");
   $("#save").title = s.lifecycle?.dirty
     ? "Save unsaved changes (Ctrl/Cmd+S)"
     : "Save workspace (Ctrl/Cmd+S)";
@@ -1372,6 +1373,19 @@ async function showOnlyLayer(source?: string, gisId?: string) {
   await call("batch", { operations, expected_workspace: snapshot.workspace_id });
   await refresh(false);
 }
+async function exportSelectedFeatures(kind: "events" | "gis", layer: string) {
+  const workspace = snapshot.workspace_id;
+  await task("Exporting selected features…", async () => {
+    const { name, count } = await runInputJob(
+      "export_selected",
+      { kind, layer, expected_workspace: workspace },
+      "Exporting selected features…",
+    );
+    await refresh();
+    toast(`Created “${name}” with ${count.toLocaleString()} ${count === 1 ? "feature" : "features"}.`);
+  });
+}
+
 function showLayerMenu(layer: HTMLElement, trigger: HTMLElement, at?: [number, number]) {
   closeLayerMenu();
   const source = layer.dataset.layerSource;
@@ -1382,12 +1396,13 @@ function showLayerMenu(layer: HTMLElement, trigger: HTMLElement, at?: [number, n
   if (gisId) {
     const descriptor = (snapshot.gis_layers || []).find((item: GisLayer) => item.id === gisId);
     if (!descriptor) return;
-    const actions: [string, string, () => Promise<unknown>][] = [
+    const actions: [string, string, () => Promise<unknown>, boolean?][] = [
       ["gis-layer-fit", "Fit layer", () => fitGisLayer(gisId)],
       ["gis-layer-only", "Show only this layer", () => showOnlyLayer(undefined, gisId)],
     ];
     if (descriptor.feature_count) actions.push(
       ["gis-layer-table", "Open attribute table", () => openGisAttributes(gisId)],
+      ["gis-layer-export-selected", "Export Selected Features", () => exportSelectedFeatures("gis", gisId), !descriptor.selected?.length],
       ["gis-layer-events", "Import as Events…", async () => {
         if (await guardUnsaved("import GIS features as Events"))
           await importPreview("", "auto", gisId);
@@ -1398,7 +1413,7 @@ function showLayerMenu(layer: HTMLElement, trigger: HTMLElement, at?: [number, n
       ["gis-layer-view", "Refresh for this view", () => refreshGisLayer(gisId, true)],
     );
     actions.push(["gis-layer-settings", "Layer settings…", () => gisLayerMenu(gisId)]);
-    menu.innerHTML = actions.map(([id, label]) => `<button role="menuitem" id="${id}">${label}</button>`).join("");
+    menu.innerHTML = actions.map(([id, label, , disabled]) => `<button role="menuitem" id="${id}" ${disabled ? "disabled" : ""}>${label}</button>`).join("");
     mountLayerMenu(menu, trigger, at);
     for (const [id, , action] of actions) on(`#${id}`, async () => {
       closeLayerMenu(true);
@@ -1406,8 +1421,9 @@ function showLayerMenu(layer: HTMLElement, trigger: HTMLElement, at?: [number, n
     });
     return;
   }
+  const selectedCount = source === undefined ? 0 : (snapshot.selected_sources?.[source] ?? 0);
   menu.innerHTML = source !== undefined
-    ? '<button role="menuitem" id="open-attributes">Open attribute table</button><button role="menuitem" id="symbolize-layer">Symbolize…</button><button role="menuitem" id="show-only-layer">Show only this layer</button>'
+    ? `<button role="menuitem" id="open-attributes">Open attribute table</button><button role="menuitem" id="export-selected" ${selectedCount > 0 ? "" : "disabled"}>Export Selected Features</button><button role="menuitem" id="symbolize-layer">Symbolize…</button><button role="menuitem" id="show-only-layer">Show only this layer</button>`
     : '<button role="menuitem" disabled>Attribute table unavailable · geographic layer</button>';
   mountLayerMenu(menu, trigger, at);
   menu
@@ -1416,6 +1432,10 @@ function showLayerMenu(layer: HTMLElement, trigger: HTMLElement, at?: [number, n
       closeLayerMenu();
       openAttributes(source!).catch((e) => toast(String(e), true));
     });
+  menu.querySelector("#export-selected")?.addEventListener("click", () => {
+    closeLayerMenu(true);
+    void exportSelectedFeatures("events", source!).catch((error) => toast(String(error), true));
+  });
   menu.querySelector("#show-only-layer")?.addEventListener("click", () => {
     closeLayerMenu();
     void showOnlyLayer(source).catch((error) => toast(String(error), true));
@@ -2052,7 +2072,7 @@ async function fitGisLayer(id: string) {
   }
   view.onSceneChange();
 }
-async function addGisReference(args: { path: string; position?: [number, number, number]; scale?: number }, loaded = () => {}) {
+async function addGisReference(args: { path: string; position?: [number, number, number]; scale?: number; reproject?: boolean }, loaded = () => {}) {
   const { layer } = await task("Reading GIS source and local assets…", () =>
     runInputJob("gis_load", { ...args, expected_workspace: snapshot.workspace_id }, "Adding reference layer…"),
   );
@@ -2072,7 +2092,7 @@ async function openGisFile(path: string, format: string) {
     0,
   ];
   modal(
-    `${head("Open GIS file")}<p class="description">${esc(path.split(/[\\/]/).pop())} · ${esc(format.toUpperCase())}</p><p class="description">${raster ? "Add a georeferenced image overlay to the workspace. " : binaryVector ? "Add a reference layer to display WGS84 XY shapes and attributes. " : "Add a reference layer to retain native shapes, styling and animation. "}${format === "geopackage" ? "Vector tables are combined, with their names retained in the source_layer attribute. " : ""}${raster ? "Supports north-up WGS84 and Web Mercator GeoTIFFs." : asset ? "3D assets use their physical dimensions and placement." : "Import as Events to map timestamps and use TimeScope filters, tracks and analysis. Timeless features can remain reference layers."}</p>${model ? `<label class="field">Model location · longitude, latitude, ellipsoidal height (metres)<input id="gis-model-position" value="${center.join(", ")}"></label><label class="field">Model scale<input id="gis-model-scale" type="number" min="0.000001" max="1000000" value="1" step="any"></label>` : ""}<p class="description">Local companion assets are included in the workspace. External links and KML NetworkLinks are disabled.</p><footer><button data-close>Cancel</button><span class="spacer"></span>${asset ? "" : '<button id="gis-open-events">Import as Events…</button>'}<button class="primary" id="gis-open-reference">Add reference layer</button></footer>`,
+    `${head("Open GIS file")}<p class="description">${esc(path.split(/[\\/]/).pop())} · ${esc(format.toUpperCase())}</p><p class="description">${raster ? "Add a georeferenced image overlay to the workspace. " : binaryVector ? "Add a reference layer to display WGS84 XY shapes and attributes. " : "Add a reference layer to retain native shapes, styling and animation. "}${format === "geopackage" ? "Vector tables are combined, with their names retained in the source_layer attribute. " : ""}${raster ? "Supports north-up WGS84 and Web Mercator GeoTIFFs." : asset ? "3D assets use their physical dimensions and placement." : "Import as Events to map timestamps and use TimeScope filters, tracks and analysis. Timeless features can remain reference layers."}</p>${raster ? '<label class="check-row"><input type="checkbox" id="gis-reproject"> Reproject to WGS84 using installed GDAL</label>' : ""}${model ? `<label class="field">Model location · longitude, latitude, ellipsoidal height (metres)<input id="gis-model-position" value="${center.join(", ")}"></label><label class="field">Model scale<input id="gis-model-scale" type="number" min="0.000001" max="1000000" value="1" step="any"></label>` : ""}<p class="description">Local companion assets are included in the workspace. External links and KML NetworkLinks are disabled.</p><footer><button data-close>Cancel</button><span class="spacer"></span>${asset ? "" : '<button id="gis-open-events">Import as Events…</button>'}<button class="primary" id="gis-open-reference">Add reference layer</button></footer>`,
   );
   if (!asset)
     on("#gis-open-events", async () => {
@@ -2084,7 +2104,9 @@ async function openGisFile(path: string, format: string) {
       path: string;
       position?: [number, number, number];
       scale?: number;
+      reproject?: boolean;
     } = { path };
+    if (raster) args.reproject = ($("#gis-reproject") as HTMLInputElement).checked;
     if (model) {
       args.position = input("#gis-model-position").split(",").map(Number) as [
         number,
@@ -2152,6 +2174,7 @@ function gisServiceMenu(editing?: MapLayer) {
     const wms = protocol !== "cog";
     const config: MapLayer["config"] = {
       url, protocol, enabled: true, level: null, follow_time: wms && check("#gis-wms-follow"),
+      native_tiles: false,
       layer: wms ? input("#gis-wms-layer").trim() : name,
       style: wms ? input("#gis-wms-style").trim() : "",
       matrix_set: wms ? input("#gis-wms-crs") : "",
@@ -2472,6 +2495,73 @@ async function loadRasterViewport(
   const pixels =
     Math.max(view.host.clientWidth, view.host.clientHeight) *
     Math.min(devicePixelRatio, 2);
+  const rasterPage = async (layer: MapLayer, offset: number, limit = 8): Promise<Raster> => {
+    const argumentsBase = { config: layer.config, bounds: region, target_pixels: Math.round(pixels) };
+    const job = layer.config.protocol && layer.config.protocol !== "wmts"
+      ? await call("job_start", { command: "map_rasters", arguments: argumentsBase })
+      : await call("job_start", { command: "wmts_rasters", arguments: { ...argumentsBase, offset, limit } });
+    activeMapJobs.add(job.job_id);
+    try {
+      for (;;) {
+        if (!current()) await call("job_cancel", { job_id: job.job_id });
+        const state = await call("job_result", { job_id: job.job_id });
+        if (state.status === "completed") return state.result;
+        if (["failed", "cancelled"].includes(state.status))
+          throw new Error(state.error?.message || "Map loading cancelled");
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    } finally {
+      activeMapJobs.delete(job.job_id);
+      await call("job_release", { job_id: job.job_id }).catch(() => {});
+    }
+  };
+  const firstLayer = visible[0];
+  let firstPage: Raster | undefined;
+  if (visible.length === 1 && firstLayer.config.native_tiles &&
+      (!firstLayer.config.protocol || firstLayer.config.protocol === "wmts")) {
+    try {
+      firstPage = await rasterPage(firstLayer, 0);
+      const level = nativeWmtsLevel(firstPage.tiles);
+      if (level !== undefined && (firstPage.total_tiles ?? firstPage.tiles.length) <= nativeWmtsTileLimit) {
+        const preview: Raster = { ...firstPage, nativeWmts: { level, opacity: firstLayer.opacity } };
+        if (await view.setRasters(preview, current)) {
+          if (!current()) return;
+          lastMapStack = undefined;
+          lastRaster = preview;
+          // Show the first page while gathering the rest of the authorized tiles.
+          // Larger follow-up pages reduce job and bridge polling, with the engine's
+          // existing response-byte cap and transport concurrency still in force.
+          const tiles = [...preview.tiles];
+          let offset = preview.next_offset;
+          while (offset != null && current() && !superseded?.() && tiles.length < nativeWmtsTileLimit) {
+            const next = await rasterPage(firstLayer, offset, 32);
+            tiles.push(...next.tiles);
+            offset = next.next_offset;
+          }
+          if (!current()) return;
+          if (superseded?.()) {
+            $("#cancel-map").hidden = true;
+            return;
+          }
+          const native = { ...preview, tiles };
+          if (offset == null && (tiles.length === preview.tiles.length || await view.setRasters(native, current))) {
+            if (!current()) return;
+            lastRaster = native;
+            await view.setBasemap(preferences.basemap || "none");
+            if (!current()) return;
+            notifications.replace(`map:${firstLayer.id}`, []);
+            geographyReadout();
+            status(`${tiles.length.toLocaleString()} map tiles · native Cesium imagery`);
+            $("#cancel-map").hidden = true;
+            return;
+          }
+        }
+      }
+    } catch {
+      // A failed experimental render falls through to normal map loading and reporting.
+    }
+    if (!current()) return;
+  }
   const stack = new MapStack(visible, region, pixels, lastMapStack);
   // Seed only unchanged visible layers, retaining valid imagery until replacements arrive.
   stack.compose();
@@ -2487,28 +2577,7 @@ async function loadRasterViewport(
     let offset: number | null = 0;
     try {
       while (offset !== null && current()) {
-        const argumentsBase = { config: layer.config, bounds: region, target_pixels: Math.round(pixels) };
-        const job = layer.config.protocol && layer.config.protocol !== "wmts"
-          ? await call("job_start", { command: "map_rasters", arguments: argumentsBase })
-          : await call("job_start", { command: "wmts_rasters", arguments: { ...argumentsBase, offset, limit: 8 } });
-        activeMapJobs.add(job.job_id);
-        let next: Raster;
-        try {
-          for (;;) {
-            if (!current()) await call("job_cancel", { job_id: job.job_id });
-            const state = await call("job_result", { job_id: job.job_id });
-            if (state.status === "completed") {
-              next = state.result;
-              break;
-            }
-            if (["failed", "cancelled"].includes(state.status))
-              throw new Error(state.error?.message || "Map loading cancelled");
-            await new Promise((r) => setTimeout(r, 40));
-          }
-        } finally {
-          activeMapJobs.delete(job.job_id);
-          await call("job_release", { job_id: job.job_id }).catch(() => {});
-        }
+        const next: Raster = (offset === 0 && layer === firstLayer && firstPage) || await rasterPage(layer, offset);
         if (!current()) return;
         await stack.streams.get(layer.id)!.append(next, current);
         if (!current()) return;

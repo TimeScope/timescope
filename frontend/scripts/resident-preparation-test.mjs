@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import ts from "typescript";
+import ts from "typescript-js";
 import { parseSource, transpile } from "./test-modules.mjs";
 
 const ast = parseSource("resident-playback");

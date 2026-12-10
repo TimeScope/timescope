@@ -3,4 +3,6 @@ third_party/appimage-apprun/AppRun.c whitespace=-trailing-space
 third_party/appimage-apprun/long-path.patch whitespace=-trailing-space
 frontend/scripts/patches/cesium-*.patch text eol=lf whitespace=-trailing-space
 assets/licenses/windows-installer/*.txt -text whitespace=-trailing-space
-assets/licenses/locked-cargo/float_eq-1.0.1/LICENSE-* -text whitespace=cr-at-eol
+assets/licenses/locked-cargo/** -text whitespace=-trailing-space
+assets/licenses/locked-npm/** -text whitespace=-trailing-space
+assets/licenses/rust-*/** -text whitespace=-trailing-space

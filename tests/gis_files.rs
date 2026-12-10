@@ -825,3 +825,155 @@ fn cog_viewport_reads_only_required_byte_ranges_and_refuses_full_responses() {
     assert!(error.contains("HTTP byte ranges"), "{error}");
     server.join().unwrap();
 }
+
+#[test]
+fn selected_gis_exports_are_independent_portable_feature_layers() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(&dir.path().join("profile"));
+    let mut copies = Vec::new();
+    for file in [
+        "events.geojson",
+        "boundaries.topojson",
+        "timed-zones.kml",
+        "moving.czml",
+        "track.gpx",
+        "vector/events.shp",
+        "vector/features.gpkg",
+    ] {
+        let loaded = invoke(&e, "gis_load", json!({"path":sample(file)}));
+        let id = &loaded["layer"]["id"];
+        let table = invoke(&e, "gis_table", json!({"id":id}));
+        let mut expected = table["rows"][0].clone();
+        if file == "track.gpx" {
+            expected["geometry_wkt"] = json!("POINT Z(-79 25 10)");
+        }
+        let args = json!({"kind":"gis","layer":id});
+        assert!(e.invoke("export_selected", args.clone()).is_err());
+        invoke(&e, "gis_set", json!({"id":id,"selected":[expected["id"]]}));
+        let exported = invoke(&e, "export_selected", args);
+        assert_eq!(exported["count"], 1);
+        let layers = invoke(&e, "gis_layers", json!({}));
+        let copy = layers["layers"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!(copy["name"], exported["name"]);
+        assert_eq!(copy["format"], "geojson");
+        assert_eq!(copy["selected"], json!([]));
+        assert_ne!(&copy["id"], id);
+        let rows = invoke(&e, "gis_table", json!({"id":copy["id"]}));
+        assert_eq!(rows["rows"], json!([expected]), "{file}");
+        assert_eq!(
+            invoke(&e, "gis_table", json!({"id":id}))["count"],
+            table["count"]
+        );
+        invoke(&e, "undo", json!({}));
+        assert!(e.invoke("gis_table", json!({"id":copy["id"]})).is_err());
+        invoke(&e, "redo", json!({}));
+        // Removing the original reference layer has no effect on its exported copy.
+        invoke(&e, "gis_remove", json!({"id":id}));
+        copies.push((copy["id"].clone(), expected));
+    }
+    let workspace = dir.path().join("exported.timescope");
+    invoke(&e, "save", json!({"path":workspace}));
+    drop(e);
+    std::fs::remove_dir_all(dir.path().join("profile")).unwrap();
+    let reopened = engine(&dir.path().join("new-profile"));
+    invoke(&reopened, "open", json!({"path":workspace}));
+    for (id, expected) in copies {
+        assert_eq!(
+            invoke(&reopened, "gis_table", json!({"id":id}))["rows"],
+            json!([expected])
+        );
+    }
+}
+
+#[test]
+fn selected_gis_export_keeps_raw_typed_fields_and_mixed_dimensions() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let path = dir.path().join("features.geojson");
+    let geometry = json!({"type":"LineString", "coordinates":[[-73.0,40.0],[-72.0,41.0,70.5]]});
+    let properties = json!({"speed":4.5, "active":false, "null":null, "object":{"list":[1,2]}});
+    std::fs::write(
+        &path,
+        json!({"type":"FeatureCollection","features":[
+            {"type":"Feature","id":"same","properties":{},"geometry":null},
+            {"type":"Feature","id":"same","properties":properties,"geometry":geometry}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let layer = invoke(&e, "gis_load", json!({"path":path}));
+    let id = &layer["layer"]["id"];
+    invoke(&e, "gis_set", json!({"id":id,"selected":["same/row/2"]}));
+    invoke(&e, "export_selected", json!({"kind":"gis","layer":id}));
+    let layers = invoke(&e, "gis_layers", json!({}));
+    let copy = &layers["layers"][1];
+    let read = invoke(
+        &e,
+        "gis_read",
+        json!({"id":copy["id"],"resource":copy["entrypoint"]}),
+    );
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(read["data"].as_str().unwrap())
+        .unwrap();
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(exported["features"].as_array().unwrap().len(), 1);
+    assert_eq!(exported["features"][0]["id"], "same/row/2");
+    assert_eq!(exported["features"][0]["geometry"], geometry);
+    assert_eq!(exported["features"][0]["properties"], properties);
+}
+
+#[test]
+fn projected_geotiff_can_use_optional_gdal_and_reopens_without_it() {
+    use std::process::{Command, Stdio};
+    if !Command::new("gdalwarp")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        eprintln!("GDAL fixture unavailable");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let projected = dir.path().join("projected.tif");
+    let output = Command::new("gdalwarp")
+        .args(["-q", "-t_srs", "EPSG:32610"])
+        .arg(sample("overlay.tif"))
+        .arg(&projected)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let e = engine(&dir.path().join("profile"));
+    assert!(e.invoke("gis_load", json!({"path":projected})).is_err());
+    let loaded = invoke(&e, "gis_load", json!({"path":projected,"reproject":true}));
+    let layer = &loaded["layer"];
+    assert_eq!(layer["format"], "geotiff");
+    assert!(layer["warnings"][0].as_str().unwrap().contains("GDAL"));
+    assert!(e
+        .invoke(
+            "gis_load",
+            json!({"path":sample("events.geojson"),"reproject":true})
+        )
+        .is_err());
+    let workspace = dir.path().join("projected.timescope");
+    invoke(&e, "save", json!({"path":workspace}));
+    std::fs::remove_file(projected).unwrap();
+    let reopened = engine(&dir.path().join("new-profile"));
+    invoke(&reopened, "open", json!({"path":workspace}));
+    let layers = invoke(&reopened, "gis_layers", json!({}));
+    for key in ["id", "bounds", "sha256", "warnings"] {
+        assert_eq!(layers["layers"][0][key], layer[key]);
+    }
+    let args = json!({"id":layer["id"],"resource":layer["entrypoint"]});
+    let resource = invoke(&reopened, "gis_read", args.clone());
+    assert_eq!(resource["mime"], "image/png");
+    assert!(
+        resource["data"] == invoke(&e, "gis_read", args)["data"],
+        "reopened overlay pixel bytes should be identical"
+    );
+}

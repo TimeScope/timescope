@@ -72,7 +72,7 @@ class LinuxReleaseToolsTest(unittest.TestCase):
     def test_wrong_release_toolchain_is_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             executable = Path(d)/'fake-tool'; executable.write_text('not executed')
-            versions = ['3.14', 'v22.23.4', 'rustc 1.98.0 (example)', 'cargo 1.98.0 (example)']
+            versions = ['3.14', 'v26.15.0', 'rustc 1.100.1 (example)', 'cargo 1.100.1 (example)']
             with mock.patch.object(prepare, 'run_checked', side_effect=versions), \
                     mock.patch.object(prepare.sys, 'platform', 'linux'), \
                     mock.patch.object(prepare.platform, 'machine', return_value='x86_64'), \
@@ -98,9 +98,9 @@ class LinuxReleaseToolsTest(unittest.TestCase):
             tool = root / 'tool'; tool.write_text('fixture')
             def checked(args, env=None):
                 if args[0] == str(tool.resolve()):
-                    return '3.13' if '-c' in args else 'v22.23.4'
-                if args[0] == 'rustc': return 'rustc 1.98.0 (fixture)'
-                if args[0] == 'cargo': return 'cargo 1.98.0 (fixture)'
+                    return '3.13' if '-c' in args else 'v26.15.0'
+                if args[0] == 'rustc': return 'rustc 1.100.1 (fixture)'
+                if args[0] == 'cargo': return 'cargo 1.100.1 (fixture)'
                 if args[0] == 'pkg-config': return '1.0'
                 if args[0] == 'dpkg-query': return '1.0-1'
                 raise AssertionError(args)

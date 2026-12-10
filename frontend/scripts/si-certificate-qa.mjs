@@ -1,4 +1,4 @@
-import { blockExternalRequests, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { blockExternalRequests, expandRightPane, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
 import {
   chromium,
   startLocalServer,
@@ -35,9 +35,11 @@ try {
   page.on("pageerror", (e) => report.errors.push(e.message));
   await blockExternalRequests(page, url, () => report.publicRequests++);
   await openWorkspacePage(page, url, token, { count: 192 });
-  await page.click(':is(#inspector-chat, [data-pane-section="si"]):visible');
   const open = async () => {
-    await page.click("#si-settings");
+    await expandRightPane(page);
+    if (!(await page.locator("#si-chat:not([hidden])").isVisible()))
+      await page.locator(':is(#inspector-chat, [data-pane-section="si"]):visible').click();
+    await page.getByRole("button", { name: "AI settings", exact: true }).click();
     await page.waitForSelector("#si-certificate-settings");
   };
   const close = () =>
