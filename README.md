@@ -92,13 +92,7 @@ Time heights, tracks and density colors describe recorded samples, not physical 
 
 Open a bundled demo from **Help → Demo datasets**, or import CSV, TSV, Excel or GIS files. Filter, select, chart and save a portable `.timescope` workspace. Existing `.chronoscope` workspaces still open. Optional SI chat and CLI/MCP tools use the same analysis engine. [Features and guides](docs/USER-GUIDE.md) · [Privacy](PRIVACY.md).
 
-**[TimeScope 26.12.70 for Apple Silicon Mac](https://github.com/TimeScope/timescope/releases/tag/v26.12.70)** brings live-map Liquid Glass to docked and detached tables and keeps detached table scrolling stable during playback. [Mac archive](https://github.com/TimeScope/timescope/releases/download/v26.12.70/chronoscope-macos-arm64.tar.xz) · [Installation, checksums, and validation](docs/INSTALLATION.md).
-
-The [TimeScope 26.12.50 Windows x64 preview](https://github.com/TimeScope/timescope/releases/tag/v26.12.50) includes corrected Shift-drag orbit, higher-contrast Event outlines, and expanded GIS support. [Windows installer ZIP](https://github.com/TimeScope/timescope/releases/download/v26.12.50/chronoscope-windows-x86_64.zip).
-
-**[Download TimeScope 0.16.17](https://github.com/TimeScope/timescope/releases/tag/v0.16.17)** for Apple Silicon macOS, Windows x64, or Ubuntu 24.04 amd64. The macOS app is ad hoc signed, not Developer ID signed or notarized; Windows uses an unsigned installer and requires WebView2 Evergreen Runtime. The Ubuntu ZIP contains a `.deb`, not an AppImage. [Installation and validation limits](docs/INSTALLATION.md) · [SHA256SUMS.txt](https://github.com/TimeScope/timescope/releases/download/v0.16.17/SHA256SUMS.txt) · [Release provenance](https://github.com/TimeScope/timescope/releases/download/v0.16.17/RELEASE-MANIFEST.json) · [Changes](CHANGELOG.md).
-
-[Windows x64 prerelease 2](https://github.com/TimeScope/timescope/releases/tag/v0.16.17-windows.2) includes the compact navigation fix and the current Help attribution menu.
+The older preview installers and app bundles have been withdrawn. [Archived release notes and source archives](https://github.com/TimeScope/timescope/releases) · [Changes](CHANGELOG.md).
 
 Build with Rust 1.96+, Node 26 and [platform prerequisites](docs/INSTALLATION.md):
 
