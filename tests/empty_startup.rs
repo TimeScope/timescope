@@ -3,7 +3,7 @@ use std::process::Command;
 
 fn snapshot(args: &[&str]) -> Value {
     let data = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let output = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .arg("--data-dir")
         .arg(data.path())
         .arg("--json")
@@ -45,18 +45,15 @@ fn an_explicit_hurricane_project_opens_without_generated_records() {
 }
 #[test]
 fn demo_seed_cannot_be_mixed_with_an_attached_workspace() {
-    let output = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let output = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args(["--demo-data", "--attach", "call", "snapshot"])
         .output()
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
+    assert_eq!(timescope::project::Project::empty().dataset.events.len(), 0);
     assert_eq!(
-        chronoscope::project::Project::empty().dataset.events.len(),
-        0
-    );
-    assert_eq!(
-        json!(chronoscope::project::Project::empty().selected.len()),
+        json!(timescope::project::Project::empty().selected.len()),
         0
     );
 }

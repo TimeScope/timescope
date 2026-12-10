@@ -14,7 +14,7 @@ import { useOfflineMaps } from "./workspace-qa-helpers.mjs";
 if (process.platform !== "win32") throw Error("The native workspace test requires Windows and WebView2");
 const binary = process.argv[2]
   ? path.resolve(process.argv[2])
-  : path.join(root, "target/release/chronoscope-desktop.exe");
+  : path.join(root, "target/release/timescope-desktop.exe");
 assert(fs.existsSync(binary), "Build TimeScope first or pass the desktop executable path");
 process.env.CHRONOSCOPE_CLI ||= path.join(root, "target/release/timescope.exe");
 const out = qaPaths.out;

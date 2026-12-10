@@ -1,10 +1,4 @@
 mod support;
-use chronoscope::{
-    agent::{self, access},
-    engine::Engine,
-    model::Dataset,
-    project::Project,
-};
 use serde_json::{json, Value};
 use std::{
     io::Write,
@@ -15,8 +9,14 @@ use std::{
         Arc,
     },
 };
+use timescope::{
+    agent::{self, access},
+    engine::Engine,
+    model::Dataset,
+    project::Project,
+};
 fn cli(data: &Path, args: &[&str]) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let output = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .arg("--data-dir")
         .arg(data)
         .args(args)

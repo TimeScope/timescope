@@ -20,7 +20,7 @@ def main():
     p.add_argument('--source-commit',required=True)
     a=p.parse_args();assert 0<=a.soak_seconds<=600
     out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
-    binary=a.app.resolve()/'Contents/MacOS/chronoscope-desktop'
+    binary=a.app.resolve()/'Contents/MacOS/timescope-desktop'
     profile=Path(tempfile.mkdtemp(prefix='profile-',dir=out))
     report={'passed':False,'runtime':'native macOS WKWebView','source_commit':a.source_commit,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'cases':[],'memory':[],'limitations':['MCP mutation-to-ready timings include command transport and a 100 ms stability requirement.','Frame telemetry is CPU submission/callback timing, not physical GPU presentation.','RSS includes the isolated app and newly observed WebKit processes; unrelated newly launched WebKit clients would confound attribution.']}
     def publish(): (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')

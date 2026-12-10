@@ -1,13 +1,13 @@
 # CLI and MCP — TimeScope
 
-TimeScope’s desktop, CLI and MCP share the Rust engine and enforced command schemas. The CLI command is `timescope`; existing scripts can still use the `chronoscope` compatibility command. The server and generated registration use `timescope`. Use the `timescope_*` names returned by tool discovery. Reconnect to refresh the tool list and update any saved tool names or grants. See [Mac installation and profile migration](MAC_HANDOFF.md).
+TimeScope’s desktop, CLI and MCP share the Rust engine and enforced command schemas. Use `timescope` in existing CLI scripts. The server and generated registration use `timescope`. Use the `timescope_*` names returned by tool discovery. Reconnect to refresh the tool list and update any saved tool names or grants. See [Mac installation and profile migration](MAC_HANDOFF.md).
 
 Automatic memory/graphics throttling needs no new settings. `timescope call system_resources` reads cached OS RAM/swap bytes; attached `timescope --attach view status` reports current automatic limits under `diagnostics.resourceGovernor`. [Policy and limits](performance/AUTOMATIC_RESOURCE_BUDGETS_2026-10-29.md).
 
 Build the CLI without a graphical toolkit:
 
 ```sh
-cargo build --locked --release -p chronoscope --bin timescope
+cargo build --locked --release -p timescope --bin timescope
 timescope --help
 timescope schema
 timescope schema query

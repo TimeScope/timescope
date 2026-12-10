@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, map_servers, model::Dataset, project::Project, wmts};
 use serde_json::json;
+use timescope::{engine::Engine, map_servers, model::Dataset, project::Project, wmts};
 
 #[test]
 fn builtins_do_not_overwrite_or_repopulate_an_existing_library() {
@@ -21,7 +21,7 @@ fn builtins_do_not_overwrite_or_repopulate_an_existing_library() {
     let catalog = engine.invoke("wmts_servers", json!({})).unwrap();
     assert!(catalog["servers"].as_array().unwrap().is_empty());
     assert_eq!(catalog["presets"], initial["presets"]);
-    chronoscope::schema::validate_output("wmts_servers", &catalog).unwrap();
+    timescope::schema::validate_output("wmts_servers", &catalog).unwrap();
     assert_eq!(
         std::fs::read(dir.path().join("map-servers.json")).unwrap(),
         saved

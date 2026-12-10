@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run Cargo with private source paths remapped; preserve target flags/config.
-Usage: python3 scripts/build_portable.py build --locked --release -p chronoscope
+Usage: python3 scripts/build_portable.py build --locked --release -p timescope
 Also: python3 scripts/build_portable.py -- npm run bundle
 """
 import os
@@ -21,7 +21,7 @@ def build_environment(environ, config_flags=()):
     # rustc tests mappings in reverse order: most specific prefixes go last.
     for source, destination in [(str(Path.home()), "/build-home"),
                                 (str(Path(env.get("CARGO_HOME", str(Path.home()/".cargo"))).resolve()), "/cargo"),
-                                (str(root), "/chronoscope")]:
+                                (str(root), "/timescope")]:
         mapping = f"--remap-path-prefix={source}={destination}"
         if mapping not in flags:
             flags.append(mapping)

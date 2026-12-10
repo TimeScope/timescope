@@ -1,9 +1,9 @@
 //! Real indexed records; no language-model calculations or sampled answers.
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 fn fixture(dir: &std::path::Path) -> Engine {
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(6);
     for (i, e) in events.iter_mut().enumerate() {
         e.id = 9_007_199_254_740_993 + i as u64;
@@ -37,7 +37,7 @@ fn fixture(dir: &std::path::Path) -> Engine {
 }
 fn checked(e: &Engine, command: &str, args: Value) -> Value {
     let v = e.invoke(command, args).unwrap();
-    chronoscope::schema::validate_output(command, &v).unwrap();
+    timescope::schema::validate_output(command, &v).unwrap();
     v
 }
 fn close(v: &Value, expected: f64) {
@@ -165,7 +165,7 @@ fn schema_profiles_expose_mixed_fields_without_inventing_types_or_units() {
 #[test]
 fn utc_projection_and_year_grouping_match_across_epoch_and_calendar_boundaries() {
     let d = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(5);
     let times = [-60, 0, 1_704_067_140, 1_704_067_200, 1_735_689_600];
     for (i, e) in events.iter_mut().enumerate() {
@@ -229,7 +229,7 @@ fn utc_projection_and_year_grouping_match_across_epoch_and_calendar_boundaries()
 #[test]
 fn statistics_process_more_records_than_render_or_query_pages() {
     let d = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let events = (0..25_000)
         .map(|i| {
             let mut e = template.clone();
@@ -259,18 +259,18 @@ fn statistics_process_more_records_than_render_or_query_pages() {
 #[test]
 fn cli_mcp_and_background_jobs_discover_the_same_analytics_contracts() {
     for command in ["statistics", "time_parse"] {
-        assert!(chronoscope::schema::command_schema(command).is_some());
-        assert!(chronoscope::mcp::tools()
+        assert!(timescope::schema::command_schema(command).is_some());
+        assert!(timescope::mcp::tools()
             .iter()
             .any(|t| t["name"] == format!("timescope_{command}")));
     }
-    assert!(chronoscope::jobs::COMMANDS.contains(&"statistics"));
+    assert!(timescope::jobs::COMMANDS.contains(&"statistics"));
 }
 
 #[test]
 fn library_compensated_sum_retains_small_residuals_and_mean() {
     let d = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(3);
     for (event, value) in events.iter_mut().zip([1e16, 1., -1e16]) {
         event.value = Some(value);
@@ -294,7 +294,7 @@ fn library_compensated_sum_retains_small_residuals_and_mean() {
         snapshot["stats"]["std_dev"],
         r["summary"]["standard_deviation_population"]
     );
-    let legacy = chronoscope::analysis::statistics([1e16, 1., -1e16].into_iter());
+    let legacy = timescope::analysis::statistics([1e16, 1., -1e16].into_iter());
     assert_eq!(legacy.sum, 1.);
     assert_eq!(legacy.mean, 1. / 3.);
     assert!(r["method"].as_str().unwrap().contains("average 0.17.0"));
@@ -339,7 +339,7 @@ fn library_range_guards_do_not_report_false_zero_correlations_or_null_overflow()
     // mathematical correlation is +1. The adapter must request rescaling.
     for scale in [1e100, 1e-100] {
         let d = tempfile::tempdir().unwrap();
-        let mut events = chronoscope::demo::dataset().events;
+        let mut events = timescope::demo::dataset().events;
         events.truncate(3);
         for (i, event) in events.iter_mut().enumerate() {
             event.value = Some((i + 1) as f64 * scale);
@@ -376,7 +376,7 @@ fn library_range_guards_do_not_report_false_zero_correlations_or_null_overflow()
         assert_eq!(before, e.invoke("revision", json!({})).unwrap());
     }
     let d = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(2);
     data.events[0].value = Some(1e308);
     data.events[1].value = Some(-1e308);

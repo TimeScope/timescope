@@ -1,6 +1,6 @@
 //! Use --features performance-open-profile to emit coarse open phase timings.
-use chronoscope::store::DataStore;
 use std::{path::PathBuf, time::Instant};
+use timescope::store::DataStore;
 fn main() {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     assert_eq!(

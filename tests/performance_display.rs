@@ -1,9 +1,9 @@
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     model::Dataset,
     project::{Project, SceneState},
 };
-use serde_json::json;
 #[test]
 fn c22_render_budget_is_explicit_validated_and_portable() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,10 +1,10 @@
-use chronoscope::{
-    analysis::{self, Parameters, Pattern},
-    model::{Event, Filter},
-};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Instant,
+};
+use timescope::{
+    analysis::{self, Parameters, Pattern},
+    model::{Event, Filter},
 };
 fn main() {
     let count = std::env::args()

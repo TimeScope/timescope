@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn engine(path: &std::path::Path) -> Engine {
     Engine::new(Project::new(Dataset::default()), path.into()).unwrap()
 }
 fn layer(id: &str, zoom: f64) -> Value {
-    json!({"id":id,"name":id,"server_name":"Local reference","config":chronoscope::wmts::MapConfig::nasa(),"opacity":0.75,"min_zoom":zoom,"max_zoom":30.0})
+    json!({"id":id,"name":id,"server_name":"Local reference","config":timescope::wmts::MapConfig::nasa(),"opacity":0.75,"min_zoom":zoom,"max_zoom":30.0})
 }
 #[test]
 fn stack_survives_save_open_theme_updates_and_legacy_map_calls_preserve_other_layers() {
@@ -20,7 +20,7 @@ fn stack_survives_save_open_theme_updates_and_legacy_map_calls_preserve_other_la
     let prefs = e
         .invoke("preferences", json!({"preferences":{"map_layers":stack}}))
         .unwrap();
-    chronoscope::schema::validate_output("preferences", &prefs).unwrap();
+    timescope::schema::validate_output("preferences", &prefs).unwrap();
     e.invoke("preferences", json!({"preferences":{"theme":"light"}}))
         .unwrap();
     let path = dir.path().join("stack.chronoscope");

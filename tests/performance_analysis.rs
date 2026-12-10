@@ -1,7 +1,7 @@
-use chronoscope::analysis::{self, Parameters, Pattern};
+use timescope::analysis::{self, Parameters, Pattern};
 #[test]
 fn c18_dense_single_track_100k_does_not_allocate_pair_work() {
-    let mut event = chronoscope::demo::dataset().events.remove(0);
+    let mut event = timescope::demo::dataset().events.remove(0);
     event.entity = "one".into();
     event.attrs.clear();
     event.time = 0.0;

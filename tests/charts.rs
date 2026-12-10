@@ -1,7 +1,7 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn fixture(path: &std::path::Path) -> Engine {
-    let mut events = chronoscope::demo::dataset()
+    let mut events = timescope::demo::dataset()
         .events
         .into_iter()
         .take(8)
@@ -26,7 +26,7 @@ fn fixture(path: &std::path::Path) -> Engine {
 }
 fn chart(e: &Engine, c: Value) -> Value {
     let v = e.invoke("chart_data", json!({"config":c})).unwrap();
-    chronoscope::schema::validate_output("chart_data", &v).unwrap();
+    timescope::schema::validate_output("chart_data", &v).unwrap();
     v
 }
 #[test]
@@ -60,7 +60,7 @@ fn presentation_labels_roundtrip_without_changing_calculations_or_selection() {
 #[test]
 fn automatic_units_require_uniform_complete_scope_metadata() {
     let d = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset()
+    let mut events = timescope::demo::dataset()
         .events
         .into_iter()
         .take(4)
@@ -269,7 +269,7 @@ fn selection_retries_and_internal_keys_are_safe() {
 #[test]
 fn one_mark_can_select_more_than_ten_thousand_records_without_paging() {
     let d = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     let original = events[0].clone();
     events.clear();
     for n in 0..10050 {
@@ -304,7 +304,7 @@ fn public_view_set_merges_chart_settings_and_validates_presets() {
     let r = e
         .invoke("view_set", json!({"chart":{"trendline":true}}))
         .unwrap();
-    chronoscope::schema::validate_output("view_set", &r).unwrap();
+    timescope::schema::validate_output("view_set", &r).unwrap();
     assert_eq!(r["scene"]["chart"]["x"], "attribute:Wind");
     assert_eq!(r["scene"]["chart"]["trendline"], true);
     assert_eq!(r["scene"]["chart_presets"][0]["name"], "Wind");
@@ -318,7 +318,7 @@ fn public_view_set_merges_chart_settings_and_validates_presets() {
 #[test]
 fn calendar_buckets_floor_fractional_instants_before_month_and_year_boundaries() {
     let d = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(6);
     let times = [
         -0.0000002,
@@ -397,12 +397,12 @@ fn secondary_axis_union_selects_all_displayed_evidence_within_public_mark_budget
         "includes the Event missing its primary measurement"
     );
     // A report can contain 10,000 rows, each with two selectable axes.
-    chronoscope::schema::validate(
+    timescope::schema::validate(
         "select_query",
         &json!({"config":r["config"], "chart_marks":vec![json!({"x":"A","series":null});20_000]}),
     )
     .unwrap();
-    assert!(chronoscope::schema::validate(
+    assert!(timescope::schema::validate(
         "select_query",
         &json!({"config":r["config"], "chart_marks":vec![json!({"x":"A","series":null});20_001]})
     )
@@ -412,7 +412,7 @@ fn secondary_axis_union_selects_all_displayed_evidence_within_public_mark_budget
 #[test]
 fn full_dual_axis_mark_budget_selects_every_event_without_sampling() {
     let d = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     let events = (0..10_000)
         .map(|n| {
             let mut event = template.clone();
@@ -457,7 +457,7 @@ fn full_dual_axis_mark_budget_selects_every_event_without_sampling() {
 #[test]
 fn displayed_long_category_keys_remain_selectable() {
     let d = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(2);
     let label = "Long category '\" ".repeat(2_000);
     events[0].entity = label.clone();

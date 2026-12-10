@@ -1,8 +1,8 @@
 #[path = "support/recovery.rs"]
 mod recovery;
 mod support;
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn default_entity_is_events_but_legacy_source_headers_and_values_are_preserved() {
@@ -25,7 +25,7 @@ fn default_entity_is_events_but_legacy_source_headers_and_values_are_preserved()
     assert_eq!(event["attrs"]["observationTime"], "10:20:59.999");
     assert_eq!(
         event["time"].as_f64().unwrap(),
-        chronoscope::model::parse_time("2026-10-15T10:20:59.999Z", "", 0).unwrap()
+        timescope::model::parse_time("2026-10-15T10:20:59.999Z", "", 0).unwrap()
     );
     let path = dir.path().join("preserved.chronoscope");
     engine.invoke("save", json!({"path":path})).unwrap();
@@ -41,11 +41,11 @@ fn display_uses_event_bounds_and_reads_legacy_bounds_without_changing_coordinate
     let dir = tempfile::tempdir().unwrap();
     let engine = support::demo_engine(dir.path());
     let packet = engine.invoke("display_data", json!({"level":8})).unwrap();
-    chronoscope::schema::validate_output("display_data", &packet).unwrap();
+    timescope::schema::validate_output("display_data", &packet).unwrap();
     let bin = &packet["bins"][0];
     assert!(bin["event_bounds"].is_array());
     assert!(bin.get("observation_bounds").is_none());
-    let current: chronoscope::display::Bin = serde_json::from_value(bin.clone()).unwrap();
+    let current: timescope::display::Bin = serde_json::from_value(bin.clone()).unwrap();
     let mut legacy = bin.clone();
     let bounds = legacy
         .as_object_mut()
@@ -53,12 +53,12 @@ fn display_uses_event_bounds_and_reads_legacy_bounds_without_changing_coordinate
         .remove("event_bounds")
         .unwrap();
     legacy["observation_bounds"] = bounds;
-    let decoded: chronoscope::display::Bin = serde_json::from_value(legacy.clone()).unwrap();
+    let decoded: timescope::display::Bin = serde_json::from_value(legacy.clone()).unwrap();
     assert_eq!(decoded.event_bounds, current.event_bounds);
     assert_eq!(decoded.latitude, current.latitude);
     assert_eq!(decoded.longitude, current.longitude);
     legacy.as_object_mut().unwrap().remove("observation_bounds");
-    assert!(serde_json::from_value::<chronoscope::display::Bin>(legacy).is_err());
+    assert!(serde_json::from_value::<timescope::display::Bin>(legacy).is_err());
     assert_eq!(
         engine.invoke("capabilities", json!({})).unwrap()["max_events"],
         50_000_000

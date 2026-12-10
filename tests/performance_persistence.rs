@@ -1,4 +1,4 @@
-use chronoscope::{
+use timescope::{
     model::Dataset,
     project::{self, Project},
     store::DataStore,
@@ -9,12 +9,12 @@ fn cancelled_portable_save_preserves_destination_and_cleans_staging_files() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(&dir.path().join("work")).unwrap();
     store
-        .load_events(chronoscope::demo::dataset().events)
+        .load_events(timescope::demo::dataset().events)
         .unwrap();
     let path = dir.path().join("existing.chronoscope");
     std::fs::write(&path, b"existing destination").unwrap();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled: Arc::new(AtomicBool::new(true)),
             progress: None,
             scope: None,
@@ -35,14 +35,14 @@ fn cancellation_after_compaction_does_not_publish_or_leave_temporary_files() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(&dir.path().join("work")).unwrap();
     store
-        .load_events(chronoscope::demo::dataset().events)
+        .load_events(timescope::demo::dataset().events)
         .unwrap();
     let path = dir.path().join("existing.chronoscope");
     std::fs::write(&path, b"existing destination").unwrap();
     let cancelled = Arc::new(AtomicBool::new(false));
     let flag = cancelled.clone();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled: cancelled.clone(),
             scope: None,
             progress: Some(Arc::new(move |_, _, message| {
@@ -71,7 +71,7 @@ fn portable_save_keeps_non_utf8_parent_path_support() {
     std::fs::create_dir(&parent).unwrap();
     let mut store = DataStore::new(&dir.path().join("work")).unwrap();
     store
-        .load_events(chronoscope::demo::dataset().events)
+        .load_events(timescope::demo::dataset().events)
         .unwrap();
     let path = parent.join("study.chronoscope");
     store
@@ -85,7 +85,7 @@ fn c16_failed_row_decode_never_replaces_an_existing_csv() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("out.csv");
     std::fs::write(&path, b"old output").unwrap();
-    let e = chronoscope::demo::dataset().events.remove(0);
+    let e = timescope::demo::dataset().events.remove(0);
     let result = project::export_csv_results(
         &path,
         vec![Ok(e), Err("corrupt payload fixture".into())].into_iter(),
@@ -99,7 +99,7 @@ fn c16_portable_save_stages_metadata_and_resources_without_mutating_the_live_sto
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(&dir.path().join("work")).unwrap();
     store
-        .load_events(chronoscope::demo::dataset().events)
+        .load_events(timescope::demo::dataset().events)
         .unwrap();
     let sentinel = b"TRANSIENT_RESOURCE_NOT_FOR_PORTABLE_EXPORT";
     store

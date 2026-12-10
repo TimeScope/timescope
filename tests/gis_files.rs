@@ -1,9 +1,9 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::{
     io::Write,
     path::{Path, PathBuf},
 };
+use timescope::{engine::Engine, project::Project};
 fn sample(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/gis")
@@ -13,7 +13,7 @@ fn invoke(engine: &Engine, name: &str, args: Value) -> Value {
     let result = engine
         .invoke(name, args)
         .unwrap_or_else(|e| panic!("{name}: {e}"));
-    chronoscope::schema::validate_output(name, &result)
+    timescope::schema::validate_output(name, &result)
         .unwrap_or_else(|e| panic!("{name} output: {e}: {result}"));
     result
 }
@@ -63,9 +63,7 @@ fn every_tabular_gis_format_has_reference_attributes_and_ticketed_events() {
             );
             let events = invoke(&e, "events", json!({"limit":10}));
             for event in events["events"].as_array().unwrap() {
-                assert!(
-                    chronoscope::timestamps::utc_time(event["time"].as_f64().unwrap()).is_some()
-                );
+                assert!(timescope::timestamps::utc_time(event["time"].as_f64().unwrap()).is_some());
             }
         }
     }
@@ -368,7 +366,7 @@ fn native_models_tiles_and_gpx_samples_keep_explicit_identity_and_dependencies()
 #[test]
 fn timeline_bin_selection_uses_enabled_reference_layer_time_bounds() {
     let d = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(2);
     for (i, event) in data.events.iter_mut().enumerate() {
         event.time = 1_750_000_000. + i as f64 * 86_400.;
@@ -629,7 +627,7 @@ fn ogc_features_pages_and_refreshes_a_portable_snapshot_by_exact_id() {
 
 #[test]
 fn wms_axis_order_and_wrapped_rasters_follow_the_configured_date() {
-    use chronoscope::wmts::{MapConfig, MapProtocol};
+    use timescope::wmts::{MapConfig, MapProtocol};
     let png = image::DynamicImage::new_rgb8(2, 2);
     let mut bytes = std::io::Cursor::new(Vec::new());
     png.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
@@ -765,7 +763,7 @@ fn tiled_geotiff() -> Vec<u8> {
 #[test]
 fn cog_viewport_reads_only_required_byte_ranges_and_refuses_full_responses() {
     use base64::Engine as _;
-    use chronoscope::wmts::{MapConfig, MapProtocol};
+    use timescope::wmts::{MapConfig, MapProtocol};
     let fixture = tiled_geotiff();
     let (url, server) = local_service(2, move |headers| {
         let range = headers

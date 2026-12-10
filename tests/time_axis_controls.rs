@@ -1,8 +1,8 @@
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     project::{Project, SceneState},
 };
-use serde_json::json;
 
 #[test]
 fn time_axis_controls_are_validated_portable_and_legacy_defaults_remain_optional() {
@@ -18,7 +18,7 @@ fn time_axis_controls_are_validated_portable_and_legacy_defaults_remain_optional
     }
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("work"),
     )
     .unwrap();

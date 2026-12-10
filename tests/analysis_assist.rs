@@ -1,7 +1,7 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn engine(dir: &std::path::Path) -> Engine {
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(8);
     for (i, event) in events.iter_mut().enumerate() {
         event.id = i as u64 + 1;
@@ -85,7 +85,7 @@ fn review_plan_thresholds_staleness_and_exact_results() {
 #[test]
 fn missing_locations_never_recommend_spatial_analyses() {
     let dir = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(4);
     for event in &mut data.events {
         event.lat = None;
@@ -102,7 +102,7 @@ fn missing_locations_never_recommend_spatial_analyses() {
 }
 #[test]
 fn protocol_discovery_includes_native_and_analysis_commands() {
-    let tools = chronoscope::mcp::tools();
+    let tools = timescope::mcp::tools();
     for name in [
         "analysis_context",
         "analysis_prepare",
@@ -114,10 +114,10 @@ fn protocol_discovery_includes_native_and_analysis_commands() {
             .any(|t| t["name"] == format!("timescope_{name}")));
     }
     for name in ["analysis_context", "analysis_prepare"] {
-        let schema = chronoscope::schema::output_schema(name);
+        let schema = timescope::schema::output_schema(name);
         assert!(schema["properties"].is_object());
     }
-    assert!(chronoscope::schema::validate(
+    assert!(timescope::schema::validate(
         "analysis_execute",
         &json!({"plan":{"revision":1,"scope":"visible","pattern":"Gaps","parameters":{"gap_s":-1}}})
     )
@@ -125,7 +125,7 @@ fn protocol_discovery_includes_native_and_analysis_commands() {
 }
 #[test]
 fn unit_conversions_are_code_not_model_arithmetic() {
-    use chronoscope::analysis_assist::parameters_from_prompt as parse;
+    use timescope::analysis_assist::parameters_from_prompt as parse;
     assert_eq!(
         parse("Gaps", "Find gaps longer than six hours").unwrap(),
         json!({"gap_s":21600.0})
@@ -161,7 +161,7 @@ fn unit_conversions_are_code_not_model_arithmetic() {
 
 #[test]
 fn local_routing_and_speed_units_are_bounded() {
-    use chronoscope::analysis_assist::{
+    use timescope::analysis_assist::{
         explicit_request_kind as kind, parameters_from_prompt as parse,
     };
     assert_eq!(kind("Recommend analyses for this scope"), Some("recommend"));
@@ -184,7 +184,7 @@ fn local_routing_and_speed_units_are_bounded() {
 #[test]
 fn explanations_remain_small_with_long_unicode_and_control_text() {
     let report = json!({"revision":7,"pattern":"Gaps","parameters":{"gap_s":60},"count":20,"input_count":100000,"evaluated_count":100000,"input_limited":false,"limited":true,"findings":(0..10).map(|_|json!({"summary":"🌍\n\t\"".repeat(2000),"metric":"🌍".repeat(2000)})).collect::<Vec<_>>()});
-    let evidence = chronoscope::analysis_assist::explanation_evidence(&report, &json!(8));
+    let evidence = timescope::analysis_assist::explanation_evidence(&report, &json!(8));
     assert!(evidence.to_string().len() < 6000);
     assert_eq!(evidence["shown_findings"].as_array().unwrap().len(), 3);
     assert_eq!(evidence["excerpt_limited"], true);

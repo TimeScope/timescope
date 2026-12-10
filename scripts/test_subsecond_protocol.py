@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = os.environ.get('CHRONOSCOPE_CLI', str(ROOT / 'target/debug/chronoscope'))
+CLI = os.environ.get('CHRONOSCOPE_CLI', str(ROOT / 'target/debug/timescope'))
 BASE = 1791879301
 
 

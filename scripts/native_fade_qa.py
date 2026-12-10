@@ -23,7 +23,7 @@ def main():
     a = p.parse_args()
     assert a.label not in ('.', '..') and len(a.label) <= 80 and all((c.isalnum() or c in '._-' for c in a.label)), 'Invalid label'
     app = a.app.resolve()
-    binary = app / 'Contents/MacOS/chronoscope-desktop'
+    binary = app / 'Contents/MacOS/timescope-desktop'
     out = ROOT / '.qa/fade-native' / a.label
     out.mkdir(parents=True, exist_ok=True)
     profile = Path(tempfile.mkdtemp(prefix='profile-', dir=out)).resolve()

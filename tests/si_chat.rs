@@ -1,4 +1,3 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
@@ -6,23 +5,24 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+use timescope::{engine::Engine, project::Project};
 fn engine(root: &std::path::Path) -> Engine {
-    Engine::new(Project::new(chronoscope::demo::dataset()), root.into()).unwrap()
+    Engine::new(Project::new(timescope::demo::dataset()), root.into()).unwrap()
 }
 #[test]
 fn apple_generation_metadata_is_valid_for_public_chat_transports() {
     let mut result = json!({"answer":"Verified actual values.","steps":1,"completed":true,"tool_calls":[],"context":{"context_tokens":8192,"input_tokens":2500,"history_messages":2,"omitted_history_messages":0,"workspace_included":true,"generation_retries":0}});
     for retries in [0, 1] {
         result["context"]["generation_retries"] = json!(retries);
-        chronoscope::schema::validate_output("si_run", &result).unwrap();
+        timescope::schema::validate_output("si_run", &result).unwrap();
     }
     result["context"]["generation_retries"] = json!(2);
-    assert!(chronoscope::schema::validate_output("si_run", &result).is_err());
+    assert!(timescope::schema::validate_output("si_run", &result).is_err());
     result["context"]
         .as_object_mut()
         .unwrap()
         .remove("generation_retries");
-    chronoscope::schema::validate_output("si_run", &result).unwrap();
+    timescope::schema::validate_output("si_run", &result).unwrap();
 }
 fn mock(responses: Vec<Value>) -> (String, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -110,7 +110,7 @@ fn shared_chat_finishes_without_a_window_and_deduplicates_submissions() {
     // Neither browser nor desktop needs to poll the job to retain its response.
     worker.join().unwrap();
     let state = settled(&e);
-    chronoscope::schema::validate_output("si_chat_state", &state).unwrap();
+    timescope::schema::validate_output("si_chat_state", &state).unwrap();
     assert_eq!(state["messages"].as_array().unwrap().len(), 2);
     assert_eq!(state["draft"], "");
     assert_eq!(state["messages"][1]["blocks"][0]["type"], "analysis");
@@ -240,7 +240,7 @@ fn chart_choices_reference_engine_columns_and_direct_cli_chat_stays_visible() {
         .unwrap();
     assert!(e.invoke("present_result",json!({"kind":"analysis","result_id":result["result_id"],"chart":"scatter","x":"does_not_exist","y":"count"})).is_err());
     let valid=e.invoke("present_result",json!({"kind":"analysis","result_id":result["result_id"],"chart":"bar","x":"start","y":"count"})).unwrap();
-    chronoscope::schema::validate_output("present_result", &valid).unwrap();
+    timescope::schema::validate_output("present_result", &valid).unwrap();
     let (url, worker) = mock(vec![answer("**CLI reply**")]);
     e.invoke("si_configure", json!({"url":url,"model":"test"}))
         .unwrap();
@@ -372,10 +372,10 @@ fn chat_send_pins_its_session_before_replay_draft_changes_and_provider_work() {
 #[test]
 fn chat_send_session_input_is_optional_and_keeps_decimal_identity_exact() {
     let base = json!({"request_id":"e".repeat(32),"prompt":"No provider work"});
-    chronoscope::schema::validate("si_chat_send", &base).unwrap();
+    timescope::schema::validate("si_chat_send", &base).unwrap();
     let mut guarded = base;
     guarded["expected_session"] = json!("18446744073709551615");
-    chronoscope::schema::validate("si_chat_send", &guarded).unwrap();
+    timescope::schema::validate("si_chat_send", &guarded).unwrap();
     for invalid in [
         json!(9007199254740993_u64),
         json!(""),
@@ -384,6 +384,6 @@ fn chat_send_session_input_is_optional_and_keeps_decimal_identity_exact() {
         Value::Null,
     ] {
         guarded["expected_session"] = invalid;
-        assert!(chronoscope::schema::validate("si_chat_send", &guarded).is_err());
+        assert!(timescope::schema::validate("si_chat_send", &guarded).is_err());
     }
 }

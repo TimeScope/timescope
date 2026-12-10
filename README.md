@@ -99,7 +99,7 @@ Build with Rust 1.96+, Node 26 and [platform prerequisites](docs/INSTALLATION.md
 ```sh
 npm --prefix frontend ci
 npm --prefix frontend run build
-cargo run --locked -p chronoscope-desktop
+cargo run --locked -p timescope-desktop
 ```
 
 On Mac, `./script/build_and_run.sh` builds and opens a local app bundle. [Local verification](docs/VALIDATION.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Security](SECURITY.md).

@@ -6,7 +6,7 @@ import numpy as np
 from scipy import stats
 from sklearn.decomposition import PCA
 ROOT = Path(__file__).resolve().parent.parent
-CLI = os.environ.get('CHRONOSCOPE_CLI', str(ROOT/'target/debug/chronoscope'))
+CLI = os.environ.get('CHRONOSCOPE_CLI', str(ROOT/'target/debug/timescope'))
 OUT = Path(os.environ.get('CHRONOSCOPE_QA_OUT', str(ROOT/'.qa/analytics-engine')))
 OUT.mkdir(parents=True, exist_ok=True)
 PROJECT = ROOT/'samples/atlantic-hurricanes-2021-2025-tracks.chronoscope'

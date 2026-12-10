@@ -5,9 +5,9 @@ import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
-const binary=process.env.CHRONOSCOPE_CLI||path.join(root,"target/debug/chronoscope"+(process.platform==="win32"?".exe":""));
+const binary=process.env.CHRONOSCOPE_CLI||path.join(root,"target/debug/timescope"+(process.platform==="win32"?".exe":""));
 const result=spawnSync(binary,["schema"],{encoding:"utf8",maxBuffer:16*1024*1024});
-if(result.status!==0)throw Error("Build the CLI before generating contracts: cargo build --locked -p chronoscope --bin chronoscope\n"+(result.stderr||result.error||""));
+if(result.status!==0)throw Error("Build the CLI before generating contracts: cargo build --locked -p timescope --bin timescope\n"+(result.stderr||result.error||""));
 const api=JSON.parse(result.stdout);
 function type(schema,rootSchema=schema,seen=new Set()){
   if(schema===true)return "unknown";if(schema===false)return "never";

@@ -1,11 +1,11 @@
 mod support;
 use base64::Engine as _;
-use chronoscope::engine::Engine;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
+use timescope::engine::Engine;
 
 #[test]
 fn capture_defaults_to_app_and_mcp_returns_image_with_authoritative_scope() {
@@ -27,7 +27,7 @@ fn capture_defaults_to_app_and_mcp_returns_image_with_authoritative_scope() {
         (json!({"target":"map"}), "map", "main"),
         (json!({"window":"si-chat"}), "app", "si-chat"),
     ] {
-        let response = chronoscope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_capture","arguments":args}})).unwrap();
+        let response = timescope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_capture","arguments":args}})).unwrap();
         let result = &response["result"];
         assert_eq!(result["isError"], false, "{response}");
         let metadata = &result["structuredContent"];
@@ -55,8 +55,8 @@ fn capture_rejects_arbitrary_windows_invalid_scope_and_propagates_native_failure
     ] {
         let error = e.invoke("view_capture", args).unwrap_err();
         assert_eq!(
-            chronoscope::error::ErrorCode::classify(&error),
-            chronoscope::error::ErrorCode::InvalidArgument,
+            timescope::error::ErrorCode::classify(&error),
+            timescope::error::ErrorCode::InvalidArgument,
             "{error}"
         );
     }
@@ -88,7 +88,7 @@ fn status() -> Value {
 #[test]
 fn discover_live_tools_and_explicit_headless_limits() {
     let (_dir, e) = setup();
-    let tools = chronoscope::mcp::tools();
+    let tools = timescope::mcp::tools();
     for name in ["view_status", "view_navigate", "view_capture"] {
         assert!(tools
             .iter()
@@ -105,7 +105,7 @@ fn discover_live_tools_and_explicit_headless_limits() {
             .unwrap_err()
             .starts_with("UNAVAILABLE:"));
     }
-    let schema = chronoscope::schema::command_schema("view_navigate").unwrap();
+    let schema = timescope::schema::command_schema("view_navigate").unwrap();
     assert!(schema["properties"].get("dry_run").is_none());
     assert!(e
         .invoke("view_navigate", json!({"action":"zoom"}))
@@ -171,7 +171,7 @@ fn live_responses_are_typed_and_do_not_deadlock_the_workspace_gate() {
         ("view_navigate", json!({"action":"zoom","factor":2})),
     ] {
         let result = e.invoke(command, args).unwrap();
-        chronoscope::schema::validate_output(command, &result).unwrap();
+        timescope::schema::validate_output(command, &result).unwrap();
         assert_eq!(result["backend"], "WebGL2");
     }
     let callback = e.clone();
@@ -200,8 +200,8 @@ fn cancelled_live_request_expires_its_response_ticket() {
         copied.store(true, Ordering::Release);
     }))
     .unwrap();
-    let error = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let error = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled: cancel,
             progress: None,
             scope: None,
@@ -296,7 +296,7 @@ fn reference_feature_lookup_does_not_alias_slash_ids_or_unrelated_source_propert
 #[test]
 fn recording_discovery_scope_defaults_and_video_resource_do_not_block_workspace() {
     let (dir, engine) = setup();
-    let tool = chronoscope::mcp::tools()
+    let tool = timescope::mcp::tools()
         .into_iter()
         .find(|t| t["name"] == "timescope_view_recording")
         .unwrap();
@@ -318,7 +318,7 @@ fn recording_discovery_scope_defaults_and_video_resource_do_not_block_workspace(
         }})).unwrap();
     })).unwrap();
     for action in ["start", "status", "stop", "stop"] {
-        let response = chronoscope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_recording","arguments":{"action":action,"path":"video recording.mp4"}}})).unwrap();
+        let response = timescope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_recording","arguments":{"action":action,"path":"video recording.mp4"}}})).unwrap();
         assert_eq!(response["result"]["isError"], false, "{response}");
         if action == "stop" {
             let resource = response["result"]["content"]
@@ -339,7 +339,7 @@ fn recording_discovery_scope_defaults_and_video_resource_do_not_block_workspace(
                 .is_none());
         }
     }
-    let response = chronoscope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_recording","arguments":{"action":"start","path":"../outside.mp4"}}})).unwrap();
+    let response = timescope::mcp::handle(&engine, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_view_recording","arguments":{"action":"start","path":"../outside.mp4"}}})).unwrap();
     assert_eq!(response["result"]["isError"], true);
 }
 
@@ -468,9 +468,9 @@ fn profiling_playback_and_readiness_reject_invalid_arguments_and_require_desktop
 fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery() {
     let (dir, engine) = setup();
     let request = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
-    let mut ui = chronoscope::mcp::apps::Session::default();
+    let mut ui = timescope::mcp::apps::Session::default();
     let list =
-        chronoscope::mcp::handle(&engine, dir.path(), request("tools/list", json!({}))).unwrap();
+        timescope::mcp::handle(&engine, dir.path(), request("tools/list", json!({}))).unwrap();
     assert!(ui.decorate("tools/list", list.clone())["result"]["tools"]
         .as_array()
         .unwrap()
@@ -483,14 +483,14 @@ fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery(
             .as_array()
             .unwrap()
             .iter()
-            .filter(|t| t["_meta"]["ui"]["resourceUri"] == chronoscope::mcp::apps::URI)
+            .filter(|t| t["_meta"]["ui"]["resourceUri"] == timescope::mcp::apps::URI)
             .count(),
         2
     );
-    let resource = chronoscope::mcp::handle(
+    let resource = timescope::mcp::handle(
         &engine,
         dir.path(),
-        request("resources/read", json!({"uri":chronoscope::mcp::apps::URI})),
+        request("resources/read", json!({"uri":timescope::mcp::apps::URI})),
     )
     .unwrap();
     assert_eq!(
@@ -501,7 +501,7 @@ fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery(
         resource["result"]["contents"][0]["_meta"]["ui"]["csp"]["connectDomains"],
         json!([])
     );
-    let result = chronoscope::mcp::handle(
+    let result = timescope::mcp::handle(
         &engine,
         dir.path(),
         request(
@@ -514,7 +514,7 @@ fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery(
     assert!(result["result"]["structuredContent"]["workspace_id"]
         .as_str()
         .is_some());
-    let chart=chronoscope::mcp::handle(&engine,dir.path(),request("tools/call",json!({"name":"timescope_chart_data","arguments":{"config":{"kind":"bar","x":"entity","aggregate":"count","limit":8}}}))).unwrap();
+    let chart=timescope::mcp::handle(&engine,dir.path(),request("tools/call",json!({"name":"timescope_chart_data","arguments":{"config":{"kind":"bar","x":"entity","aggregate":"count","limit":8}}}))).unwrap();
     assert_eq!(chart["result"]["isError"], false, "{chart}");
     assert!(chart["result"]["structuredContent"]["workspace_id"]
         .as_str()
@@ -524,7 +524,7 @@ fn interactive_mcp_results_have_workspace_identity_and_progressive_ui_discovery(
 #[test]
 fn subscriptions_coalesce_changes_unsubscribe_and_never_replace_the_desktop_observer() {
     let (_, engine) = setup();
-    let subscriptions = Arc::new(chronoscope::mcp::subscriptions::Subscriptions::default());
+    let subscriptions = Arc::new(timescope::mcp::subscriptions::Subscriptions::default());
     let request = |method: &str, uri: &str| json!({"jsonrpc":"2.0","id":1,"method":method,"params":{"uri":uri}});
     assert!(subscriptions
         .handle(&request("resources/subscribe", "file:///outside"))

@@ -1,6 +1,6 @@
-use chronoscope::{altitude::AltitudeReference, demos, engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use timescope::{altitude::AltitudeReference, demos, engine::Engine, project::Project};
 
 #[test]
 fn starlink_keeps_original_cadence_unique_catalog_ids_and_geographic_height() {
@@ -62,7 +62,7 @@ fn retired_rocket_demo_cannot_replace_a_workspace_and_new_ids_are_discoverable()
         .invoke("demo_open", json!({"id":"rocket-altitude"}))
         .is_err());
     assert_eq!(before, e.invoke("snapshot", json!({})).unwrap());
-    let schema = chronoscope::schema::command_schema("demo_open").unwrap();
+    let schema = timescope::schema::command_schema("demo_open").unwrap();
     let ids = schema["properties"]["id"]["enum"].as_array().unwrap();
     assert!(ids.contains(&json!("starlink-orbits")));
     assert!(!ids.contains(&json!("rocket-altitude")));

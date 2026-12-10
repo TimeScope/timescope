@@ -1,6 +1,6 @@
 mod support;
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, project::Project};
 
 fn selected(engine: &Engine) -> Value {
     engine
@@ -13,7 +13,7 @@ fn selected(engine: &Engine) -> Value {
 }
 fn pick(engine: &Engine, ids: Value) -> Value {
     let result = engine.invoke("selection_pick", json!({"ids":ids})).unwrap();
-    chronoscope::schema::validate_output("selection_pick", &result).unwrap();
+    timescope::schema::validate_output("selection_pick", &result).unwrap();
     result
 }
 fn restore(engine: &Engine, receipt: &Value) -> Result<Value, String> {
@@ -26,7 +26,7 @@ fn restore(engine: &Engine, receipt: &Value) -> Result<Value, String> {
 #[test]
 fn viewport_selection_is_an_intersection_and_pick_restores_the_whole_selection() {
     let dir = tempfile::tempdir().unwrap();
-    let dataset = chronoscope::demo::dataset();
+    let dataset = timescope::demo::dataset();
     let second = dataset.events.iter().find(|e| e.id == 2).unwrap();
     let (lon, lat) = (second.lon.unwrap(), second.lat.unwrap());
     let engine = Engine::new(Project::new(dataset), dir.path().into()).unwrap();
@@ -43,7 +43,7 @@ fn viewport_selection_is_an_intersection_and_pick_restores_the_whole_selection()
         .invoke("scene_sync", json!({"scene":{"mode":"map"}}))
         .unwrap();
     let restored = restore(&engine, &receipt).unwrap();
-    chronoscope::schema::validate_output("selection_restore", &restored).unwrap();
+    timescope::schema::validate_output("selection_restore", &restored).unwrap();
     assert_eq!(selected(&engine), json!(["1", "2"]));
     assert!(
         restore(&engine, &receipt).is_err(),
@@ -59,7 +59,7 @@ fn viewport_selection_is_an_intersection_and_pick_restores_the_whole_selection()
 #[test]
 fn rollback_does_not_truncate_a_selection_larger_than_the_ui_snapshot_or_select_limit() {
     let dir = tempfile::tempdir().unwrap();
-    let mut dataset = chronoscope::demo::dataset();
+    let mut dataset = timescope::demo::dataset();
     let event = dataset.events[0].clone();
     dataset.events = (1..=20001)
         .map(|id| {
@@ -137,7 +137,7 @@ fn pick_rollback_dry_runs_do_not_consume_the_receipt() {
         ),
     ] {
         let plan = engine.invoke(command, args).unwrap();
-        chronoscope::schema::validate_output(command, &plan).unwrap();
+        timescope::schema::validate_output(command, &plan).unwrap();
         assert_eq!(plan["executed"], false);
         assert_eq!(selected(&engine), json!([]));
     }

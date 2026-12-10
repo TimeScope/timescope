@@ -100,7 +100,7 @@ try {
     tokenFile = path.join(dir, "token");
   fs.writeFileSync(tokenFile, token, { mode: 0o600 });
   server = spawn(
-    process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
+    process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/timescope"),
     [
       "--data-dir",
       path.join(dir, "profile"),

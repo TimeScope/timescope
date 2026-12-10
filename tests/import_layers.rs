@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, project::Project};
 fn import(engine: &Engine, path: &std::path::Path, target: Option<&str>) -> Value {
     let preview = engine
         .invoke("import_preview", json!({"path":path}))
@@ -115,7 +115,7 @@ fn export_selected_events_copies_complete_rows_from_one_layer_and_is_undoable() 
         .unwrap();
 
     let result = e.invoke("export_selected", command.clone()).unwrap();
-    chronoscope::schema::validate_output("export_selected", &result).unwrap();
+    timescope::schema::validate_output("export_selected", &result).unwrap();
     let name = result["name"].as_str().unwrap();
     assert_eq!(result["count"], 1);
     let query = |engine: &Engine| {

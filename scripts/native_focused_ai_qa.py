@@ -5,7 +5,7 @@ from pathlib import Path
 import argparse, os
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description='Verify focused AI in a launched disposable native QA profile through real stdio MCP. Replaces its current workspace with the hurricane demo.')
-parser.add_argument('--cli', default=os.environ.get('CHRONOSCOPE_CLI', str(ROOT / 'target/debug/chronoscope')))
+parser.add_argument('--cli', default=os.environ.get('CHRONOSCOPE_CLI', str(ROOT / 'target/debug/timescope')))
 parser.add_argument('--data-dir', required=True, type=Path, help='Dedicated QA profile used by the launched app; never a personal profile')
 parser.add_argument('--out', type=Path, default=ROOT / '.qa/focused-ai/native')
 options = parser.parse_args()

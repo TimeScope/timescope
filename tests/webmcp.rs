@@ -1,7 +1,7 @@
 #![cfg(feature = "experimental-browser-webmcp")]
 
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 #[test]
 fn browser_controls_are_host_only_and_extension_is_self_contained() {
     let dir = tempfile::tempdir().unwrap();
@@ -14,12 +14,12 @@ fn browser_controls_are_host_only_and_extension_is_self_contained() {
         "webmcp_extension",
     ] {
         assert!(
-            !chronoscope::command::Command::parse(name)
+            !timescope::command::Command::parse(name)
                 .unwrap()
                 .effects()
                 .public_mcp
         );
-        assert!(!chronoscope::jobs::COMMANDS.contains(&name));
+        assert!(!timescope::jobs::COMMANDS.contains(&name));
     }
     assert_eq!(
         e.invoke("webmcp_status", json!({})).unwrap()["running"],

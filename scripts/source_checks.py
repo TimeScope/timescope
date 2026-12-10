@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def check_plan(inventory, rust_targets=(), full=False):
     def check(name, command, timeout=420):
         return {'name': name, 'command': command, 'timeout': timeout}
-    rust = ['cargo', 'test', '--locked', '-p', 'chronoscope']
+    rust = ['cargo', 'test', '--locked', '-p', 'timescope']
     for name in sorted(set(rust_targets)):
         rust += ['--test', name]
     if full:
@@ -31,7 +31,7 @@ def check_plan(inventory, rust_targets=(), full=False):
             check('rust-format', ['cargo', 'fmt', '--all', '--check']),
             *[check(s.removesuffix('.py'), [sys.executable, '-B', 'scripts/'+s])
               for s in inventory['python_suites']['integrity']],
-            check('core-clippy', ['cargo', 'clippy', '--locked', '-p', 'chronoscope', '--all-targets', '--', '-D', 'warnings'], 1800),
+            check('core-clippy', ['cargo', 'clippy', '--locked', '-p', 'timescope', '--all-targets', '--', '-D', 'warnings'], 1800),
         ],
         'rust': [check('rust-tests', rust, 1800)],
         'frontend': [check('frontend-unit-tests', ['npm', '--prefix', 'frontend', 'test'])],

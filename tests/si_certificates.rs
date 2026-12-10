@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project, wmts_auth::platform_kind};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project, wmts_auth::platform_kind};
 fn engine(path: &std::path::Path) -> Engine {
     Engine::new(Project::new(Dataset::default()), path.into()).unwrap()
 }

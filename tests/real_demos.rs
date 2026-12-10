@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, project::Project};
 
 #[test]
 fn trajectory_demos_and_saved_views_start_with_readable_entities_and_tracks() {
@@ -14,7 +14,7 @@ fn trajectory_demos_and_saved_views_start_with_readable_entities_and_tracks() {
         "elephant-seals",
         "hurricanes",
     ] {
-        let project = chronoscope::demos::load(id, data.path()).unwrap();
+        let project = timescope::demos::load(id, data.path()).unwrap();
         project.validate().unwrap();
         for scene in
             std::iter::once(&project.scene).chain(project.views.iter().map(|view| &view.scene))
@@ -88,7 +88,7 @@ fn invalid_demo_id_preserves_current_workspace_and_scoped_mcp_can_open_known_dem
         .invoke("demo_open", json!({"id":"../../private"}))
         .is_err());
     assert_eq!(engine.invoke("snapshot", json!({})).unwrap()["count"], 0);
-    let result = chronoscope::mcp::handle(&engine, root.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_demo_open","arguments":{"id":"noaa-ais"}}})).unwrap();
+    let result = timescope::mcp::handle(&engine, root.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_demo_open","arguments":{"id":"noaa-ais"}}})).unwrap();
     assert_eq!(result["result"]["isError"], false, "{result}");
     assert_eq!(engine.invoke("snapshot", json!({})).unwrap()["count"], 8473);
     let before = engine.invoke("snapshot", json!({})).unwrap();
@@ -102,7 +102,7 @@ fn invalid_demo_id_preserves_current_workspace_and_scoped_mcp_can_open_known_dem
 #[test]
 fn seal_dive_values_intervals_and_saved_chart_keep_the_published_meaning() {
     let data = tempfile::tempdir().unwrap();
-    let project = chronoscope::demos::load("elephant-seals", data.path()).unwrap();
+    let project = timescope::demos::load("elephant-seals", data.path()).unwrap();
     let mut deepest = 0.0_f64;
     for event in &project.dataset.events {
         let depth: f64 = event.attrs["MAXDEPTH"].parse().unwrap();
@@ -138,7 +138,7 @@ fn seal_dive_values_intervals_and_saved_chart_keep_the_published_meaning() {
 #[test]
 fn columbia_gorge_keeps_a_full_week_and_both_offline_assets() {
     let profile = tempfile::tempdir().unwrap();
-    let project = chronoscope::demos::load("columbia-gorge", profile.path()).unwrap();
+    let project = timescope::demos::load("columbia-gorge", profile.path()).unwrap();
     let (first, last) = project.dataset.time_bounds();
     assert!(last - first >= 7. * 86_400.);
     assert_eq!(project.dataset.events.len(), 4548);
@@ -164,7 +164,7 @@ fn columbia_gorge_keeps_a_full_week_and_both_offline_assets() {
     let settings = project.workspace.unwrap();
     assert!(!settings.preferences.terrain_builtin);
     assert_eq!(settings.preferences.map_layers.unwrap().len(), 0);
-    let tile = chronoscope::terrain::inspect(&settings.terrain_files[0]).unwrap();
+    let tile = timescope::terrain::inspect(&settings.terrain_files[0]).unwrap();
     assert!(tile.width > 800 && tile.height > 500);
     assert_eq!(project.gis_layers.len(), 1);
     let photo = &project.gis_layers[0];

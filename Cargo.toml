@@ -1,5 +1,5 @@
 [package]
-name = "chronoscope"
+name = "timescope"
 version = "26.12.100"
 edition = "2021"
 rust-version = "1.96"
@@ -23,15 +23,10 @@ legacy = ["dep:eframe", "dep:egui_extras", "dep:rfd"]
 
 [[bin]]
 name = "timescope"
-path = "src/bin/timescope.rs"
-
-# Compatibility command for scripts and existing CLI installations.
-[[bin]]
-name = "chronoscope"
 path = "src/main.rs"
 
 [[bin]]
-name = "chronoscope-legacy"
+name = "timescope-legacy"
 path = "src/legacy.rs"
 required-features = ["legacy"]
 

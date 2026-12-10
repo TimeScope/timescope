@@ -1,6 +1,6 @@
 //! Local macOS integration check. Changes only this test process's appearance,
 //! then exercises Tao's real OS-theme notification and the shipped icon handler.
-//! Run: cargo run -p chronoscope-desktop --example icon_appearance_qa -- <report.json>
+//! Run: cargo run -p timescope-desktop --example icon_appearance_qa -- <report.json>
 #[cfg(target_os = "macos")]
 #[path = "../src/icon_appearance.rs"]
 mod icon_appearance;
@@ -71,9 +71,9 @@ fn main() {
 
     // The public adapter rejects invalid data and worker-thread use without
     // touching the existing Dock icon.
-    assert!(chronoscope_dock_icon::set_image(b"not a PNG").is_err());
+    assert!(timescope_dock_icon::set_image(b"not a PNG").is_err());
     assert!(
-        std::thread::spawn(|| chronoscope_dock_icon::set_image(icon_appearance::PEARL))
+        std::thread::spawn(|| timescope_dock_icon::set_image(icon_appearance::PEARL))
             .join()
             .unwrap()
             .is_err()

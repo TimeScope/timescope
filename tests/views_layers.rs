@@ -1,11 +1,11 @@
-use chronoscope::{
+use serde_json::{json, Value};
+use timescope::{
     engine::Engine,
     model::Filter,
     project::{self, Project, SceneState},
 };
-use serde_json::{json, Value};
 fn engine(dir: &std::path::Path) -> Engine {
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(4);
     for (i, e) in data.events.iter_mut().enumerate() {
         e.source = if i < 2 {
@@ -87,7 +87,7 @@ fn cli_and_mcp_patch_layer_styles_and_measurement_without_replacing_the_scene() 
     )
     .unwrap();
 
-    let tools = chronoscope::mcp::handle(
+    let tools = timescope::mcp::handle(
         &e,
         dir.path(),
         json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
@@ -104,7 +104,7 @@ fn cli_and_mcp_patch_layer_styles_and_measurement_without_replacing_the_scene() 
     assert!(input.get("layer_styles").is_some());
     assert!(input.get("measurement").is_some());
 
-    let response = chronoscope::mcp::handle(
+    let response = timescope::mcp::handle(
         &e,
         dir.path(),
         json!({
@@ -292,8 +292,7 @@ fn globe_map_zoom_and_attribute_table_state_roundtrip_in_v3_bundle() {
     let restored = e.invoke("restore_view", json!({"index":0})).unwrap();
     assert_eq!(restored["scene"]["camera_zoom"], 6.);
     assert_eq!(restored["scene"]["mode"], "map");
-    let mut legacy: Value =
-        serde_json::to_value(Project::new(chronoscope::demo::dataset())).unwrap();
+    let mut legacy: Value = serde_json::to_value(Project::new(timescope::demo::dataset())).unwrap();
     legacy["version"] = json!(2);
     legacy["scene"] = json!({"mode":"space-time"});
     legacy["filter"]
@@ -314,7 +313,7 @@ fn globe_map_zoom_and_attribute_table_state_roundtrip_in_v3_bundle() {
 fn heat_and_bloom_preserve_events_in_every_map_view() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
-    let default = chronoscope::display::DisplayOptions::default();
+    let default = timescope::display::DisplayOptions::default();
     assert_eq!(default.track_opacity, 0.25);
     assert_eq!(default.trail_opacity, 0.25);
     for mode in ["space-time", "map", "globe"] {

@@ -147,7 +147,7 @@ def stage(target, output, max_bytes):
     verify_notices(ROOT / 'frontend/dist/third-party', ROOT)
     expected = 'arm64' if target == 'macos-arm64' else 'x86_64'
     release = ROOT / 'target/release'
-    gui = release / ('chronoscope-desktop.exe' if target == 'windows-x86_64' else 'chronoscope-desktop')
+    gui = release / ('timescope-desktop.exe' if target == 'windows-x86_64' else 'timescope-desktop')
     if architecture(gui) != expected:
         raise ValueError('GUI architecture mismatch')
     subprocess.run(['python', str(ROOT / 'scripts/test_desktop_cli.py'), '--binary', str(gui)], check=True, timeout=180)
@@ -175,7 +175,7 @@ def stage(target, output, max_bytes):
             evidence['installer_notice_manifests'] = len(manifests)
             evidence['installer_payload_coverage'] = installer_inventory(extracted, ROOT)
             evidence['embedded_frontend_coverage'] = frontend_inventory(ROOT)
-            installed = list(extracted.rglob('chronoscope-desktop.exe'))
+            installed = list(extracted.rglob('timescope-desktop.exe'))
             if len(installed) != 1 or architecture(installed[0]) != expected:
                 raise ValueError('Actual installer GUI executable missing or wrong architecture')
             installed_hash = hashlib.sha256(installed[0].read_bytes()).hexdigest()
@@ -203,7 +203,7 @@ def stage(target, output, max_bytes):
             # Bundler signing can legitimately change the build-tree GUI bytes.
             packaged_app = root / apps[0].name
             shutil.copytree(apps[0], packaged_app, symlinks=True)
-            bundled = packaged_app / 'Contents/MacOS/chronoscope-desktop'
+            bundled = packaged_app / 'Contents/MacOS/timescope-desktop'
             if architecture(bundled) != expected:
                 raise ValueError('Bundled GUI architecture mismatch')
             subprocess.run(['codesign', '--verify', '--deep', '--strict', str(packaged_app)], check=True)
@@ -239,7 +239,7 @@ def stage(target, output, max_bytes):
             install = root / 'INSTALL.txt'
             install.write_text('Ubuntu 24.04 LTS amd64 only. Extract this ZIP, then run sudo apt install ./'
                                + deb.package_name(ROOT) +
-                               ' from the TimeScope directory. Launch TimeScope from the app menu or run chronoscope-desktop. Ubuntu provides GTK/WebKit and related libraries.\n')
+                               ' from the TimeScope directory. Launch TimeScope from the app menu or run timescope-desktop. Ubuntu provides GTK/WebKit and related libraries.\n')
             source_access = root / 'SOURCE-ACCESS.txt'
             source_access.write_text(source_access.read_text().replace(
                 'Linux additionally requires its native source archive and replacement instructions.',
@@ -263,13 +263,13 @@ def stage(target, output, max_bytes):
         if target == 'macos-arm64':
             # Write privately; compare actual archived bytes/types/modes/links
             # with the sealed pre-smoke inventory before exposing any output.
-            staged_package = Path(temporary) / f'chronoscope-{target}.tar.xz'
+            staged_package = Path(temporary) / f'timescope-{target}.tar.xz'
             if mac_app_inventory(packaged_app) != sealed_inventory:
                 raise ValueError('Sealed Mac app changed before archive')
             with tarfile.open(staged_package, 'w:xz') as archive:
                 archive.add(root, arcname='TimeScope')
             archived_inventory = mac_archive_inventory(staged_package, packaged_app.name)
-            archived_gui = archived_inventory.get('Contents/MacOS/chronoscope-desktop')
+            archived_gui = archived_inventory.get('Contents/MacOS/timescope-desktop')
             if not archived_gui or archived_gui[0] != 'file' or archived_gui[3] != smoked_hash:
                 raise ValueError('Archived Mac GUI differs from smoked GUI')
             if (archived_inventory != sealed_inventory or
@@ -280,7 +280,7 @@ def stage(target, output, max_bytes):
             package = output / staged_package.name
             staged_package.replace(package)
         else:
-            package = Path(shutil.make_archive(str(output / f'chronoscope-{target}'), 'zip', root.parent, root.name))
+            package = Path(shutil.make_archive(str(output / f'timescope-{target}'), 'zip', root.parent, root.name))
     evidence.update(package=package.name, package_sha256=hashlib.sha256(package.read_bytes()).hexdigest(), package_bytes=package.stat().st_size)
     (output / f'VALIDATION-{target}.json').write_text(json.dumps(evidence, indent=2) + '\n')
     (output / f'SHA256SUMS-{target}.txt').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in sorted(output.iterdir())))

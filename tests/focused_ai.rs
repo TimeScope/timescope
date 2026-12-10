@@ -1,4 +1,3 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
@@ -6,8 +5,9 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
+use timescope::{engine::Engine, project::Project};
 fn engine(dir: &std::path::Path) -> Engine {
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(3);
     for (i, e) in data.events.iter_mut().enumerate() {
         e.id = i as u64 + 1;
@@ -95,7 +95,7 @@ fn focused_model_requests_are_tool_free_and_preserve_evidence_and_tags() {
         .unwrap();
     let artifact=e.invoke("analytics_run",json!({"plan":{"capability":"quantiles","scope":"all","parameters":{"field":"value","probabilities":[0.5]}}})).unwrap();
     let explained=e.invoke("assist_explain",json!({"provider":"connected","source":{"kind":"analysis","result_id":artifact["result_id"]}})).unwrap();
-    chronoscope::schema::validate_output("assist_explain", &explained).unwrap();
+    timescope::schema::validate_output("assist_explain", &explained).unwrap();
     assert_eq!(
         explained["source_changed"], false,
         "Saving the result alone does not make its evidence stale"
@@ -109,7 +109,7 @@ fn focused_model_requests_are_tool_free_and_preserve_evidence_and_tags() {
     );
     let s = snapshot(&e);
     let tags=e.invoke("assist_tags",json!({"provider":"connected","ids":["1","2"],"field":"note","expected_revision":s["revision"],"expected_workspace":s["workspace_id"]})).unwrap();
-    chronoscope::schema::validate_output("assist_tags", &tags).unwrap();
+    timescope::schema::validate_output("assist_tags", &tags).unwrap();
     assert_eq!(
         tags["records"][0]["tags"],
         json!(["coastal survey", "seabirds"])

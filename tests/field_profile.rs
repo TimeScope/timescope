@@ -1,8 +1,8 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 fn fixture(dir: &std::path::Path) -> Engine {
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(6);
     for (i, event) in events.iter_mut().enumerate() {
         event.id = 9_007_199_254_740_993 + i as u64;
@@ -32,7 +32,7 @@ fn fixture(dir: &std::path::Path) -> Engine {
 }
 fn checked(e: &Engine, args: Value) -> Value {
     let value = e.invoke("field_profile", args).unwrap();
-    chronoscope::schema::validate_output("field_profile", &value).unwrap();
+    timescope::schema::validate_output("field_profile", &value).unwrap();
     value
 }
 #[test]
@@ -171,7 +171,7 @@ fn filters_selection_sources_empty_scopes_and_revision_guards_are_explicit() {
 #[test]
 fn long_values_are_disclosed_as_omitted_while_counts_remain_exact() {
     let d = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     for event in &mut data.events {
         event.note = "x".repeat(9000);
     }
@@ -207,7 +207,7 @@ fn imported_display_names_resolve_explicitly_without_substituting_columns() {
 #[test]
 fn ambiguous_imported_names_require_an_explicit_column() {
     let d = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     for event in &mut data.events {
         event.attrs.insert("Reading".into(), "one".into());
         event.attrs.insert("READING".into(), "two".into());

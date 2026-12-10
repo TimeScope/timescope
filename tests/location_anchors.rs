@@ -1,13 +1,13 @@
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     model::{Dataset, Event, Filter},
     project::Project,
     store::DataStore,
 };
-use serde_json::json;
 
 fn events() -> Vec<Event> {
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     (0..3)
         .map(|i| {
             let mut e = template.clone();
@@ -95,7 +95,7 @@ fn inference_after_empty_reads_follows_coordinate_edits_undo_and_redo() {
 
 #[test]
 fn empty_inference_preserves_cached_overview_order_through_viewport_churn() {
-    use chronoscope::model::{GeoBounds, Operator, Predicate};
+    use timescope::model::{GeoBounds, Operator, Predicate};
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
     store.load_events(events()).unwrap();

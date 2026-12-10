@@ -1,6 +1,6 @@
 mod support;
-use chronoscope::{engine::Engine, mcp, model::*, project::Project, store::DataStore};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, mcp, model::*, project::Project, store::DataStore};
 fn engine() -> (tempfile::TempDir, Engine) {
     let dir = tempfile::tempdir().unwrap();
     let e = support::demo_engine(dir.path());
@@ -109,7 +109,7 @@ fn cursor_is_bound_to_data_and_projection_is_bounded() {
 fn sqlite_filters_match_domain_semantics_including_unicode_and_non_numeric() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events[0].label = "Évidence 100%_\\".into();
     events[0].attrs.insert("reading".into(), "banana".into());
     events[1].attrs.insert("reading".into(), "-2".into());
@@ -156,7 +156,7 @@ fn sqlite_filters_match_domain_semantics_including_unicode_and_non_numeric() {
 fn portable_database_roundtrip_preserves_high_ids_and_rejects_wrong_format() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let mut event = chronoscope::demo::dataset().events[0].clone();
+    let mut event = timescope::demo::dataset().events[0].clone();
     event.id = u64::MAX;
     store.load_events([event.clone()]).unwrap();
     let mut metadata = Project::new(Dataset {
@@ -187,7 +187,7 @@ fn database_embeds_terrain_without_original_file() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
     store
-        .load_events(chronoscope::demo::dataset().events)
+        .load_events(timescope::demo::dataset().events)
         .unwrap();
     let original = dir.path().join("source.dt0");
     std::fs::copy(
@@ -197,7 +197,7 @@ fn database_embeds_terrain_without_original_file() {
     )
     .unwrap();
     let mut p = Project::new(Dataset::default());
-    p.workspace = Some(chronoscope::project::WorkspaceSettings {
+    p.workspace = Some(timescope::project::WorkspaceSettings {
         preferences: Default::default(),
         terrain_files: vec![original.clone()],
     });
@@ -205,7 +205,7 @@ fn database_embeds_terrain_without_original_file() {
     store.save_as(&path, &p).unwrap();
     std::fs::remove_file(original).unwrap();
     let (_copy, p) = DataStore::open_copy(&path, dir.path()).unwrap();
-    let loaded = chronoscope::terrain::TerrainCatalog::load(
+    let loaded = timescope::terrain::TerrainCatalog::load(
         &p.workspace.unwrap().preferences.terrain_path.unwrap(),
     )
     .unwrap();
@@ -251,7 +251,7 @@ fn oversized_protocol_line_does_not_poison_next_message() {
 #[test]
 fn render_budget_does_not_limit_exact_queries_or_selection() {
     let dir = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     let original = data.events[0].clone();
     data.events = (0..1500)
         .map(|i| {
@@ -286,10 +286,10 @@ fn render_budget_does_not_limit_exact_queries_or_selection() {
 fn live_agent_shares_engine_authenticates_and_respects_scope() {
     let (dir, e) = engine();
     let e = std::sync::Arc::new(e);
-    let agent = chronoscope::agent::start(e.clone(), dir.path()).unwrap();
-    let info = chronoscope::agent::read_connection(&agent.descriptor).unwrap();
+    let agent = timescope::agent::start(e.clone(), dir.path()).unwrap();
+    let info = timescope::agent::read_connection(&agent.descriptor).unwrap();
     let selected =
-        chronoscope::agent::invoke_remote(&info, "select", json!({"ids":["1","2"]})).unwrap();
+        timescope::agent::invoke_remote(&info, "select", json!({"ids":["1","2"]})).unwrap();
     assert_eq!(selected["selected"], 2);
     assert_eq!(
         e.invoke("snapshot", json!({})).unwrap()["selected_count"],
@@ -297,10 +297,8 @@ fn live_agent_shares_engine_authenticates_and_respects_scope() {
     );
     let mut wrong = info.clone();
     wrong.token = "0".repeat(64);
-    assert!(chronoscope::agent::invoke_remote(&wrong, "snapshot", json!({})).is_err());
-    assert!(
-        chronoscope::agent::invoke_remote(&info, "open", json!({"path":"/etc/passwd"})).is_err()
-    );
+    assert!(timescope::agent::invoke_remote(&wrong, "snapshot", json!({})).is_err());
+    assert!(timescope::agent::invoke_remote(&info, "open", json!({"path":"/etc/passwd"})).is_err());
     let descriptor = agent.descriptor.clone();
     drop(agent);
     assert!(!descriptor.exists());
@@ -318,7 +316,7 @@ fn cli_session_preserves_import_ticket_and_json_errors_have_stable_exit_codes() 
         "entity,timestamp,latitude,longitude\nOne,2025-01-01T01:02:59Z,38,-121\n",
     )
     .unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args([
             "--demo-data",
             "--data-dir",
@@ -352,7 +350,7 @@ fn cli_session_preserves_import_ticket_and_json_errors_have_stable_exit_codes() 
         .collect();
     assert_eq!(lines[1]["result"]["accepted"], 1);
     assert_eq!(lines[2]["result"]["count"], 1);
-    let result = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let result = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args([
             "--data-dir",
             dir.path().to_str().unwrap(),
@@ -394,8 +392,8 @@ fn cooperative_cancel_rolls_back_and_keeps_workspace_usable() {
     use std::sync::{atomic::AtomicBool, Arc};
     let (_dir, e) = engine();
     let cancelled = Arc::new(AtomicBool::new(true));
-    let error = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let error = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             progress: None,
             scope: None,
@@ -429,7 +427,7 @@ fn real_stdio_progress_cancellation_interrupts_import_and_ping_recovers() {
         writeln!(rows, "One,2025-01-01T00:00:00Z,35,-120").unwrap();
     }
     rows.flush().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args([
             "--data-dir",
             dir.path().to_str().unwrap(),
@@ -498,7 +496,7 @@ fn advertised_output_schemas_match_actual_success_payloads() {
     ] {
         let value = e.invoke(command, args).unwrap();
         let validator =
-            jsonschema::validator_for(&chronoscope::schema::output_schema(command)).unwrap();
+            jsonschema::validator_for(&timescope::schema::output_schema(command)).unwrap();
         assert!(
             validator.is_valid(&value),
             "{command}: {}",
@@ -515,7 +513,7 @@ fn snapshot_contract_preserves_fractional_earthquake_timestamps() {
     let dir = tempfile::tempdir().unwrap();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("samples/usgs-global-earthquakes-2025-01.chronoscope");
-    let project = chronoscope::project::load_with_resources(&path, dir.path()).unwrap();
+    let project = timescope::project::load_with_resources(&path, dir.path()).unwrap();
     let e = Engine::new(project, dir.path().into()).unwrap();
     for compact in [true, false] {
         let value = e.invoke("snapshot", json!({"compact":compact})).unwrap();
@@ -524,7 +522,7 @@ fn snapshot_contract_preserves_fractional_earthquake_timestamps() {
             value["time_bounds"],
             json!([1735696019.538, 1738367859.481])
         );
-        chronoscope::schema::validate_output("snapshot", &value).unwrap();
+        timescope::schema::validate_output("snapshot", &value).unwrap();
     }
 }
 #[test]
@@ -544,7 +542,7 @@ fn saved_terrain_canonical_paths_work_through_symlinked_data_directory() {
         )
         .unwrap();
         let engine = Engine::new(
-            Project::new(chronoscope::demo::dataset()),
+            Project::new(timescope::demo::dataset()),
             actual.join("sender"),
         )
         .unwrap();
@@ -553,7 +551,7 @@ fn saved_terrain_canonical_paths_work_through_symlinked_data_directory() {
             .unwrap();
         let workspace = root.path().join("terrain.chronoscope");
         engine.invoke("save", json!({"path":workspace})).unwrap();
-        let p = chronoscope::project::load_with_resources(&workspace, &alias).unwrap();
+        let p = timescope::project::load_with_resources(&workspace, &alias).unwrap();
         let receiving = Engine::new_with_terrain_scope(p, alias, Some(root.path())).unwrap();
         assert!(receiving.invoke("terrain_info", json!({})).unwrap()["tiles"].is_array());
     }
@@ -614,7 +612,7 @@ fn cancellation_inside_sql_write_never_leaves_partial_tags() {
         Arc,
     };
     let dir = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     let events = (1..=2000)
         .map(|id| {
             let mut e = template.clone();
@@ -634,8 +632,8 @@ fn cancellation_inside_sql_write_never_leaves_partial_tags() {
     let revision_before = revision(&e);
     let cancelled = Arc::new(AtomicBool::new(false));
     let signal = cancelled.clone();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             scope: None,
             progress: Some(Arc::new(move |_, _, _| {
@@ -657,7 +655,7 @@ fn cancellation_inside_sql_write_never_leaves_partial_tags() {
 fn portable_database_excludes_unsaved_history_and_removed_payloads() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let mut event = chronoscope::demo::dataset().events[0].clone();
+    let mut event = timescope::demo::dataset().events[0].clone();
     let marker = "removed-payload-secret-chronoscope-05-unit";
     event.note = marker.into();
     store.load_events([event]).unwrap();
@@ -686,7 +684,7 @@ fn altered_database_payload_is_rejected_before_rendering() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
     store
-        .load_events(chronoscope::demo::dataset().events)
+        .load_events(timescope::demo::dataset().events)
         .unwrap();
     let path = dir.path().join("altered.chronoscope");
     store
@@ -755,7 +753,7 @@ fn streaming_csv_handles_literal_quotes_and_bounds_multiline_records() {
 #[test]
 fn large_visibility_filters_keep_small_cursors_and_canonical_predicates() {
     let dir = tempfile::tempdir().unwrap();
-    let mut template = chronoscope::demo::dataset().events[0].clone();
+    let mut template = timescope::demo::dataset().events[0].clone();
     template.time = 1735689600.0;
     template.lat = Some(40.);
     template.lon = Some(-73.);
@@ -807,7 +805,7 @@ fn large_visibility_filters_keep_small_cursors_and_canonical_predicates() {
 #[test]
 fn selected_evidence_omitted_by_lod_is_brought_into_the_render_packet() {
     let dir = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     let events = (1..=1500)
         .map(|id| {
             let mut e = template.clone();

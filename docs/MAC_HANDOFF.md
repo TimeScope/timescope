@@ -33,7 +33,7 @@ repository:
 
 ```sh
 npm --prefix frontend ci
-cargo build --locked -p chronoscope --bin timescope
+cargo build --locked -p timescope --bin timescope
 node scripts/generate_contracts.mjs --check
 npm --prefix frontend run tauri -- build --bundles app,dmg
 ```
@@ -73,10 +73,10 @@ The app executable is also the CLI/MCP launcher. No separate CLI download,
 admin installation or shell PATH change is required:
 
 ```sh
-"$HOME/Applications/TimeScope.app/Contents/MacOS/chronoscope-desktop" agent enable
-"$HOME/Applications/TimeScope.app/Contents/MacOS/chronoscope-desktop" agent status
-"$HOME/Applications/TimeScope.app/Contents/MacOS/chronoscope-desktop" agent config
-"$HOME/Applications/TimeScope.app/Contents/MacOS/chronoscope-desktop" --attach call snapshot --args '{"compact":true}'
+"$HOME/Applications/TimeScope.app/Contents/MacOS/timescope-desktop" agent enable
+"$HOME/Applications/TimeScope.app/Contents/MacOS/timescope-desktop" agent status
+"$HOME/Applications/TimeScope.app/Contents/MacOS/timescope-desktop" agent config
+"$HOME/Applications/TimeScope.app/Contents/MacOS/timescope-desktop" --attach call snapshot --args '{"compact":true}'
 ```
 
 Preferences → MCP setup generates client JSON and a

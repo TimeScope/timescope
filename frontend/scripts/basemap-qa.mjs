@@ -33,7 +33,7 @@ const { server, connect, token } = startLocalServer(dir, {
     process.env.CHRONOSCOPE_CLI ||
     path.join(
       root,
-      "target/debug/chronoscope" + (process.platform === "win32" ? ".exe" : ""),
+      "target/debug/timescope" + (process.platform === "win32" ? ".exe" : ""),
     ),
 });
 let browser;

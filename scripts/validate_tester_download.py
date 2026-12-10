@@ -25,7 +25,7 @@ import zipfile
 import package_linux_deb as deb
 from package_notices import verify_notices
 from package_tester import architecture
-from windows_release import installer_inventory, download_inventory
+from windows_release import GUI_NAMES, installer_inventory, download_inventory
 
 REPO = 'TimeScope/timescope'
 ROOT = Path(__file__).resolve().parent.parent
@@ -368,12 +368,12 @@ def nsis_resource_stream(tool, installer, member, expected):
 def windows_gui(installed, root, evidence):
     """Select only the unique extracted GUI, accepting both reviewed formats."""
     binaries = [p for p in installed.rglob('*')
-                if p.name.casefold() == 'chronoscope-desktop.exe' and p.is_file()]
+                if p.name.casefold() in GUI_NAMES and p.is_file()]
     require(len(binaries) == 1, 'Extracted installer GUI missing/ambiguous')
     binary = binaries[0]
     gui_hash = digest(binary)
     require(gui_hash == evidence['gui_sha256'], 'Installer GUI differs from tested build GUI')
-    portable = root / 'chronoscope-desktop.exe'
+    portable = root / binary.name.casefold()
     if portable.exists():
         require(portable.is_file() and digest(portable) == gui_hash,
                 'Installer/portable/tested GUI are not byte-identical')
@@ -453,8 +453,11 @@ def validate(args, receipt):
         temporary = Path(temp)
         download = fetch_artifact(args, temporary, token_env, receipt)
         suffix = '.tar.xz' if args.platform == 'macos-arm64' else '.zip'
-        package_name = f'chronoscope-{args.platform}{suffix}'
-        require({p.name for p in download.iterdir()} == {package_name, f'VALIDATION-{args.platform}.json', f'SHA256SUMS-{args.platform}.txt'}, 'Unexpected artifact payload')
+        payload = {p.name for p in download.iterdir()}
+        candidates = payload & {f'{name}-{args.platform}{suffix}' for name in ('timescope', 'chronoscope')}
+        require(len(candidates) == 1, 'Expected one TimeScope package')
+        package_name = candidates.pop()
+        require(payload == {package_name, f'VALIDATION-{args.platform}.json', f'SHA256SUMS-{args.platform}.txt'}, 'Unexpected artifact payload')
         package = download / package_name
         package_hash = digest(package)
         receipt['package'] = {'name': package_name, 'bytes': package.stat().st_size, 'sha256': package_hash}
@@ -484,7 +487,8 @@ def validate(args, receipt):
         if args.platform == 'windows-x86_64':
             require('chronoscope-windows-installer-sources.tar.xz' in source_text,
                     'Missing Windows installer source-access instructions')
-            installers = [p for p in root.glob('*.exe') if p.name not in ('chronoscope-desktop.exe', 'chronoscope.exe')]
+            installers = [p for p in root.glob('*.exe')
+                          if p.name.casefold() not in (*GUI_NAMES, 'timescope.exe', 'chronoscope.exe')]
             require(len(installers) == 1, 'Expected one NSIS installer')
             wrapper = download_inventory(root, installers[0].name, args.source_root)
             require(wrapper == evidence.get('download_payload_coverage'), 'Complete download payload coverage mismatch')
@@ -554,7 +558,10 @@ def validate(args, receipt):
             apps = list(root.glob('*.app'))
             require(len(apps) == 1, 'Expected one bundled macOS app')
             app = apps[0]
-            binary = app / 'Contents/MacOS/chronoscope-desktop'
+            binaries = [app / 'Contents/MacOS' / name for name in ('timescope-desktop', 'chronoscope-desktop')
+                        if (app / 'Contents/MacOS' / name).is_file()]
+            require(len(binaries) == 1, 'Bundled GUI missing/ambiguous')
+            binary = binaries[0]
             require(digest(binary) == evidence['gui_sha256'], 'Bundled GUI differs from tested build GUI')
             receipt['notices'].append(notices(app / 'Contents/Resources/third-party', args.source_root))
             command(['codesign', '--verify', '--deep', '--strict', app])

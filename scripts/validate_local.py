@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def cli_build_config(target, release=False):
     profile = 'release' if release else 'debug'
-    command = ['cargo', 'build', '--locked', '-p', 'chronoscope', '--bin', 'timescope']
+    command = ['cargo', 'build', '--locked', '-p', 'timescope', '--bin', 'timescope']
     if release:
         command.append('--release')
     return profile, Path(target)/profile/('timescope.exe' if os.name == 'nt' else 'timescope'), command
@@ -236,18 +236,18 @@ def main():
                         for suite in inventory['python_suites'][group]:
                             ok = run(suite.removesuffix('.py'), [sys.executable, 'scripts/'+suite]) and ok
         if args.native or args.native_gui:
-            ok = run('native-clippy', ['cargo', 'clippy', '--locked', '-p', 'chronoscope-desktop', '--', '-D', 'warnings'], timeout=1800) and ok
-            native = run('native-build', ['cargo', 'build', '--locked', '-p', 'chronoscope-desktop'], timeout=1800)
+            ok = run('native-clippy', ['cargo', 'clippy', '--locked', '-p', 'timescope-desktop', '--', '-D', 'warnings'], timeout=1800) and ok
+            native = run('native-build', ['cargo', 'build', '--locked', '-p', 'timescope-desktop'], timeout=1800)
             ok = native and ok
             if native:
-                binary = target/'debug'/('chronoscope-desktop.exe' if os.name == 'nt' else 'chronoscope-desktop')
+                binary = target/'debug'/('timescope-desktop.exe' if os.name == 'nt' else 'timescope-desktop')
                 ok = run('native-cli-smoke', [sys.executable, 'scripts/test_desktop_cli.py', '--binary', binary]) and ok
             if native and args.native_gui:
                 profile = work/'native-profile'
                 launch = run('native-bundle-launch', ['bash', 'script/build_and_run.sh', '--verify'], extra={'CHRONOSCOPE_DATA_DIR': str(profile)}, timeout=1800)
                 ok = launch and ok
                 if launch:
-                    binary = target/'debug/bundle/macos/TimeScope.app/Contents/MacOS/chronoscope-desktop'
+                    binary = target/'debug/bundle/macos/TimeScope.app/Contents/MacOS/timescope-desktop'
                     ok = run('native-terrain-gui', [sys.executable, 'scripts/native_terrain_qa.py', '--cli', binary, '--data-dir', profile, '--output', work/'artifacts/native-terrain-gui']) and ok
                     ok = run('native-mcp-live-gui', [sys.executable, 'scripts/native_mcp_live_qa.py', '--cli', binary, '--data-dir', profile, '--output', work/'artifacts/native-mcp-live-gui']) and ok
                     if args.native_video:

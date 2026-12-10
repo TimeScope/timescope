@@ -1,4 +1,3 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::{
     process::Command,
@@ -7,6 +6,7 @@ use std::{
         Arc,
     },
 };
+use timescope::{engine::Engine, project::Project};
 fn setup() -> (tempfile::TempDir, Arc<Engine>) {
     let d = tempfile::tempdir().unwrap();
     let e = Arc::new(Engine::new(Project::empty(), d.path().join("profile")).unwrap());
@@ -18,7 +18,7 @@ fn status() -> Value {
 #[test]
 fn mcp_discovers_altitude_mapping_height_flags_demos_and_confirmed_reset() {
     let (_d, e) = setup();
-    let tools = chronoscope::mcp::tools();
+    let tools = timescope::mcp::tools();
     let find = |name: &str| {
         tools
             .iter()
@@ -85,14 +85,14 @@ fn reset_requires_confirmation_and_typed_live_success_without_workspace_mutation
         assert!(e.invoke("view_reset", args).is_err());
     }
     assert_eq!(requests.load(Ordering::SeqCst), 0);
-    let response=chronoscope::mcp::handle(&e,d.path(),json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"timescope_view_reset","arguments":{"confirm":true}}})).unwrap();
+    let response=timescope::mcp::handle(&e,d.path(),json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"timescope_view_reset","arguments":{"confirm":true}}})).unwrap();
     assert_eq!(response["result"]["isError"], false, "{response}");
     assert_eq!(response["result"]["structuredContent"]["reset"], true);
     assert_eq!(requests.load(Ordering::SeqCst), 1);
     assert_eq!(before, e.invoke("snapshot", json!({})).unwrap());
     let mut bad = status();
     bad.as_object_mut().unwrap().remove("reset");
-    assert!(chronoscope::schema::validate_output("view_reset", &bad).is_err());
+    assert!(timescope::schema::validate_output("view_reset", &bad).is_err());
     e.clear_observer();
     assert!(e
         .invoke("view_reset", json!({"confirm":true}))
@@ -105,7 +105,7 @@ fn cli_import_keeps_altitude_units_zero_and_reference() {
     let csv = dir.path().join("flight.csv");
     let output = dir.path().join("flight.chronoscope");
     std::fs::write(&csv,"entity,timestamp,latitude,longitude,altitude_ft,altitude_reference\na,2026-01-01,1,2,10000,reported\na,2026-01-02,1,2,0,ellipsoid\n").unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let result = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args(["--data-dir"])
         .arg(dir.path().join("profile"))
         .arg("import")
@@ -119,12 +119,12 @@ fn cli_import_keeps_altitude_units_zero_and_reference() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let p = chronoscope::project::load_with_resources(&output, dir.path()).unwrap();
+    let p = timescope::project::load_with_resources(&output, dir.path()).unwrap();
     assert!((p.dataset.events[0].altitude.unwrap().meters - 3048.).abs() < 1e-9);
     assert_eq!(p.dataset.events[1].altitude.unwrap().meters, 0.);
     assert_eq!(
         p.dataset.events[1].altitude.unwrap().reference,
-        chronoscope::altitude::AltitudeReference::Ellipsoid
+        timescope::altitude::AltitudeReference::Ellipsoid
     );
     let engine = Engine::new(p, dir.path().join("inspection")).unwrap();
     let profile = engine
@@ -146,7 +146,7 @@ fn cli_import_keeps_altitude_units_zero_and_reference() {
 fn cli_reset_cannot_be_accidental_and_height_controls_are_discoverable() {
     let dir = tempfile::tempdir().unwrap();
     let cli = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+        Command::new(env!("CARGO_BIN_EXE_timescope"))
             .arg("--data-dir")
             .arg(dir.path())
             .args(args)

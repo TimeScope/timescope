@@ -1,9 +1,9 @@
 [package]
-name = "chronoscope-dock-icon"
+name = "timescope-dock-icon"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Small main-thread AppKit adapter for Chronoscope appearance and Quit"
+description = "Small main-thread AppKit adapter for TimeScope appearance and Quit"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"

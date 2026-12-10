@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn radius_selection_is_exact_across_pages_filters_and_dateline() {
     let dir = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let mut events = vec![];
     for i in 0..1105 {
         let mut event = template.clone();
@@ -57,7 +57,7 @@ fn radius_selection_is_exact_across_pages_filters_and_dateline() {
 #[test]
 fn indexed_radius_keeps_polar_points_and_polygon_centers_in_scope() {
     let dir = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let mut events = Vec::new();
     for (i, (lat, lon)) in [
         (89.99, -179.0),

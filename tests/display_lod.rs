@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, model::*, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::*, project::Project};
 fn engine(events: Vec<Event>, p: &std::path::Path) -> Engine {
     Engine::new(
         Project::new(Dataset {
@@ -11,7 +11,7 @@ fn engine(events: Vec<Event>, p: &std::path::Path) -> Engine {
     .unwrap()
 }
 fn event(id: u64, lat: Option<f64>, lon: Option<f64>, time: i64) -> Event {
-    let mut e = chronoscope::demo::dataset().events.remove(0);
+    let mut e = timescope::demo::dataset().events.remove(0);
     e.id = id;
     e.entity = "Track".into();
     e.lat = lat;
@@ -75,7 +75,7 @@ fn exact_bins_members_selection_cache_and_portable_defaults() {
         .unwrap();
     assert_eq!(snapshot["display"]["count"], 6000);
     assert_eq!(snapshot["render"]["rendered_count"], 6000);
-    let defaults = chronoscope::display::DisplayOptions::default();
+    let defaults = timescope::display::DisplayOptions::default();
     assert_eq!(defaults.mode, "auto");
     assert!(!defaults.bloom);
     e.invoke(

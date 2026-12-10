@@ -81,9 +81,9 @@ feature, checksum and advisory review.
 Use Rust 1.96+ and Node 26. After `npm --prefix frontend ci`:
 
 ```sh
-cargo test --locked -p chronoscope --test vector_gis --test gis_files --test import_workspace
-cargo test --locked -p chronoscope --lib gis::vector
-cargo build --locked -p chronoscope --bin chronoscope
+cargo test --locked -p timescope --test vector_gis --test gis_files --test import_workspace
+cargo test --locked -p timescope --lib gis::vector
+cargo build --locked -p timescope --bin timescope
 node scripts/generate_contracts.mjs --check
 npm --prefix frontend test
 npm --prefix frontend run build

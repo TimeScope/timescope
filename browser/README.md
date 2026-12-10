@@ -9,7 +9,7 @@ Direct, extension-free WebMCP website access is not implemented. The intended fu
 `src/webmcp.rs` and `browser/webmcp-extension/` are retained behind the non-default Cargo feature `experimental-browser-webmcp`. This is a developer research feature, not a user preference. No desktop or CLI build script enables it, and the frontend has no browser setup interface even in a research build. To test the retained broker in isolation:
 
 ```sh
-CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -p chronoscope --features experimental-browser-webmcp --test webmcp
+CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -p timescope --features experimental-browser-webmcp --test webmcp
 ```
 
 The existing `frontend/scripts/webmcp-qa.mjs` protocol harness can be run with `npm --prefix frontend run test:webmcp:experimental` against a CLI explicitly built with that feature. Ordinary `test:webmcp` instead verifies that the bridge and its interface are unavailable. Do not regenerate the default frontend contracts from an experimental CLI.

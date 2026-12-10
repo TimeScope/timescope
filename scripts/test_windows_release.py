@@ -25,7 +25,7 @@ class CoverageTests(unittest.TestCase):
         self.put(self.root, release.PROVENANCE, json.dumps(info).encode())
         for name, data in self.payloads.items():
             self.put(self.installed, name, data)
-        for name in ['chronoscope-desktop.exe', 'uninstall.exe']:
+        for name in ['timescope-desktop.exe', 'uninstall.exe']:
             self.put(self.installed, name, b'MZ inert generated executable')
         for name, data in [('balanced.cterrain', b'non-executable terrain'), ('balanced.json', b'{}'), ('README.md', b'fixture credit')]:
             self.put(self.installed, 'terrain/' + name, data)

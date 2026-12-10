@@ -1,7 +1,7 @@
 //! Synthetic registration/void/seam fixtures; these are not source-data accuracy claims.
-use chronoscope::{balanced_terrain::BalancedTerrain, engine::Engine, project::Project};
 use serde_json::json;
 use std::{io::Write, path::Path};
+use timescope::{balanced_terrain::BalancedTerrain, engine::Engine, project::Project};
 
 fn fixture(path: &Path) {
     let mut archive = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
@@ -103,7 +103,7 @@ fn defaults_unload_restart_restore_custom_replacement_and_portable_save() {
     let resources = tempfile::tempdir().unwrap();
     let pack = resources.path().join("balanced.cterrain");
     fixture(&pack);
-    chronoscope::balanced_terrain::set_resource_path(pack);
+    timescope::balanced_terrain::set_resource_path(pack);
     let profile = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::empty(), profile.path().into()).unwrap();
     let (a_lat, a_lon) = position(20., 30.);
@@ -121,7 +121,7 @@ fn defaults_unload_restart_restore_custom_replacement_and_portable_save() {
         )
         .unwrap();
     let batch=engine.invoke("terrain_sample",json!({"latitude":a_lat,"longitude":a_lon,"coordinates":[[a_lon,a_lat],[b_lon,b_lat],[a_lon,a_lat]]})).unwrap();
-    chronoscope::schema::validate_output("terrain_sample", &batch).unwrap();
+    timescope::schema::validate_output("terrain_sample", &batch).unwrap();
     assert_eq!(batch["elevation_m"], a["elevation_m"]);
     assert_eq!(
         batch["elevations_m"],

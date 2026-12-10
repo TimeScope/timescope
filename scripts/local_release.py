@@ -123,7 +123,7 @@ def bundle_hashes(target):
     packages = list((release/'bundle'/folder).glob(suffix))
     if len(packages) != 1:
         raise ValueError('Exactly one actual native package is required')
-    return file_hashes([*packages, release/('chronoscope-desktop.exe' if target.startswith('windows') else 'chronoscope-desktop')])
+    return file_hashes([*packages, release/('timescope-desktop.exe' if target.startswith('windows') else 'timescope-desktop')])
 
 
 def cache_telemetry():
@@ -216,8 +216,8 @@ def main():
     except (OSError, ValueError): frontend_ok = False
     if not frontend_ok: phase('frontend-build', ['npm', '--prefix', 'frontend', 'run', 'build', '--', '--configLoader', 'runner'])
     state['frontend'] = ci_verification.hashes(dist); save()
-    phase('desktop-clippy', ['cargo', 'clippy', '--locked', '-p', 'chronoscope-desktop', '--', '-D', 'warnings'], can_reuse=True)
-    phase('cli-release', ['cargo', 'build', '--locked', '--release', '--timings', '-p', 'chronoscope', '--bin', 'timescope'])
+    phase('desktop-clippy', ['cargo', 'clippy', '--locked', '-p', 'timescope-desktop', '--', '-D', 'warnings'], can_reuse=True)
+    phase('cli-release', ['cargo', 'build', '--locked', '--release', '--timings', '-p', 'timescope', '--bin', 'timescope'])
     cli = ROOT/'target/release'/('timescope.exe' if args.target.startswith('windows') else 'timescope')
     phase('contracts', [sys.executable, '-B', 'scripts/source_checks.py', '--contracts-only', '--cli', str(cli), '--report', str(contracts)], outputs=[contracts])
     verified = evidence/'verified'; environment['CHRONOSCOPE_VERIFICATION_DIR'] = str(verified)

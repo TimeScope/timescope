@@ -26,7 +26,7 @@ args = p.parse_args()
 appdir = args.appdir.resolve()
 # Fail before staging native files when frontend notices are missing or stale.
 verify_notices(root/'frontend/dist/third-party', root)
-if not (appdir/'usr/bin/chronoscope-desktop').is_file():
+if not (appdir/'usr/bin/timescope-desktop').is_file():
     raise SystemExit('Build the Tauri AppImage first; AppDir executable is missing.')
 sysroot = Path(os.environ.get('PKG_CONFIG_SYSROOT_DIR', '/') or '/')
 candidates = [args.webkit_dir] if args.webkit_dir else [

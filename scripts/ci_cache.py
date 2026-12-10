@@ -22,7 +22,7 @@ def locations():
 def files(folder):
     if not folder.exists(): return []
     return [p for p in folder.rglob('*') if p.is_file() and not p.is_symlink()
-            and not any(part.startswith(('chronoscope', 'libchronoscope')) for part in p.relative_to(folder).parts)]
+            and not any(part.startswith(('timescope', 'libtimescope', 'chronoscope', 'libchronoscope')) for part in p.relative_to(folder).parts)]
 
 def compiled_groups(locations):
     """Keep each crate's objects, build outputs and fingerprints together.

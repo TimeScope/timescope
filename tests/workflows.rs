@@ -1,10 +1,10 @@
-use chronoscope::{
+use std::{collections::BTreeSet, path::Path};
+use timescope::{
     analysis::{self, Parameters, Pattern},
     import::{self, Mapping},
     model::*,
     project,
 };
-use std::{collections::BTreeSet, path::Path};
 fn sample(name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/import")
@@ -72,7 +72,7 @@ fn explicit_locale_and_rejection_report() {
 }
 #[test]
 fn interval_filters_compose_with_attributes_and_selection() {
-    let mut e = chronoscope::demo::dataset().events[0].clone();
+    let mut e = timescope::demo::dataset().events[0].clone();
     e.time = 0.0;
     e.end = Some(100.0);
     e.value = Some(10.);
@@ -98,7 +98,7 @@ fn interval_filters_compose_with_attributes_and_selection() {
 }
 #[test]
 fn stationary_requires_observed_samples_and_bounded_gaps() {
-    let mut a = chronoscope::demo::dataset().events[0].clone();
+    let mut a = timescope::demo::dataset().events[0].clone();
     a.time = 0.0;
     a.end = None;
     let mut b = a.clone();
@@ -118,7 +118,7 @@ fn stationary_requires_observed_samples_and_bounded_gaps() {
 }
 #[test]
 fn project_rejects_duplicate_ids_and_nonfinite_numbers() {
-    let mut p = project::Project::new(chronoscope::demo::dataset());
+    let mut p = project::Project::new(timescope::demo::dataset());
     p.dataset.events[1].id = p.dataset.events[0].id;
     assert!(p.validate().is_err());
     p.dataset.events[1].id = 999;
@@ -140,7 +140,7 @@ fn boundary_inputs_do_not_panic() {
 
 #[test]
 fn indexed_proximity_matches_brute_force_at_dateline_and_poles() {
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     for (lat, lon) in [(0., 179.999), (89.999, 0.), (-89.999, -179.999)] {
         let mut events = Vec::new();
         for i in 0..80u64 {
@@ -184,7 +184,7 @@ fn indexed_proximity_matches_brute_force_at_dateline_and_poles() {
 #[test]
 fn clusters_are_explicitly_transitive() {
     let mut events = Vec::new();
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     for i in 0..3u64 {
         let mut e = template.clone();
         e.id = i;
@@ -200,7 +200,7 @@ fn clusters_are_explicitly_transitive() {
 
 #[test]
 fn unsafe_saved_context_is_rejected_before_it_reaches_ui() {
-    let mut p = project::Project::new(chronoscope::demo::dataset());
+    let mut p = project::Project::new(timescope::demo::dataset());
     p.filter.start = Some(i64::MIN as f64);
     assert!(p.validate().is_err());
     p.filter = Filter::default();

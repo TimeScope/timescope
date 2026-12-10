@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, project::Project};
 
 fn preview(e: &Engine, path: &std::path::Path) -> Value {
     let p = e.invoke("import_preview", json!({"path":path})).unwrap();
@@ -7,7 +7,7 @@ fn preview(e: &Engine, path: &std::path::Path) -> Value {
 }
 
 fn scoped_tool(e: &Engine, root: &std::path::Path, command: &str, args: Value) -> Value {
-    chronoscope::mcp::handle(
+    timescope::mcp::handle(
         e,
         root,
         json!({
@@ -121,7 +121,7 @@ fn full_review_and_complete_rejection_export_leave_the_workspace_unchanged() {
     let args = preview(&e, &path);
     let before = e.invoke("snapshot", json!({"compact":true})).unwrap();
     let report = e.invoke("import_review", args.clone()).unwrap();
-    chronoscope::schema::validate_output("import_review", &report).unwrap();
+    timescope::schema::validate_output("import_review", &report).unwrap();
     assert_eq!(report["accepted"], 3);
     assert_eq!(report["rejected"], 1501);
     assert_eq!(report["missing_locations"], 1);
@@ -179,8 +179,8 @@ fn reviews_reject_changed_sources_and_scoped_exports_cannot_escape() {
     let mut export = args.clone();
     export["path"] = json!(dir.path().join("outside.csv"));
     let scoped = |args: Value| {
-        chronoscope::operation::with_context(
-            chronoscope::operation::Context {
+        timescope::operation::with_context(
+            timescope::operation::Context {
                 cancelled: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 progress: None,
                 scope: Some(root.clone()),
@@ -212,8 +212,8 @@ fn cancelling_review_preserves_data_and_does_not_publish_a_partial_report() {
     let mut args = preview(&e, &path);
     let out = dir.path().join("report.csv");
     args["path"] = json!(out);
-    let error = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let error = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled: Arc::new(AtomicBool::new(true)),
             progress: None,
             scope: None,
@@ -244,8 +244,8 @@ fn a_late_export_cancellation_reports_the_committed_file_honestly() {
     args["path"] = json!(output);
     let cancelled = Arc::new(AtomicBool::new(false));
     let flag = cancelled.clone();
-    let report = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let report = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             progress: Some(Arc::new(move |_, _, message| {
                 if message == "Committed external file" {
@@ -293,7 +293,7 @@ fn interactive_field_feedback_is_bounded_read_only_and_preserves_legacy_validati
     assert!(e.invoke("import_validate", args.clone()).is_err());
     args["field_feedback"] = json!(true);
     let result = e.invoke("import_validate", args.clone()).unwrap();
-    chronoscope::schema::validate_output("import_validate", &result).unwrap();
+    timescope::schema::validate_output("import_validate", &result).unwrap();
     assert!(result["error"]
         .as_str()
         .unwrap()

@@ -62,7 +62,7 @@ def verify(inventory_file, output, patchelf, patchelf_sha256, apprun=None, gui=N
         if item['path'] == 'AppRun.wrapped' and apprun:
             original = apprun.resolve(strict=True)
             record.update({'source_binary': str(original), 'source_sha256': sha256(original), 'status': 'exact-tool-binary' if sha256(original) == item['sha256'] else 'unresolved'})
-        elif item['path'] == 'usr/bin/chronoscope-desktop' and gui:
+        elif item['path'] in ('usr/bin/timescope-desktop', 'usr/bin/chronoscope-desktop') and gui:
             original = gui.resolve(strict=True)
             result = replay(original, packaged, patchelf)
             record.update({'source_binary': str(original), 'replay': result, 'status': 'exact-replay-application-binary' if result['exact'] else 'unresolved'})

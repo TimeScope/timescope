@@ -1,8 +1,8 @@
 #[path = "support/recovery.rs"]
 mod recovery;
 mod support;
-use chronoscope::{engine::Engine, model::Dataset, project::Project, store::DataStore};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project, store::DataStore};
 #[test]
 fn failed_reads_preserve_the_entire_workspace_and_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,7 +40,7 @@ fn database_open_rejects_modified_derived_indexes_without_touching_source() {
         "DROP INDEX events_time; CREATE INDEX events_time ON events(category)",
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let mut event = chronoscope::demo::dataset().events.remove(0);
+        let mut event = timescope::demo::dataset().events.remove(0);
         event.attrs.insert("proof".into(), "original".into());
         let mut store = DataStore::new(&dir.path().join("working")).unwrap();
         store.load_events(vec![event]).unwrap();
@@ -61,7 +61,7 @@ fn database_open_rejects_modified_derived_indexes_without_touching_source() {
 }
 #[test]
 fn nested_filesystem_capabilities_always_choose_the_narrower_root() {
-    use chronoscope::operation::intersect_scopes;
+    use timescope::operation::intersect_scopes;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let child = root.join("child");
@@ -156,7 +156,7 @@ fn active_recovery_checkpoints_cannot_be_recovered_or_deleted_by_another_engine(
 }
 #[test]
 fn dense_single_entity_proximity_is_exact_without_pair_work() {
-    let event = chronoscope::demo::dataset().events.remove(0);
+    let event = timescope::demo::dataset().events.remove(0);
     let rows = (0..20000)
         .map(|i| {
             let mut e = event.clone();
@@ -166,9 +166,9 @@ fn dense_single_entity_proximity_is_exact_without_pair_work() {
             e
         })
         .collect::<Vec<_>>();
-    let result = chronoscope::analysis::run(
+    let result = timescope::analysis::run(
         &rows,
-        chronoscope::analysis::Pattern::Proximity,
+        timescope::analysis::Pattern::Proximity,
         &Default::default(),
     );
     assert!(!result.limited);
@@ -205,7 +205,7 @@ fn selecting_does_not_rebuild_dataset_statistics_and_compact_reads_skip_them() {
 #[test]
 fn all_exposed_saved_context_ids_are_exact_strings() {
     let dir = tempfile::tempdir().unwrap();
-    let mut event = chronoscope::demo::dataset().events.remove(0);
+    let mut event = timescope::demo::dataset().events.remove(0);
     event.id = 9007199254740993;
     let e = Engine::new(
         Project::new(Dataset {
@@ -225,7 +225,7 @@ fn all_exposed_saved_context_ids_are_exact_strings() {
 }
 #[test]
 fn automatic_authentication_cache_rotates_on_reset_and_online_restart() {
-    use chronoscope::wmts::TileService;
+    use timescope::wmts::TileService;
     let dir = tempfile::tempdir().unwrap();
     let cache = dir.path().join("wmts-cache");
     let maps = TileService::new(cache.clone()).unwrap();
@@ -334,15 +334,14 @@ fn cancelled_http_reads_stop_without_waiting_for_the_server_timeout() {
         release_rx.recv().unwrap();
     });
     let dir = tempfile::tempdir().unwrap();
-    let maps =
-        Arc::new(chronoscope::wmts::TileService::new(dir.path().join("wmts-cache")).unwrap());
+    let maps = Arc::new(timescope::wmts::TileService::new(dir.path().join("wmts-cache")).unwrap());
     let cancelled = Arc::new(AtomicBool::new(false));
     let flag = cancelled.clone();
     let (result_tx, result_rx) = mpsc::channel();
     let worker = std::thread::spawn(move || {
         result_tx
-            .send(chronoscope::operation::with_context(
-                chronoscope::operation::Context {
+            .send(timescope::operation::with_context(
+                timescope::operation::Context {
                     cancelled: flag,
                     progress: None,
                     scope: None,
@@ -371,7 +370,7 @@ fn cancelled_http_reads_stop_without_waiting_for_the_server_timeout() {
 #[test]
 fn render_viewport_intersects_workspace_filters_instead_of_replacing_them() {
     let dir = tempfile::tempdir().unwrap();
-    let mut event = chronoscope::demo::dataset().events.remove(0);
+    let mut event = timescope::demo::dataset().events.remove(0);
     event.lat = Some(43.);
     event.lon = Some(-79.);
     let e = Engine::new(
@@ -441,12 +440,12 @@ fn preferences_dry_run_has_a_valid_output_contract_and_does_not_change_state() {
             json!({"preferences":preferences,"dry_run":true}),
         )
         .unwrap();
-    chronoscope::schema::validate_output("preferences", &result).unwrap();
+    timescope::schema::validate_output("preferences", &result).unwrap();
     assert_eq!(e.invoke("preferences", json!({})).unwrap(), before);
 }
 #[test]
 fn explicit_error_codes_are_not_reclassified_by_message_words() {
-    use chronoscope::error::{EngineError, ErrorCode};
+    use timescope::error::{EngineError, ErrorCode};
     for code in [
         ErrorCode::Conflict,
         ErrorCode::Cancelled,
@@ -473,20 +472,18 @@ fn explicit_error_codes_are_not_reclassified_by_message_words() {
 }
 #[test]
 fn nested_commands_are_validated_before_jobs_or_batches_start() {
-    assert!(
-        chronoscope::schema::validate("job_start", &json!({"command":"terrain_mesh"})).is_err()
-    );
-    assert!(chronoscope::schema::validate(
+    assert!(timescope::schema::validate("job_start", &json!({"command":"terrain_mesh"})).is_err());
+    assert!(timescope::schema::validate(
         "batch",
         &json!({"operations":[{"command":"save","args":{"path":"x"}}]})
     )
     .is_err());
-    assert!(chronoscope::schema::validate(
+    assert!(timescope::schema::validate(
         "batch",
         &json!({"operations":[{"command":"select","args":{"ids":[1]}}]})
     )
     .is_err());
-    chronoscope::schema::validate(
+    timescope::schema::validate(
         "batch",
         &json!({"operations":[{"command":"select","args":{"ids":["1"]}}]}),
     )
@@ -495,7 +492,7 @@ fn nested_commands_are_validated_before_jobs_or_batches_start() {
 
 #[test]
 fn every_advertised_mcp_output_schema_resolves_its_resource_definitions() {
-    for tool in chronoscope::mcp::tools() {
+    for tool in timescope::mcp::tools() {
         jsonschema::validator_for(&tool["outputSchema"])
             .unwrap_or_else(|e| panic!("{}: {e}", tool["name"]));
     }
@@ -504,7 +501,7 @@ fn every_advertised_mcp_output_schema_resolves_its_resource_definitions() {
 #[test]
 fn entity_selection_summary_is_exact_beyond_id_limits_and_tracks_edits() {
     let dir = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let events = (0..21002)
         .map(|i| {
             let mut e = template.clone();
@@ -561,7 +558,7 @@ fn entity_selection_summary_is_exact_beyond_id_limits_and_tracks_edits() {
 
 #[test]
 fn typed_argument_failures_redact_connection_values_and_keep_their_category() {
-    use chronoscope::error::ErrorCode;
+    use timescope::error::ErrorCode;
     for (command, args) in [
         ("not_a_command", json!({})),
         ("view_playback", json!({"action":"not-an-action"})),
@@ -570,11 +567,11 @@ fn typed_argument_failures_redact_connection_values_and_keep_their_category() {
             json!({"api_key":"must-not-leak", "unknown":true}),
         ),
     ] {
-        let error = chronoscope::schema::validate_typed(command, &args).unwrap_err();
+        let error = timescope::schema::validate_typed(command, &args).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidArgument);
         assert!(!error.message.contains("must-not-leak"));
         assert_eq!(
-            chronoscope::schema::validate(command, &args).unwrap_err(),
+            timescope::schema::validate(command, &args).unwrap_err(),
             error.message
         );
     }

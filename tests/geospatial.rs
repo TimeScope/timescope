@@ -1,5 +1,7 @@
 mod support;
-use chronoscope::{
+use serde_json::json;
+use std::path::Path;
+use timescope::{
     coordinates::{self, Coordinate},
     engine::Engine,
     import::{self, Mapping, RawTable},
@@ -8,8 +10,6 @@ use chronoscope::{
     terrain::{self, TerrainCatalog},
     wmts::{self, MapConfig},
 };
-use serde_json::json;
-use std::path::Path;
 fn sample() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/terrain/synthetic-n43.dt0")
 }
@@ -222,7 +222,7 @@ fn wmts_cache_and_throttle_verified_without_public_requests() {
     let d = tempfile::tempdir().unwrap();
     let service = wmts::TileService::new(d.path().join("wmts-cache")).unwrap();
     service
-        .set_access_settings(chronoscope::wmts::AccessSettings {
+        .set_access_settings(timescope::wmts::AccessSettings {
             request_interval_ms: 1000,
             ..Default::default()
         })
@@ -254,7 +254,7 @@ fn wmts_cache_and_throttle_verified_without_public_requests() {
 }
 #[test]
 fn selecting_visible_includes_unlocated_events() {
-    let mut dataset = chronoscope::demo::dataset();
+    let mut dataset = timescope::demo::dataset();
     let mut event = dataset.events[0].clone();
     event.id = 1000;
     event.lat = None;
@@ -280,7 +280,7 @@ fn real_mcp_stdio_has_protocol_only_stdout_and_persistent_state() {
         process::{Command, Stdio},
     };
     let d = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args([
             "--demo-data",
             "--data-dir",
@@ -331,7 +331,7 @@ fn mcp_terrain_autoload_cannot_escape_its_scope() {
     let scope = tempfile::tempdir().unwrap();
     std::fs::write(data.path().join("preferences.json"),serde_json::to_vec(&json!({"theme":"dark","coordinates":"dd","map":{"url":"","layer":"","matrix_set":"","style":"","format":"","time":"","enabled":false},"terrain_path":sample(),"terrain_exaggeration":1})).unwrap()).unwrap();
     let engine = Engine::new_with_terrain_scope(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         data.path().into(),
         Some(scope.path()),
     )

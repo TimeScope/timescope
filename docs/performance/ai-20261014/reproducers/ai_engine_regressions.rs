@@ -1,4 +1,4 @@
-use chronoscope::{engine::Engine, model::*, project::Project};
+use timescope::{engine::Engine, model::*, project::Project};
 use serde_json::json;
 use std::io::Write;
 #[test]
@@ -17,7 +17,7 @@ fn rejected_first_row_cross_batch_count_and_identity() {
 }
 #[test]
 fn failed_read_stale_cursor_preserves_metadata_and_store() {
- let d=tempfile::tempdir().unwrap(); let mut p=Project::new(chronoscope::demo::dataset());
+ let d=tempfile::tempdir().unwrap(); let mut p=Project::new(timescope::demo::dataset());
  p.dataset.name="Important study".into(); p.selected.insert(1); p.filter.search="".into(); p.scene.time_height=Some(2.5);
  let e=Engine::new(p,d.path().join("app")).unwrap();
  let q=e.invoke("query",json!({"limit":1,"sort_by":"id"})).unwrap();

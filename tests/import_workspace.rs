@@ -1,17 +1,17 @@
 mod support;
-use chronoscope::{
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+use timescope::{
     coordinates::{self, Coordinate},
     engine::{Engine, Preferences},
     import::{self, Mapping},
     model::parse_time,
     project::{self, Project, SceneState},
     timestamps::{self, DateOrder, Options, TimeEncoding},
-};
-use serde_json::{json, Value};
-use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
 };
 fn sample(s: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -345,7 +345,7 @@ fn portable_workspace_restores_edited_data_context_and_terrain_without_originals
     let recipient = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         source.path().join("app"),
     )
     .unwrap();
@@ -411,7 +411,7 @@ fn portable_workspace_restores_edited_data_context_and_terrain_without_originals
 #[test]
 fn legacy_project_seconds_migrate_and_invalid_scene_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
-    let mut value = serde_json::to_value(Project::new(chronoscope::demo::dataset())).unwrap();
+    let mut value = serde_json::to_value(Project::new(timescope::demo::dataset())).unwrap();
     value["version"] = json!(1);
     value["dataset"]["events"][0]["time"] = json!(expected("2026-10-13T08:15:00Z") + 59.);
     value.as_object_mut().unwrap().remove("scene");
@@ -442,7 +442,7 @@ fn zip_file(path: &Path, entries: Vec<(&str, Vec<u8>)>) {
 fn malformed_bundles_reject_traversal_unlisted_resources_and_future_versions() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("bad.chronoscope");
-    let manifest = serde_json::to_vec(&Project::new(chronoscope::demo::dataset())).unwrap();
+    let manifest = serde_json::to_vec(&Project::new(timescope::demo::dataset())).unwrap();
     zip_file(
         &p,
         vec![
@@ -468,7 +468,7 @@ fn malformed_bundles_reject_traversal_unlisted_resources_and_future_versions() {
 #[test]
 fn new_install_has_streets_and_fractional_edits_keep_mgrs_accuracy() {
     let prefs = Preferences::default();
-    assert_eq!(prefs.basemap, chronoscope::basemap::Basemap::Streets);
+    assert_eq!(prefs.basemap, timescope::basemap::Basemap::Streets);
     assert!(!prefs.map.enabled);
     assert!(prefs.map_layers.as_ref().is_some_and(Vec::is_empty));
     let dir = tempfile::tempdir().unwrap();
@@ -540,7 +540,7 @@ fn generic_headers_ambiguous_dates_and_clocks_are_detected_and_reviewable() {
 fn reopening_unchanged_bundles_reuses_extraction_and_json_keeps_external_terrain() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("app"),
     )
     .unwrap();

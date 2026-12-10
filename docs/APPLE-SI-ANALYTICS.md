@@ -37,7 +37,7 @@ Historical `docs/validation/apple-*` reports refer to earlier integrations. Deve
 For a real on-device check, launch a local debug build with a disposable `CHRONOSCOPE_DATA_DIR`, enable that profile's agent connection, then run:
 
 ```sh
-CHRONOSCOPE_CLI=target/debug/chronoscope python3 scripts/native_focused_ai_qa.py --data-dir .qa/focused-ai/native-profile
+CHRONOSCOPE_CLI=target/debug/timescope python3 scripts/native_focused_ai_qa.py --data-dir .qa/focused-ai/native-profile
 ```
 
 The script replaces the QA workspace with the bundled hurricane demo and synthetic analyst notes. It uses actual stdio MCP, Apple inference and native WebView captures, verifies additive apply/Undo, and drives busy/cancel states through `assist_ui`. Reports and PNGs are saved under `.qa/focused-ai/native/`. Use a dedicated QA profile, not personal data.

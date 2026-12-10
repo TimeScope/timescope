@@ -7,7 +7,7 @@ from native_mcp import read_rpc_messages
 import subprocess
 import tempfile
 
-CLI = os.environ.get('CHRONOSCOPE_CLI', str(Path(__file__).resolve().parents[1] / 'target/debug/chronoscope'))
+CLI = os.environ.get('CHRONOSCOPE_CLI', str(Path(__file__).resolve().parents[1] / 'target/debug/timescope'))
 
 
 def main():

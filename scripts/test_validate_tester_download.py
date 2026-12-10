@@ -47,7 +47,7 @@ class ValidatorTests(unittest.TestCase):
                 bundle([*names, added])
                 self.assertEqual(validator.notices(bundled, source)['files'], 3)
 
-    def windows_fixture(self, *, portable=False, machine=0x8664):
+    def windows_fixture(self, *, portable=False, machine=0x8664, product='timescope'):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name)
@@ -60,11 +60,11 @@ class ValidatorTests(unittest.TestCase):
         validator.struct.pack_into('<I', data, 0x3c, 64)
         data[64:68] = b'PE\0\0'
         validator.struct.pack_into('<H', data, 68, machine)
-        binary = installed / 'chronoscope-desktop.exe'
+        binary = installed / f'{product}-desktop.exe'
         binary.write_bytes(data)
         if portable:
             (root / binary.name).write_bytes(data)
-            (root / 'chronoscope.exe').write_bytes(b'inert separate console, never select')
+            (root / f'{product}.exe').write_bytes(b'inert separate console, never select')
         gui_hash = validator.digest(binary)
         evidence = {'gui_sha256': gui_hash, 'installer_gui_sha256': gui_hash,
                     'architecture': 'x86_64'}
@@ -92,7 +92,7 @@ class ValidatorTests(unittest.TestCase):
             validator.windows_gui(installed, root, evidence)
 
     def test_windows_original_portable_optional_receipt(self):
-        root, installed, binary, evidence = self.windows_fixture(portable=True)
+        root, installed, binary, evidence = self.windows_fixture(portable=True, product='chronoscope')
         del evidence['installer_gui_sha256']  # Original portable+CLI+installer format.
         self.assertEqual(validator.windows_gui(installed, root, evidence), binary)
         self.assertNotEqual(binary, root / binary.name)

@@ -15,7 +15,7 @@ const { server, connect, token } = startLocalServer(profile, {
     process.env.CHRONOSCOPE_CLI ||
     path.join(
       root,
-      "target/debug/chronoscope" + (process.platform === "win32" ? ".exe" : ""),
+      "target/debug/timescope" + (process.platform === "win32" ? ".exe" : ""),
     ),
   frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
 });

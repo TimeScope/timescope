@@ -1,18 +1,18 @@
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     model::Dataset,
     project::Project,
     wmts::TileService,
     wmts_auth::{IdentityKind, Profile},
 };
-use serde_json::json;
 
 #[test]
 fn nested_blob_origins_are_rejected_without_affecting_public_http_maps() {
     let dir = tempfile::tempdir().unwrap();
     let maps = TileService::new(dir.path().join("wmts-cache")).unwrap();
     let nested = format!("{}https://maps.example.test", "blob:".repeat(10_000));
-    assert!(chronoscope::wmts_auth::origin(&nested).is_err());
+    assert!(timescope::wmts_auth::origin(&nested).is_err());
     assert!(maps.auth.get(&nested).unwrap().is_none());
     assert!(maps
         .auth

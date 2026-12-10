@@ -39,6 +39,9 @@ class BuildAccelerationTests(unittest.TestCase):
             (dep/'library').write_bytes(b'x'*10)
             (dep/'chronoscope-private').write_bytes(b'x'*20)
             (dep/'libchronoscope-private.rlib').write_bytes(b'x'*20)
+            (dep/'timescope-desktop.exe').write_bytes(b'x'*20)
+            (dep/'libtimescope.rlib').write_bytes(b'x'*20)
+            self.assertEqual(cache.files(dep), [dep/'library'])
             with patch.object(cache,'locations',return_value=[('cargo-cache',dep)]):
                 self.assertEqual(cache.prepare(root/'staged',limit=9),0)
                 self.assertEqual(cache.prepare(root/'staged',limit=10),10)

@@ -1059,115 +1059,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chronoscope"
-version = "26.12.100"
-dependencies = [
- "accurate",
- "async-executor",
- "average",
- "axum",
- "base64 0.22.1",
- "calamine",
- "chrono",
- "clap",
- "csv",
- "directories",
- "eframe",
- "egui_extras",
- "futures-util",
- "geo",
- "geographiclib-rs",
- "geozero",
- "getrandom 0.3.4",
- "h3o",
- "image",
- "jsonschema",
- "keyring",
- "linfa",
- "linfa-clustering",
- "linfa-linear",
- "linfa-reduction",
- "mgrs-convert",
- "ndarray",
- "petgraph",
- "rand 0.8.6",
- "rand_xoshiro 0.6.0",
- "regex",
- "reqwest 0.12.28",
- "reqwest 0.13.5",
- "rfd 0.15.4",
- "rmcp",
- "roxmltree",
- "rusqlite",
- "rustfft",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "shapefile",
- "sse-stream",
- "statrs",
- "strsim",
- "sysinfo",
- "tempfile",
- "tiff",
- "tokio",
- "wkt",
- "zip",
-]
-
-[[package]]
-name = "chronoscope-apple-intents"
-version = "0.1.0"
-
-[[package]]
-name = "chronoscope-desktop"
-version = "26.12.100"
-dependencies = [
- "base64 0.22.1",
- "chronoscope",
- "chronoscope-apple-intents",
- "chronoscope-dock-icon",
- "chronoscope-window-capture",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
-]
-
-[[package]]
-name = "chronoscope-dock-icon"
-version = "0.1.0"
-dependencies = [
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
-]
-
-[[package]]
-name = "chronoscope-window-capture"
-version = "0.1.0"
-dependencies = [
- "block2 0.6.2",
- "cairo-rs",
- "gio",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "objc2-web-kit",
- "serde_json",
- "tauri",
- "tokio",
- "webkit2gtk",
- "webview2-com",
- "windows",
-]
-
-[[package]]
 name = "cipher"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7493,6 +7384,115 @@ checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
+]
+
+[[package]]
+name = "timescope"
+version = "26.12.100"
+dependencies = [
+ "accurate",
+ "async-executor",
+ "average",
+ "axum",
+ "base64 0.22.1",
+ "calamine",
+ "chrono",
+ "clap",
+ "csv",
+ "directories",
+ "eframe",
+ "egui_extras",
+ "futures-util",
+ "geo",
+ "geographiclib-rs",
+ "geozero",
+ "getrandom 0.3.4",
+ "h3o",
+ "image",
+ "jsonschema",
+ "keyring",
+ "linfa",
+ "linfa-clustering",
+ "linfa-linear",
+ "linfa-reduction",
+ "mgrs-convert",
+ "ndarray",
+ "petgraph",
+ "rand 0.8.6",
+ "rand_xoshiro 0.6.0",
+ "regex",
+ "reqwest 0.12.28",
+ "reqwest 0.13.5",
+ "rfd 0.15.4",
+ "rmcp",
+ "roxmltree",
+ "rusqlite",
+ "rustfft",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shapefile",
+ "sse-stream",
+ "statrs",
+ "strsim",
+ "sysinfo",
+ "tempfile",
+ "tiff",
+ "tokio",
+ "wkt",
+ "zip",
+]
+
+[[package]]
+name = "timescope-apple-intents"
+version = "0.1.0"
+
+[[package]]
+name = "timescope-desktop"
+version = "26.12.100"
+dependencies = [
+ "base64 0.22.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "timescope",
+ "timescope-apple-intents",
+ "timescope-dock-icon",
+ "timescope-window-capture",
+]
+
+[[package]]
+name = "timescope-dock-icon"
+version = "0.1.0"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "timescope-window-capture"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "cairo-rs",
+ "gio",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
+ "serde_json",
+ "tauri",
+ "tokio",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

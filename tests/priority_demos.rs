@@ -1,6 +1,6 @@
-use chronoscope::{demos, engine::Engine, project::Project};
 use serde_json::json;
 use std::path::{Path, PathBuf};
+use timescope::{demos, engine::Engine, project::Project};
 
 fn sample(filename: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -29,7 +29,7 @@ fn priority_sources_preserve_measurements_and_disable_journey_lines() {
         ),
     ] {
         let project =
-            chronoscope::project::load_with_resources(&sample(filename), dir.path()).unwrap();
+            timescope::project::load_with_resources(&sample(filename), dir.path()).unwrap();
         assert_eq!(project.dataset.events.len(), count);
         assert!(!project.provenance.is_empty());
         for view in &project.views {

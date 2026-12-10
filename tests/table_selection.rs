@@ -1,12 +1,12 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn exact_table_ranges_follow_sort_scope_and_cross_pages() {
     let d = tempfile::tempdir().unwrap();
     let mut events = vec![];
     for i in 0..140u64 {
-        let mut event = chronoscope::demo::dataset().events.remove(0);
+        let mut event = timescope::demo::dataset().events.remove(0);
         event.id = 9_007_199_254_740_993 + i;
         event.time = ((i as i64) * 60) as f64;
         event.source = if i % 2 == 0 { "A" } else { "B" }.into();
@@ -103,7 +103,7 @@ fn table_local_search_intersects_workspace_and_keeps_exact_ranges_and_cursors() 
     let dir = tempfile::tempdir().unwrap();
     let mut events = vec![];
     for i in 0..9u64 {
-        let mut event = chronoscope::demo::dataset().events.remove(0);
+        let mut event = timescope::demo::dataset().events.remove(0);
         event.id = i + 1;
         event.time = i as f64;
         event.source = "A".into();

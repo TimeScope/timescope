@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-CLI = Path(os.environ.get('CHRONOSCOPE_CLI', str(ROOT / 'target/debug' / ('chronoscope.exe' if os.name == 'nt' else 'chronoscope'))))
+CLI = Path(os.environ.get('CHRONOSCOPE_CLI', str(ROOT / 'target/debug' / ('timescope.exe' if os.name == 'nt' else 'timescope'))))
 PROJECT = ROOT / 'samples/atlantic-hurricanes-2021-2025-tracks.chronoscope'
 OUT = Path(os.environ.get('CHRONOSCOPE_QA_OUT', str(ROOT / '.qa/analytics')))
 OUT.mkdir(parents=True, exist_ok=True)

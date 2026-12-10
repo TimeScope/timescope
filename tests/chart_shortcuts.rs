@@ -1,8 +1,8 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 fn fixture(path: &std::path::Path, rows: &[(&str, f64, Option<f64>)]) -> Engine {
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     let events = rows
         .iter()
         .enumerate()
@@ -29,7 +29,7 @@ fn fixture(path: &std::path::Path, rows: &[(&str, f64, Option<f64>)]) -> Engine 
 }
 fn chart(e: &Engine, config: Value) -> Value {
     let v = e.invoke("chart_data", json!({"config":config})).unwrap();
-    chronoscope::schema::validate_output("chart_data", &v).unwrap();
+    timescope::schema::validate_output("chart_data", &v).unwrap();
     v
 }
 fn row(report: &Value, x: Value, series: Value) -> &Value {

@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, project::Project};
 #[test]
 fn import_commit_returns_its_new_identity_for_a_reviewed_queue() {
     let dir = tempfile::tempdir().unwrap();

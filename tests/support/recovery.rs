@@ -7,7 +7,7 @@ use std::{
 
 /// Wait for each reply, then kill the CLI with stdin still open to simulate a crash.
 pub(super) fn crash_demo_session(profile: &Path, commands: &[(&str, Value)]) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args(["--demo-data", "--data-dir"])
         .arg(profile)
         .arg("session")

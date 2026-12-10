@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import ts from "typescript-js";
 const out = qaPaths.data;
 const cli =
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/chronoscope");
+  process.env.CHRONOSCOPE_CLI || path.join(root, "target/release/timescope");
 fs.mkdirSync(out, { recursive: true });
 const report = { passed: false, checks: [], errors: [], publicRequests: 0 };
 const check = (name, evidence = {}) => recordCheck(report, { name, evidence });

@@ -1,5 +1,5 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, project::Project};
 
 #[test]
 fn retired_aligned_uav_demo_is_not_advertised_or_loadable() {

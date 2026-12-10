@@ -1,7 +1,7 @@
 #![cfg(not(feature = "experimental-browser-webmcp"))]
 
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn extension_bridge_is_unavailable_in_standard_builds() {
@@ -15,10 +15,10 @@ fn extension_bridge_is_unavailable_in_standard_builds() {
         "webmcp_stop",
         "webmcp_extension",
     ] {
-        assert!(chronoscope::command::Command::parse(name).is_none());
-        assert!(!chronoscope::schema::COMMANDS.contains(&name));
-        assert!(chronoscope::schema::command_schema(name).is_none());
-        assert!(!chronoscope::jobs::COMMANDS.contains(&name));
+        assert!(timescope::command::Command::parse(name).is_none());
+        assert!(!timescope::schema::COMMANDS.contains(&name));
+        assert!(timescope::schema::command_schema(name).is_none());
+        assert!(!timescope::jobs::COMMANDS.contains(&name));
         let args = if name == "webmcp_extension" {
             json!({"path": export})
         } else {

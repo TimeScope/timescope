@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn engine(path: &std::path::Path) -> Engine {
     Engine::new(Project::new(Dataset::default()), path.into()).unwrap()
 }
 fn connect(e: &Engine, path: &std::path::Path) {
-    e.invoke("client_connect",json!({"id":"child","name":"Separate workspace","config":{"transport":"stdio","command":env!("CARGO_BIN_EXE_chronoscope"),"arguments":["--demo-data","--data-dir",path.to_str().unwrap(),"mcp","--root",path.to_str().unwrap()]}})).unwrap();
+    e.invoke("client_connect",json!({"id":"child","name":"Separate workspace","config":{"transport":"stdio","command":env!("CARGO_BIN_EXE_timescope"),"arguments":["--demo-data","--data-dir",path.to_str().unwrap(),"mcp","--root",path.to_str().unwrap()]}})).unwrap();
 }
 fn tool(e: &Engine, name: &str) -> Value {
     e.invoke("client_tools", json!({"id":"child"})).unwrap()["tools"]
@@ -98,12 +98,12 @@ fn actual_stdio_server_discovery_grants_arguments_call_revocation_and_disconnect
 fn inbound_mcp_and_si_cannot_configure_connections_or_execute_ungranted_programs() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
-    let tools = chronoscope::mcp::tools();
+    let tools = timescope::mcp::tools();
     for name in ["client_connect", "client_grants", "client_disconnect"] {
         assert!(!tools
             .iter()
             .any(|t| t["name"] == format!("timescope_{name}")));
-        let reply=chronoscope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":format!("timescope_{name}"),"arguments":{}}})).unwrap();
+        let reply=timescope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":format!("timescope_{name}"),"arguments":{}}})).unwrap();
         assert!(reply.get("error").is_some());
     }
     assert!(e

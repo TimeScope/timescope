@@ -21,7 +21,7 @@ case "$MODE" in
 esac
 APP_BUNDLE="$TARGET_DIR/$PROFILE/bundle/macos/TimeScope.app"
 if [[ "$BUILD_ONLY" != true ]]; then
-  for task_pid in $(pgrep -f "^$APP_BUNDLE/Contents/MacOS/chronoscope-desktop$" || true); do kill "$task_pid"; done
+  for task_pid in $(pgrep -f "^$APP_BUNDLE/Contents/MacOS/(timescope|chronoscope)-desktop$" || true); do kill "$task_pid"; done
 fi
 if [[ ! -d frontend/node_modules ]]; then npm --prefix frontend ci; fi
 BEFORE_BUILD='{"build":{"beforeBuildCommand":"npm --prefix frontend run build -- --configLoader runner"}}'
@@ -40,7 +40,7 @@ npm run bundle -- "${BUILD_ARGS[@]}" -- --locked --timings
 python3 scripts/install_macos_app.py "$APP_BUNDLE"
 [[ "$BUILD_ONLY" == true ]] && exit 0
 case "$MODE" in
- --debug) exec lldb -- "$APP_BUNDLE/Contents/MacOS/chronoscope-desktop";;
+ --debug) exec lldb -- "$APP_BUNDLE/Contents/MacOS/timescope-desktop";;
  *)
    if [[ -n "${CHRONOSCOPE_DATA_DIR:-}" ]]; then
      /usr/bin/open -n --env "CHRONOSCOPE_DATA_DIR=$CHRONOSCOPE_DATA_DIR" "$APP_BUNDLE"
@@ -49,7 +49,7 @@ case "$MODE" in
    fi;;
 esac
 case "$MODE" in
- --verify) sleep 2; pgrep -f "^$APP_BUNDLE/Contents/MacOS/chronoscope-desktop$" >/dev/null;;
- --logs) exec /usr/bin/log stream --info --style compact --predicate 'process == "chronoscope-desktop"';;
+ --verify) sleep 2; pgrep -f "^$APP_BUNDLE/Contents/MacOS/timescope-desktop$" >/dev/null;;
+ --logs) exec /usr/bin/log stream --info --style compact --predicate 'process == "timescope-desktop"';;
  --telemetry) exec /usr/bin/log stream --info --style compact --predicate 'subsystem == "org.timescope.desktop"';;
 esac

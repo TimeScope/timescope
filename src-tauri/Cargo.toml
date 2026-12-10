@@ -1,28 +1,28 @@
 [package]
-name = "chronoscope-desktop"
+name = "timescope-desktop"
 version = "26.12.100"
 edition = "2021"
 rust-version = "1.96"
 license = "MIT"
 [features]
 default = ["custom-protocol"]
-apple-intents-qa = ["chronoscope-apple-intents/qa"]
+apple-intents-qa = ["timescope-apple-intents/qa"]
 custom-protocol = ["tauri/custom-protocol"]
-experimental-browser-webmcp = ["chronoscope/experimental-browser-webmcp"]
+experimental-browser-webmcp = ["timescope/experimental-browser-webmcp"]
 [build-dependencies]
 tauri-build = { version = "=2.8.0", features = [] }
 [dependencies]
 tauri = { version = "=2.13.0", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-chronoscope = { path = ".." }
-chronoscope-window-capture = { path = "window-capture" }
+timescope = { path = ".." }
+timescope-window-capture = { path = "window-capture" }
 serde_json = "1"
 base64 = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-chronoscope-dock-icon = { path = "dock-icon" }
-chronoscope-apple-intents = { path = "apple-intents" }
+timescope-dock-icon = { path = "dock-icon" }
+timescope-apple-intents = { path = "apple-intents" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri = { version = "=2.13.0", features = ["image-png"] }

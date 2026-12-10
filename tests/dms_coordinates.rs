@@ -1,9 +1,9 @@
 mod support;
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     coordinates::{self, Coordinate, CoordinateSystem},
     import::{self, Mapping, RawTable},
 };
-use serde_json::json;
 
 #[test]
 fn dms_parsing_formatting_and_axis_validation() {

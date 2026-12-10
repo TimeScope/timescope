@@ -1,11 +1,3 @@
-use chronoscope::{
-    engine::Engine,
-    geometry,
-    model::{Dataset, Filter, GeoBounds},
-    project::Project,
-    store::DataStore,
-    wmts::{self, AccessSettings, MapConfig},
-};
 use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
@@ -15,6 +7,14 @@ use std::{
         Arc,
     },
     time::{Duration, Instant},
+};
+use timescope::{
+    engine::Engine,
+    geometry,
+    model::{Dataset, Filter, GeoBounds},
+    project::Project,
+    store::DataStore,
+    wmts::{self, AccessSettings, MapConfig},
 };
 fn engine(dir: &std::path::Path) -> Engine {
     Engine::new(Project::new(Dataset::default()), dir.into()).unwrap()
@@ -139,7 +139,7 @@ fn geometry_filter_uses_exact_intersection_including_holes_not_just_envelopes() 
     let shapes = e
         .invoke("render_geometries", json!({"max_vertices":100}))
         .unwrap();
-    chronoscope::schema::validate_output("render_geometries", &shapes).unwrap();
+    timescope::schema::validate_output("render_geometries", &shapes).unwrap();
     assert_eq!(shapes["count"], 2);
     assert_eq!(
         shapes["features"][0]["shape"]["polygons"][0]
@@ -165,10 +165,10 @@ fn wkt_auto_values_edit_undo_exports_zip_and_sqlite_v2_and_v1_migration() {
         &path,
         &["POINT Z(-79 43 50)", "LINESTRING(-79 43,-78.99 43.01)"],
     );
-    let mut raw = chronoscope::import::read_file(&path, 0).unwrap();
+    let mut raw = timescope::import::read_file(&path, 0).unwrap();
     raw.tables[0].headers[2] = "unexpected geometry name".into();
     assert_eq!(
-        chronoscope::import::Mapping::detect(&raw.tables[0])
+        timescope::import::Mapping::detect(&raw.tables[0])
             .mapping
             .geometry_wkt,
         Some(2)
@@ -194,7 +194,7 @@ fn wkt_auto_values_edit_undo_exports_zip_and_sqlite_v2_and_v1_migration() {
         "zip_v7"
     );
     assert_eq!(
-        chronoscope::project::load_with_resources(&saved, dir.path())
+        timescope::project::load_with_resources(&saved, dir.path())
             .unwrap()
             .version,
         7
@@ -206,7 +206,7 @@ fn wkt_auto_values_edit_undo_exports_zip_and_sqlite_v2_and_v1_migration() {
     );
     let export = dir.path().join("export.csv");
     e.invoke("export", json!({"path":export})).unwrap();
-    let reader = chronoscope::import::read_file(&export, 0).unwrap();
+    let reader = timescope::import::read_file(&export, 0).unwrap();
     assert!(reader.tables[0].headers.iter().any(|h| h == "geometry_wkt"));
     assert!(reader.tables[0].rows[0]
         .iter()

@@ -1,11 +1,11 @@
 // Adapted CPU benchmark from the OpenClaw evidence bundle for the current API.
 // No GPU, public network or private host telemetry.
-use chronoscope::{
+use serde_json::{json, Value};
+use std::{io::Write, time::Instant};
+use timescope::{
     engine::Engine, import::Mapping, model::*, project::Project, store::DataStore,
     stream_import::PendingImport,
 };
-use serde_json::{json, Value};
-use std::{io::Write, time::Instant};
 fn timed<T>(m: &mut serde_json::Map<String, Value>, k: &str, f: impl FnOnce() -> T) -> T {
     let t = Instant::now();
     let v = f();

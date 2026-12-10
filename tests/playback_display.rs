@@ -1,14 +1,14 @@
 mod support;
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     project::{Project, SceneState},
 };
-use serde_json::json;
 #[test]
 fn zero_height_and_fade_choice_roundtrip_through_engine_views_and_workspace() {
     let dir = tempfile::tempdir().unwrap();
     let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("profile"),
     )
     .unwrap();
@@ -54,28 +54,28 @@ fn legacy_scenes_default_to_fading_and_height_validation_stays_bounded() {
 
 #[test]
 fn agent_playback_configuration_exposes_fade() {
-    let schema = chronoscope::schema::command_schema("view_playback").unwrap();
+    let schema = timescope::schema::command_schema("view_playback").unwrap();
     let text = serde_json::to_string(&schema).unwrap();
     assert!(text.contains("fade"));
     assert!(text.contains("fade_amount"));
     assert_eq!(
-        chronoscope::schema::domain_output_schema("view_playback")["properties"]["fade"]["type"],
+        timescope::schema::domain_output_schema("view_playback")["properties"]["fade"]["type"],
         "boolean"
     );
-    assert!(chronoscope::schema::validate(
+    assert!(timescope::schema::validate(
         "view_playback",
         &json!({"action":"configure","fade":false})
     )
     .is_ok());
     for amount in [0, 1, 50, 100] {
-        assert!(chronoscope::schema::validate(
+        assert!(timescope::schema::validate(
             "view_playback",
             &json!({"action":"configure","fade_amount":amount})
         )
         .is_ok());
     }
     for amount in [json!(-1), json!(101), json!(0.5), json!("50")] {
-        assert!(chronoscope::schema::validate(
+        assert!(timescope::schema::validate(
             "view_playback",
             &json!({"action":"configure","fade_amount":amount})
         )
@@ -87,7 +87,7 @@ fn agent_playback_configuration_exposes_fade() {
 fn fade_amount_roundtrips_saved_views_and_legacy_controls_without_changing_events() {
     let dir = tempfile::tempdir().unwrap();
     let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("profile"),
     )
     .unwrap();
@@ -130,7 +130,7 @@ fn fade_amount_roundtrips_saved_views_and_legacy_controls_without_changing_event
 
 #[test]
 fn display_preferences_default_to_system_and_preserve_explicit_legacy_choices() {
-    use chronoscope::engine::Preferences;
+    use timescope::engine::Preferences;
     let defaults = Preferences::default();
     assert_eq!(defaults.theme, "system");
     assert_eq!(defaults.date_format, "system");

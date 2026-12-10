@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory(prefix='chronoscope-display-bench-') as d:
  with csv.open('w') as f:
   f.write('entity,timestamp,latitude,longitude,value\n')
   for i in range(a.rows):f.write(f'Track {i%16},2026-10-14T{(i//60)%24:02}:{i%60:02}Z,{43.2+(i*17%2000)/100000},{-79.99+(i*31%4000)/100000},{i%20}\n')
- proc=subprocess.Popen([str(root/'target/debug/chronoscope'),'--data-dir',str(d/'state'),'session'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+ proc=subprocess.Popen([str(root/'target/debug/timescope'),'--data-dir',str(d/'state'),'session'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
  records=[]
  def call(c,args={}):
   t=time.monotonic();proc.stdin.write(json.dumps({'id':1,'command':c,'args':args})+'\n');proc.stdin.flush();line=proc.stdout.readline();v=json.loads(line)

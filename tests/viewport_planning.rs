@@ -1,9 +1,9 @@
-use chronoscope::{
+use std::collections::BTreeSet;
+use timescope::{
     display::{DensityShape, DisplayOptions, GridRequest},
     model::*,
     store::DataStore,
 };
-use std::collections::BTreeSet;
 
 #[test]
 fn adaptive_point_viewports_match_indexed_queries() {
@@ -18,7 +18,7 @@ fn mixed_geometry_viewports_preserve_indexed_intersections() {
 fn check_viewports(with_geometry: bool) {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let mut events = (0..240)
         .map(|i| {
             let mut e = template.clone();
@@ -194,7 +194,7 @@ fn check_viewports(with_geometry: bool) {
 fn h3_density_matches_reference_index_and_retains_pentagons() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let pentagon = h3o::Resolution::Two.pentagons().next().unwrap();
     let center = h3o::LatLng::from(pentagon);
     let points = [

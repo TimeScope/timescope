@@ -1,8 +1,8 @@
 //! Source-backed regression probes produced by validate_balanced_source.py.
 //! Synthetic archive tests live in a separate process in balanced_terrain.rs.
-use chronoscope::balanced_terrain::BalancedTerrain;
 use serde_json::Value;
 use std::path::Path;
+use timescope::balanced_terrain::BalancedTerrain;
 
 #[test]
 fn real_pack_matches_independent_source_probes_and_all_overview_registrations() {

@@ -1,4 +1,4 @@
-use chronoscope::{engine::Engine,model::*,project::Project,store::DataStore,stream_import::PendingImport,import::Mapping};
+use timescope::{engine::Engine,model::*,project::Project,store::DataStore,stream_import::PendingImport,import::Mapping};
 use serde_json::{json,Value}; use std::{io::Write,time::Instant};
 fn timed<T>(m:&mut serde_json::Map<String,Value>,k:&str,f:impl FnOnce()->T)->T {let t=Instant::now();let v=f();m.insert(k.into(),json!(t.elapsed().as_secs_f64()));v}
 fn main(){let args:Vec<_>=std::env::args().collect();let n:usize=args[1].parse().unwrap();let root=std::path::PathBuf::from(&args[2]);std::fs::create_dir_all(&root).unwrap();let d=tempfile::tempdir_in(&root).unwrap();let csv=root.join(format!("fixture-{n}.csv"));if !csv.exists(){let mut f=std::io::BufWriter::new(std::fs::File::create(&csv).unwrap());writeln!(f,"entity,timestamp,latitude,longitude,category,value,label").unwrap();for i in 0..n{writeln!(f,"Track {},{},{:.6},{:.6},Class {},{},Evidence {} {}",i%100,1735689600+i as i64*60,35.+(i%1000) as f64/10000.,-120.+(i/1000%1000) as f64/10000.,i%5,i%10000,i,"x".repeat(80)).unwrap();}}

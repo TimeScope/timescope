@@ -25,7 +25,7 @@ Flattened CSV SHA-256: `d75137871bdb3da1159060a1d79b0c20e13b91e3841dc507d3cc6252
 Use the fixed checked-in CSV, since a fresh API response may be revised. This imports through the real CLI, embeds provenance and the heat-map settings, then reopens the project to verify it:
 
 ```sh
-python3 scripts/prepare_crime_hotspots.py --cli /absolute/path/to/chronoscope-desktop
+python3 scripts/prepare_crime_hotspots.py --cli /absolute/path/to/timescope-desktop
 ```
 
 The native gallery capture script loads the project through its disposable profile’s default exchange folder. The scene uses count weights, a 28-pixel smoothing radius, all 4,053 records and no tracks or stems. The camera is centered at 51.515°N, 0.13°W with an 8,500-metre map width.

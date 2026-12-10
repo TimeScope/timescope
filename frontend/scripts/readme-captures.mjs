@@ -20,7 +20,7 @@ const token = randomBytes(32).toString("hex");
 const tokenFile = path.join(work, "token");
 fs.writeFileSync(tokenFile, token, { mode: 0o600 });
 const engine = spawn(
-  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
+  process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/timescope"),
   [
     "--data-dir",
     path.join(work, "profile"),

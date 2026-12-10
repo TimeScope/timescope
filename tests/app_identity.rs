@@ -1,6 +1,6 @@
-use chronoscope::{agent, engine::Engine, platform, project::Project};
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Command, sync::Arc};
+use timescope::{agent, engine::Engine, platform, project::Project};
 
 #[test]
 fn cli_version_uses_the_timescope_product_command_name() {
@@ -21,19 +21,19 @@ fn timescope_registration_preserves_the_legacy_profile_and_documents() {
         .map(|d| PathBuf::from(d.data_local_dir()))
         .unwrap_or_else(|| PathBuf::from(".chronoscope"));
     assert_eq!(platform::PRODUCT_NAME, "TimeScope");
-    let profile = chronoscope::engine::default_data_dir();
+    let profile = timescope::engine::default_data_dir();
     assert_eq!(profile, expected);
     if let Some(documents) =
         directories::UserDirs::new().and_then(|d| d.document_dir().map(PathBuf::from))
     {
         assert_eq!(
-            chronoscope::platform::autosave_directory(&profile),
+            timescope::platform::autosave_directory(&profile),
             documents.join("Chronoscope/Autosaved")
         );
     }
     let custom = tempfile::tempdir().unwrap();
     assert_eq!(
-        chronoscope::platform::autosave_directory(custom.path()),
+        timescope::platform::autosave_directory(custom.path()),
         custom.path().join("Documents/Autosaved")
     );
     let config = agent::access::config_for_data(
@@ -54,14 +54,14 @@ fn explicit_profiles_attach_to_their_own_live_engine() {
     let second_data = root.path().join("second profile");
     let original = Arc::new(
         Engine::new(
-            Project::new(chronoscope::demo::dataset()),
+            Project::new(timescope::demo::dataset()),
             original_data.clone(),
         )
         .unwrap(),
     );
     let second = Arc::new(
         Engine::new(
-            Project::new(chronoscope::demo::dataset()),
+            Project::new(timescope::demo::dataset()),
             second_data.clone(),
         )
         .unwrap(),
@@ -111,12 +111,12 @@ fn explicit_profiles_attach_to_their_own_live_engine() {
 #[test]
 fn rebranded_workspace_extension_and_legacy_extension_round_trip() {
     let root = tempfile::tempdir().unwrap();
-    let original = Project::new(chronoscope::demo::dataset());
+    let original = Project::new(timescope::demo::dataset());
     let engine = Engine::new(Project::empty(), root.path().join("profile")).unwrap();
 
     for extension in ["timescope", "chronoscope"] {
         let path = root.path().join(format!("study.{extension}"));
-        chronoscope::project::save(&path, &original).unwrap();
+        timescope::project::save(&path, &original).unwrap();
         let archive = std::fs::read(&path).unwrap();
         assert!(archive.starts_with(b"PK"));
         let probe = engine.invoke("file_probe", json!({"path": path})).unwrap();

@@ -4,7 +4,6 @@ mod icon_appearance;
 mod si_window;
 mod table_window;
 mod window_capture;
-use chronoscope::engine::Engine;
 use serde_json::Value;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -12,20 +11,21 @@ use std::sync::{
 };
 use tauri::Manager;
 use tauri::{Emitter, State};
+use timescope::engine::Engine;
 #[tauri::command]
 async fn dispatch(
     engine: State<'_, Arc<Engine>>,
     command: String,
     args: Value,
-) -> Result<Value, chronoscope::error::EngineError> {
+) -> Result<Value, timescope::error::EngineError> {
     let engine = engine.inner().clone();
-    let command = chronoscope::command::Command::parse(&command).ok_or_else(|| {
-        chronoscope::error::EngineError::from("INVALID_ARGUMENT: unknown command".to_string())
+    let command = timescope::command::Command::parse(&command).ok_or_else(|| {
+        timescope::error::EngineError::from("INVALID_ARGUMENT: unknown command".to_string())
     })?;
     tauri::async_runtime::spawn_blocking(move || engine.invoke_typed(command, args))
         .await
         .map_err(|e| {
-            chronoscope::error::EngineError::from(format!("OPERATION_FAILED: worker failed ({e})"))
+            timescope::error::EngineError::from(format!("OPERATION_FAILED: worker failed ({e})"))
         })?
 }
 #[tauri::command]
@@ -89,7 +89,7 @@ fn desktop_close_ready(window: tauri::WebviewWindow, close: State<'_, CloseState
     }
 }
 struct AgentState {
-    running: Arc<Mutex<Option<chronoscope::agent::RunningAgent>>>,
+    running: Arc<Mutex<Option<timescope::agent::RunningAgent>>>,
     ready: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 }
@@ -106,19 +106,16 @@ fn agent_access(
     root: Option<String>,
     enabled: bool,
 ) -> Result<Value, String> {
-    let settings = chronoscope::agent::access::write_settings(
-        &engine.data_dir,
-        enabled,
-        root.map(Into::into),
-    )?;
+    let settings =
+        timescope::agent::access::write_settings(&engine.data_dir, enabled, root.map(Into::into))?;
     let mut current = state
         .running
         .lock()
         .map_err(|_| "Agent state unavailable")?;
     if state.ready.load(Ordering::Acquire) && !state.stop.load(Ordering::Acquire) {
-        chronoscope::agent::access::reconcile(engine.inner(), &mut current, &settings)?;
+        timescope::agent::access::reconcile(engine.inner(), &mut current, &settings)?;
     }
-    Ok(chronoscope::agent::access::live_status(
+    Ok(timescope::agent::access::live_status(
         current.as_ref(),
         &std::env::current_exe().map_err(|e| e.to_string())?,
         &engine.data_dir,
@@ -133,7 +130,7 @@ fn agent_status(
         .running
         .lock()
         .map_err(|_| "Agent state unavailable")?;
-    Ok(chronoscope::agent::access::live_status(
+    Ok(timescope::agent::access::live_status(
         current.as_ref(),
         &std::env::current_exe().map_err(|e| e.to_string())?,
         &engine.data_dir,
@@ -145,14 +142,12 @@ fn main() {
     if let Ok(directory) =
         tauri::utils::platform::resource_dir(context.package_info(), &tauri::utils::Env::default())
     {
-        chronoscope::balanced_terrain::set_resource_path(
-            directory.join("terrain/balanced.cterrain"),
-        );
+        timescope::balanced_terrain::set_resource_path(directory.join("terrain/balanced.cterrain"));
     }
     // The bundled executable is also the CLI/MCP launcher. Finder's legacy
     // process-serial argument is not a CLI request.
     if std::env::args().skip(1).any(|a| !a.starts_with("-psn_")) {
-        chronoscope::cli::main();
+        timescope::cli::main();
         return;
     }
     let running = Arc::new(Mutex::new(None));
@@ -160,8 +155,8 @@ fn main() {
     let stop = Arc::new(AtomicBool::new(false));
     let engine = Arc::new(
         Engine::new(
-            chronoscope::project::Project::empty(),
-            chronoscope::platform::prepare_default_profile()
+            timescope::project::Project::empty(),
+            timescope::platform::prepare_default_profile()
                 .expect("TimeScope profile migration failed"),
         )
         .expect("User data directory must be writable"),
@@ -183,7 +178,7 @@ fn main() {
             if let Ok(mut current) = poll_running.lock() {
                 // Publish the connection only when the main WebView can handle requests.
                 if poll_ready.load(Ordering::Acquire) && !poll_stop.load(Ordering::Acquire) {
-                    let _ = chronoscope::agent::access::refresh(&poll_engine, &mut current);
+                    let _ = timescope::agent::access::refresh(&poll_engine, &mut current);
                 }
             }
             std::thread::sleep(std::time::Duration::from_millis(400));
@@ -268,17 +263,17 @@ fn main() {
             if let Some(main) = app.get_webview_window("main") {
                 main.set_title(&format!(
                     "{} {}",
-                    chronoscope::platform::PRODUCT_NAME,
+                    timescope::platform::PRODUCT_NAME,
                     app.package_info().version
                 ))?;
             }
             #[cfg(target_os = "macos")]
             {
                 let close_handle = app.handle().clone();
-                chronoscope_dock_icon::install_quit_guard(move || request_app_close(&close_handle))
+                timescope_dock_icon::install_quit_guard(move || request_app_close(&close_handle))
                     .map_err(std::io::Error::other)?;
                 let intent_engine = engine.clone();
-                chronoscope_apple_intents::install(Arc::new(move |input| {
+                timescope_apple_intents::install(Arc::new(move |input| {
                     let result = (|| -> Result<Value, String> {
                         let request: Value =
                             serde_json::from_str(input).map_err(|_| "Invalid intent request")?;

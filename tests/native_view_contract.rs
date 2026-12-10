@@ -1,9 +1,9 @@
-use chronoscope::{
+use serde_json::{json, Value};
+use std::sync::Arc;
+use timescope::{
     engine::{Engine, HardwareAcceleration, NativeViewBackend, NativeViewHost},
     project::Project,
 };
-use serde_json::{json, Value};
-use std::sync::Arc;
 
 fn status(renderer: &str, backend: &str, acceleration: &str) -> Value {
     json!({"revision":1,"renderer":renderer,"backend":backend,"webgpu_api_available":false,
@@ -29,16 +29,16 @@ fn setup() -> (tempfile::TempDir, Arc<Engine>) {
 #[test]
 fn correlated_receipts_accept_old_cesium_and_explicit_native_backends() {
     for command in ["view_status", "view_navigate"] {
-        chronoscope::schema::validate_output(command, &status("cesium", "WebGL2", "unknown"))
+        timescope::schema::validate_output(command, &status("cesium", "WebGL2", "unknown"))
             .unwrap();
         let mut versioned = status("cesium", "WebGL2", "unknown");
         versioned["renderer_version"] = json!("1.148.1");
-        chronoscope::schema::validate_output(command, &versioned).unwrap();
+        timescope::schema::validate_output(command, &versioned).unwrap();
         versioned["renderer_version"] = json!(148);
-        assert!(chronoscope::schema::validate_output(command, &versioned).is_err());
+        assert!(timescope::schema::validate_output(command, &versioned).is_err());
         for backend in ["Metal", "Vulkan", "Dx12"] {
             for acceleration in ["unknown", "hardware", "software"] {
-                chronoscope::schema::validate_output(
+                timescope::schema::validate_output(
                     command,
                     &status("wgpu-native", backend, acceleration),
                 )
@@ -56,7 +56,7 @@ fn correlated_receipts_accept_old_cesium_and_explicit_native_backends() {
             ("other", "Metal", "hardware"),
         ] {
             assert!(
-                chronoscope::schema::validate_output(
+                timescope::schema::validate_output(
                     command,
                     &status(renderer, backend, acceleration)
                 )
@@ -66,10 +66,10 @@ fn correlated_receipts_accept_old_cesium_and_explicit_native_backends() {
         }
         let mut missing = status("wgpu-native", "Vulkan", "software");
         missing.as_object_mut().unwrap().remove("viewport");
-        assert!(chronoscope::schema::validate_output(command, &missing).is_err());
+        assert!(timescope::schema::validate_output(command, &missing).is_err());
         let mut malformed = status("wgpu-native", "Metal", "hardware");
         malformed["loading"]["gis"] = json!(-1);
-        assert!(chronoscope::schema::validate_output(command, &malformed).is_err());
+        assert!(timescope::schema::validate_output(command, &malformed).is_err());
     }
 }
 #[test]
@@ -85,7 +85,7 @@ fn saved_scene_contract_is_not_relabelled_or_relaxed_by_native_receipts() {
     assert_eq!(before, engine.invoke("snapshot", json!({})).unwrap());
     let mut receipt = status("wgpu-native", "Metal", "hardware");
     receipt["scene"]["renderer"] = json!("wgpu-native");
-    assert!(chronoscope::schema::validate_output("view_status", &receipt).is_err());
+    assert!(timescope::schema::validate_output("view_status", &receipt).is_err());
 }
 #[test]
 fn runtime_descriptor_changes_capabilities_not_document_revision_history_or_dirty_state() {
@@ -177,7 +177,7 @@ fn native_desktop_request_response_is_validated_without_holding_workspace_gate()
     ] {
         let result = engine.invoke(command, args).unwrap();
         assert_eq!(result["renderer"], "wgpu-native");
-        chronoscope::schema::validate_output(command, &result).unwrap();
+        timescope::schema::validate_output(command, &result).unwrap();
     }
     let callback = Arc::downgrade(&engine);
     engine.set_observer(Arc::new(move |event| {
@@ -191,7 +191,7 @@ fn mcp_discovery_is_renderer_neutral_and_native_capability_resource_is_truthful(
     let (dir, engine) = setup();
     engine.set_native_view_host(Some(native_host())).unwrap();
     let invoke = |method: &str, params: Value| {
-        chronoscope::mcp::handle(
+        timescope::mcp::handle(
             &engine,
             dir.path(),
             json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}),
@@ -234,16 +234,16 @@ fn mcp_discovery_is_renderer_neutral_and_native_capability_resource_is_truthful(
 #[test]
 fn legacy_cesium_acceleration_stays_unknown_while_native_can_report_actual_device_type() {
     for command in ["view_status", "view_navigate"] {
-        chronoscope::schema::validate_output(command, &status("cesium", "WebGL2", "unknown"))
+        timescope::schema::validate_output(command, &status("cesium", "WebGL2", "unknown"))
             .unwrap();
         for acceleration in ["hardware", "software"] {
-            assert!(chronoscope::schema::validate_output(
+            assert!(timescope::schema::validate_output(
                 command,
                 &status("cesium", "WebGL2", acceleration)
             )
             .is_err());
             for backend in ["Metal", "Vulkan", "Dx12"] {
-                chronoscope::schema::validate_output(
+                timescope::schema::validate_output(
                     command,
                     &status("wgpu-native", backend, acceleration),
                 )

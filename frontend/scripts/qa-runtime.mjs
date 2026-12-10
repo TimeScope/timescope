@@ -75,7 +75,7 @@ export function startLocalServer(
     demo = false,
     tokenFile = path.join(dataDir, "token"),
     cli = process.env.CHRONOSCOPE_CLI ||
-      path.join(root, "target/debug/chronoscope"),
+      path.join(root, "target/debug/timescope"),
     frontend = path.join(root, "frontend/dist"),
     project,
     cwd,

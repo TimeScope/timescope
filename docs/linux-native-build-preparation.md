@@ -120,7 +120,7 @@ python scripts/verify_linux_binary_provenance.py \
   --patchelf /absolute/path/to/reviewed-patchelf \
   --patchelf-sha256 EXPECTED_PATCHELF_SHA256 \
   --apprun /absolute/path/to/reviewed-bundler-AppRun \
-  --built-gui /absolute/path/to/final/chronoscope-desktop \
+  --built-gui /absolute/path/to/final/timescope-desktop \
   --output /absolute/path/to/new-replay-evidence
 ```
 

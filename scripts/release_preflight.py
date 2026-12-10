@@ -52,7 +52,7 @@ def check_metadata(root=ROOT, for_release=False):
     versions['frontend/package-lock.json:packages/root'] = lock['packages']['']['version']
     with (root/'Cargo.lock').open('rb') as lockfile:
         packages = tomllib.load(lockfile).get('package', [])
-    for name in ['chronoscope', 'chronoscope-desktop']:
+    for name in ['timescope', 'timescope-desktop']:
         matches = [package.get('version') for package in packages if package.get('name') == name]
         if len(matches) != 1:
             raise ValueError(f'Cargo.lock must contain one {name} package')

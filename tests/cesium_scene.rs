@@ -1,9 +1,9 @@
-use chronoscope::{
+use serde_json::{json, Value};
+use timescope::{
     engine::Engine,
     model::Dataset,
     project::{Project, SceneState},
 };
-use serde_json::{json, Value};
 fn camera() -> Value {
     json!({"renderer":"cesium","mode":"globe","cesium_camera":{"position":[12756274.,0.,0.],"direction":[-1.,0.,0.],"up":[0.,0.,1.]}})
 }
@@ -11,7 +11,7 @@ fn camera() -> Value {
 #[test]
 fn calendar_is_removed_from_commands_but_saved_workspaces_migrate() {
     let dir = tempfile::tempdir().unwrap();
-    let mut project = Project::new(chronoscope::demo::dataset());
+    let mut project = Project::new(timescope::demo::dataset());
     project.selected.insert(project.dataset.events[0].id);
     let mut legacy = serde_json::to_value(&project).unwrap();
     let mut scene = camera();
@@ -30,7 +30,7 @@ fn calendar_is_removed_from_commands_but_saved_workspaces_migrate() {
     }]);
     let path = dir.path().join("legacy.chrono.json");
     std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
-    let migrated = chronoscope::project::load(&path).unwrap();
+    let migrated = timescope::project::load(&path).unwrap();
     assert_eq!(
         serde_json::to_value(&migrated.dataset).unwrap(),
         legacy["dataset"]
@@ -61,7 +61,7 @@ fn calendar_is_removed_from_commands_but_saved_workspaces_migrate() {
         .is_err());
     // SQLite workspaces and recovery metadata decode the same Project fields.
     let sqlite = dir.path().join("legacy.chronoscope");
-    let mut store = chronoscope::store::DataStore::new(&dir.path().join("sqlite-source")).unwrap();
+    let mut store = timescope::store::DataStore::new(&dir.path().join("sqlite-source")).unwrap();
     store.load_events(project.dataset.events.clone()).unwrap();
     store.save_as(&sqlite, &project).unwrap();
     let db = rusqlite::Connection::open(&sqlite).unwrap();
@@ -91,7 +91,7 @@ fn calendar_is_removed_from_commands_but_saved_workspaces_migrate() {
 fn cesium_camera_roundtrips_without_becoming_event_coordinates() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("profile"),
     )
     .unwrap();
@@ -214,7 +214,7 @@ fn geographic_cesium_summary_retains_polar_events_in_flat_modes() {
 fn globe_time_is_optional_portable_agent_state_without_changing_source_events() {
     let dir = tempfile::tempdir().unwrap();
     let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("profile"),
     )
     .unwrap();
@@ -301,7 +301,7 @@ fn globe_time_clusters_retain_time_slabs_and_ground_effects_stay_flat() {
 fn independent_and_synced_navigation_roundtrip_and_validate() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("profile"),
     )
     .unwrap();

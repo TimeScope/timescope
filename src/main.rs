@@ -1,3 +1,3 @@
 fn main() {
-    chronoscope::cli::main();
+    timescope::cli::main();
 }

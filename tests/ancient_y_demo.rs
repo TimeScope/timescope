@@ -1,5 +1,5 @@
-use chronoscope::{demos, engine::Engine, project::Project};
 use serde_json::json;
+use timescope::{demos, engine::Engine, project::Project};
 
 #[test]
 fn ancient_y_keeps_source_evidence_without_lineage_specific_views() {

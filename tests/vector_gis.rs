@@ -1,7 +1,7 @@
 //! End-to-end imports using independently generated binary fixtures.
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use timescope::{engine::Engine, project::Project};
 
 fn sample(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -15,7 +15,7 @@ fn invoke(e: &Engine, command: &str, args: Value) -> Value {
     let result = e
         .invoke(command, args)
         .unwrap_or_else(|err| panic!("{command}: {err}"));
-    chronoscope::schema::validate_output(command, &result).unwrap();
+    timescope::schema::validate_output(command, &result).unwrap();
     result
 }
 fn copy_sources(root: &Path) {
@@ -64,12 +64,12 @@ fn shapefile_points_lines_holes_multipart_and_multipoints_load_with_attributes()
         assert_eq!(rows["rows"][0]["properties"]["date"], "2026-01-01");
         let wkt = rows["rows"][0]["geometry_wkt"].as_str().unwrap();
         if name == "zones.shp" {
-            let shape = chronoscope::geometry::parse(wkt).unwrap();
+            let shape = timescope::geometry::parse(wkt).unwrap();
             assert_eq!(shape.polygons[0].len(), 2);
         }
         if name == "lines.shp" {
             assert_eq!(
-                chronoscope::geometry::parse(rows["rows"][1]["geometry_wkt"].as_str().unwrap())
+                timescope::geometry::parse(rows["rows"][1]["geometry_wkt"].as_str().unwrap())
                     .unwrap()
                     .lines
                     .len(),
@@ -127,7 +127,7 @@ fn geopackage_combines_vector_tables_preserving_layer_names_exact_ids_and_null_g
         .find(|r| r["properties"]["source_layer"] == "zones")
         .unwrap();
     assert_eq!(
-        chronoscope::geometry::parse(zones["geometry_wkt"].as_str().unwrap())
+        timescope::geometry::parse(zones["geometry_wkt"].as_str().unwrap())
             .unwrap()
             .polygons[0]
             .len(),

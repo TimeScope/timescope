@@ -1,6 +1,6 @@
 mod support;
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, project::Project};
 
 #[test]
 fn c01_cancelled_read_preserves_context_and_selection_cache() {
@@ -12,8 +12,8 @@ fn c01_cancelled_read_preserves_context_and_selection_cache() {
         .invoke("save_group", json!({"name":"evidence"}))
         .unwrap();
     let before = engine.invoke("snapshot", json!({})).unwrap();
-    let cancelled = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let cancelled = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled: Arc::new(AtomicBool::new(true)),
             progress: None,
             scope: None,
@@ -32,7 +32,7 @@ fn c01_cancelled_read_preserves_context_and_selection_cache() {
 
 #[test]
 fn c02_raw_rows_reserve_unique_ids_across_rejects_and_flush_boundaries() {
-    use chronoscope::{import::Mapping, store::DataStore, stream_import::PendingImport};
+    use timescope::{import::Mapping, store::DataStore, stream_import::PendingImport};
     for rejected in [
         vec![0],
         vec![999],
@@ -73,7 +73,7 @@ fn c02_raw_rows_reserve_unique_ids_across_rejects_and_flush_boundaries() {
 
 #[test]
 fn c02_id_capacity_checks_the_last_consumed_row_without_wrapping() {
-    use chronoscope::import::{convert, Mapping, RawTable};
+    use timescope::import::{convert, Mapping, RawTable};
     let mut table = RawTable {
         sheet: "test".into(),
         headers: vec!["time".into()],
@@ -92,7 +92,7 @@ fn c02_id_capacity_checks_the_last_consumed_row_without_wrapping() {
 
 #[test]
 fn c24a_invalid_numeric_attribute_comparisons_have_no_dangling_bindings() {
-    use chronoscope::model::{Filter, Operator, Predicate};
+    use timescope::model::{Filter, Operator, Predicate};
     let dir = tempfile::tempdir().unwrap();
     let engine = support::demo_engine(dir.path());
     for value in ["", "banana", "NaN", "inf", " 10 "] {
@@ -137,8 +137,8 @@ fn c24a_invalid_numeric_attribute_comparisons_have_no_dangling_bindings() {
 #[test]
 fn c24b_all_predicates_match_canonical_signed_zero_and_attribute_text() {
     let d = tempfile::tempdir().unwrap();
-    let mut s = chronoscope::store::DataStore::new(d.path()).unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut s = timescope::store::DataStore::new(d.path()).unwrap();
+    let mut events = timescope::demo::dataset().events;
     for (i, e) in events.iter_mut().enumerate() {
         e.category = if i % 2 == 0 { "Évidence" } else { "" }.into();
         e.value = match i % 4 {
@@ -164,12 +164,12 @@ fn c24b_all_predicates_match_canonical_signed_zero_and_attribute_text() {
         "attribute:number",
     ] {
         for op in [
-            chronoscope::model::Operator::Equals,
-            chronoscope::model::Operator::NotEquals,
-            chronoscope::model::Operator::Greater,
-            chronoscope::model::Operator::Less,
-            chronoscope::model::Operator::Contains,
-            chronoscope::model::Operator::IsEmpty,
+            timescope::model::Operator::Equals,
+            timescope::model::Operator::NotEquals,
+            timescope::model::Operator::Greater,
+            timescope::model::Operator::Less,
+            timescope::model::Operator::Contains,
+            timescope::model::Operator::IsEmpty,
         ] {
             for value in [
                 "",
@@ -182,8 +182,8 @@ fn c24b_all_predicates_match_canonical_signed_zero_and_attribute_text() {
                 "-0",
                 "-2.5",
             ] {
-                let f = chronoscope::model::Filter {
-                    predicates: vec![chronoscope::model::Predicate {
+                let f = timescope::model::Filter {
+                    predicates: vec![timescope::model::Predicate {
                         field: field.into(),
                         op: op.clone(),
                         value: value.into(),
@@ -205,20 +205,20 @@ fn c24b_all_predicates_match_canonical_signed_zero_and_attribute_text() {
 
 #[test]
 fn c24b_portable_reopen_preserves_signed_zero_lexical_coordinates_and_values() {
-    use chronoscope::model::{Dataset, Filter, Operator, Predicate};
+    use timescope::model::{Dataset, Filter, Operator, Predicate};
     let dir = tempfile::tempdir().unwrap();
-    let mut e = chronoscope::demo::dataset().events.remove(0);
+    let mut e = timescope::demo::dataset().events.remove(0);
     e.lat = Some(-0.);
     e.lon = Some(-0.);
     e.value = Some(-0.);
-    let mut store = chronoscope::store::DataStore::new(&dir.path().join("work")).unwrap();
+    let mut store = timescope::store::DataStore::new(&dir.path().join("work")).unwrap();
     store.load_events(vec![e.clone()]).unwrap();
     let file = dir.path().join("zeros.chronoscope");
     store
         .save_as(&file, &Project::new(Dataset::default()))
         .unwrap();
     let (opened, _) =
-        chronoscope::store::DataStore::open_copy(&file, &dir.path().join("opened")).unwrap();
+        timescope::store::DataStore::open_copy(&file, &dir.path().join("opened")).unwrap();
     let event = opened.get(e.id).unwrap().unwrap();
     for v in [event.lat, event.lon, event.value] {
         assert!(v.unwrap().is_sign_negative());
@@ -249,7 +249,7 @@ fn c06_internal_view_sections_share_one_revision_and_exact_membership() {
     assert_eq!(result["stamp"]["revision"], revision.to_string());
     assert_eq!(result["inspected"]["events"][0]["id"], "1");
     assert_eq!(result["selected"], json!(["1"]));
-    assert!(!chronoscope::mcp::tools()
+    assert!(!timescope::mcp::tools()
         .iter()
         .any(|tool| tool["name"] == "timescope_view_snapshot_v1"));
     assert!(engine
@@ -259,12 +259,12 @@ fn c06_internal_view_sections_share_one_revision_and_exact_membership() {
 
 #[test]
 fn c06_one_hundred_concurrent_store_replacements_cannot_tear_view_sections() {
-    use chronoscope::model::Dataset;
     use std::sync::{Arc, Barrier};
+    use timescope::model::Dataset;
     let dir = tempfile::tempdir().unwrap();
     let mut files = vec![];
     for (name, count) in [("A", 10), ("B", 20)] {
-        let mut template = chronoscope::demo::dataset().events.remove(0);
+        let mut template = timescope::demo::dataset().events.remove(0);
         template.entity = name.into();
         template.time = 0.0;
         template.end = None;
@@ -276,7 +276,7 @@ fn c06_one_hundred_concurrent_store_replacements_cannot_tear_view_sections() {
             })
             .collect();
         let file = dir.path().join(format!("{name}.chronoscope"));
-        chronoscope::project::save(
+        timescope::project::save(
             &file,
             &Project::new(Dataset {
                 name: name.into(),

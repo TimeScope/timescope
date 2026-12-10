@@ -25,7 +25,7 @@ a=p.parse_args()
 assert not a.current or a.scene, "--current requires --scene"
 assert a.profile.is_absolute() and a.app.is_absolute()
 assert re.fullmatch(r'[0-9a-f]{40}',a.application_source), 'Use the full application build commit'
-binary=a.app/'Contents/MacOS/chronoscope-desktop'
+binary=a.app/'Contents/MacOS/timescope-desktop'
 a.output.mkdir(parents=True,exist_ok=True)
 def cli(*args,attach=True):
     cmd=[str(binary),'--data-dir',str(a.profile)]

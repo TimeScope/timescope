@@ -17,7 +17,7 @@ const { server, connect, token, tokenFile } = startLocalServer(
     tokenFile: path.join(out, "token"),
     cli:
       process.env.CHRONOSCOPE_CLI ||
-      path.join(root, "target/release/chronoscope"),
+      path.join(root, "target/release/timescope"),
     frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
   },
 );

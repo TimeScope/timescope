@@ -1,12 +1,12 @@
 //! Host discovery only: no encoder, desktop snapshot or OS capture is invoked.
-use chronoscope::{
-    engine::{Engine, NativeRecordingBackend, NativeRecordingHost, NativeRecordingHostProvider},
-    project::Project,
-};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc,
+};
+use timescope::{
+    engine::{Engine, NativeRecordingBackend, NativeRecordingHost, NativeRecordingHostProvider},
+    project::Project,
 };
 
 fn setup() -> (tempfile::TempDir, Engine) {
@@ -145,7 +145,7 @@ fn complete_mcp_discovery_and_capability_resource_use_the_live_provider() {
         .set_native_recording_host_provider(Some(provider(available.clone())))
         .unwrap();
     let rpc = |method: &str, params: Value| {
-        chronoscope::mcp::handle(
+        timescope::mcp::handle(
             &engine,
             dir.path(),
             json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}),
@@ -158,7 +158,7 @@ fn complete_mcp_discovery_and_capability_resource_use_the_live_provider() {
     assert!(!instructions.contains("MP4 on macOS"));
     let listed = rpc("tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), chronoscope::mcp::tools().len());
+    assert_eq!(tools.len(), timescope::mcp::tools().len());
     assert!(tools
         .iter()
         .any(|tool| tool["name"] == "timescope_export_selected"));

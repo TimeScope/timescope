@@ -2,7 +2,7 @@
 """Measure isolated demo-opening CPU/elapsed time; no windows or hosted runners.
 
 Example: python3 scripts/guarded_run.py -- python3 scripts/profile_dataset_loading.py \
-    --binary target/debug/chronoscope --label debug
+    --binary target/debug/timescope --label debug
 CPU seconds accumulate across this process's threads; they are not GPU time or
 an Activity Monitor CPU percentage. Repeated trials use fresh private profiles.
 """

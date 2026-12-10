@@ -37,7 +37,7 @@ pub fn image(theme: Theme) -> &'static [u8] {
 pub fn apply(app: &AppHandle, theme: Theme) -> Result<(), String> {
     let png = image(theme);
     #[cfg(target_os = "macos")]
-    chronoscope_dock_icon::set_image(png).map_err(str::to_owned)?;
+    timescope_dock_icon::set_image(png).map_err(str::to_owned)?;
     #[cfg(target_os = "windows")]
     for window in app.webview_windows().into_values() {
         // WM_SETICON via Tauri requires no elevation or system-wide changes.

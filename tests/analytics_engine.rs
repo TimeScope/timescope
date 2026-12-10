@@ -1,7 +1,7 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn engine(dir: &std::path::Path) -> Engine {
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(8);
     for (j, e) in events.iter_mut().enumerate() {
         e.id = 9_007_199_254_740_993 + j as u64;
@@ -35,7 +35,7 @@ fn run(e: &Engine, cap: &str, params: Value) -> Value {
             json!({"plan":{"capability":cap,"scope":"all","parameters":params}}),
         )
         .unwrap_or_else(|error| panic!("{cap}: {error}"));
-    chronoscope::schema::validate_output("analytics_run", &r).unwrap();
+    timescope::schema::validate_output("analytics_run", &r).unwrap();
     r
 }
 fn rows(e: &Engine, r: &Value) -> Vec<Value> {
@@ -55,7 +55,7 @@ fn close(v: &Value, x: f64) {
 fn every_capability_has_valid_schema_and_sql_operations_have_known_answers() {
     let d = tempfile::tempdir().unwrap();
     let e = engine(d.path());
-    for cap in chronoscope::analytics::registry::NAMES {
+    for cap in timescope::analytics::registry::NAMES {
         let s = e
             .invoke("analytics_describe", json!({"capability":cap}))
             .unwrap();
@@ -256,7 +256,7 @@ fn invalid_plans_do_not_mutate_records_and_spatial_degrees_cannot_be_feature_dis
 #[test]
 fn periodicity_has_a_known_spectral_peak() {
     let d = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(16);
     for (j, e) in data.events.iter_mut().enumerate() {
         e.id = j as u64 + 1;
@@ -276,7 +276,7 @@ fn periodicity_has_a_known_spectral_peak() {
 #[test]
 fn large_scope_is_complete_and_matrix_budget_never_silently_samples() {
     let d = tempfile::tempdir().unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let count = 200_001usize;
     let events = (0..count)
         .map(|j| {
@@ -332,8 +332,8 @@ fn independent_read_view_survives_edits_and_results_can_be_removed() {
     let (r, go) = (ready.clone(), resumed.clone());
     let worker = e.clone();
     let job = std::thread::spawn(move || {
-        chronoscope::operation::with_context(
-            chronoscope::operation::Context {
+        timescope::operation::with_context(
+            timescope::operation::Context {
                 cancelled: Arc::new(AtomicBool::new(false)),
                 scope: None,
                 progress: Some(Arc::new(move |_, _, message| {
@@ -372,7 +372,7 @@ fn independent_read_view_survives_edits_and_results_can_be_removed() {
         json!([])
     );
     assert!(
-        chronoscope::operation::with_deadline(std::time::Duration::ZERO, || e
+        timescope::operation::with_deadline(std::time::Duration::ZERO, || e
             .invoke("analytics_discover", json!({})))
         .unwrap_err()
         .starts_with("CANCELLED:")
@@ -394,8 +394,8 @@ fn project_replacement_cancellation_and_output_limits_preserve_ownership() {
     let resume = Arc::new(Barrier::new(2));
     let (r, go, worker) = (ready.clone(), resume.clone(), e.clone());
     let job = std::thread::spawn(move || {
-        chronoscope::operation::with_context(
-            chronoscope::operation::Context {
+        timescope::operation::with_context(
+            timescope::operation::Context {
                 cancelled: Arc::new(AtomicBool::new(false)),
                 scope: None,
                 progress: Some(Arc::new(move |_, _, message| {
@@ -426,8 +426,8 @@ fn project_replacement_cancellation_and_output_limits_preserve_ownership() {
     );
     let cancelled = Arc::new(AtomicBool::new(false));
     let flag = cancelled.clone();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             scope: None,
             progress: Some(Arc::new(move |_, _, message| {

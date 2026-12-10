@@ -1,9 +1,9 @@
 #[path = "support/recovery.rs"]
 mod recovery;
 mod support;
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
 use std::path::PathBuf;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 #[test]
 fn automatic_copies_preserve_rows_context_and_reuse_one_document_path() {
     let dir = tempfile::tempdir().unwrap();
@@ -141,9 +141,9 @@ fn saving_failure_retains_crash_protection_and_active_sessions_are_excluded() {
         .unwrap()
         .flatten()
         .any(|e| e.file_name().to_string_lossy().starts_with("recovery-")));
-    let defaults: chronoscope::display::DisplayOptions = serde_json::from_value(json!({})).unwrap();
+    let defaults: timescope::display::DisplayOptions = serde_json::from_value(json!({})).unwrap();
     assert!(defaults.show_tracks && defaults.show_trails);
-    let tools = chronoscope::mcp::tools();
+    let tools = timescope::mcp::tools();
     for (name, readonly) in [
         ("timescope_workspace_status", true),
         ("timescope_recovery_checkpoint", false),

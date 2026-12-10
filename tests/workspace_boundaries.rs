@@ -1,10 +1,10 @@
 mod support;
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::{json, Value};
 use std::{
     io::Write,
     sync::{Arc, Mutex},
 };
+use timescope::{engine::Engine, project::Project};
 
 fn fixture(name: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -132,13 +132,13 @@ fn analytics_commits_publish_once_and_cache_hits_publish_nothing() {
 fn stale_workspace_tokens_fail_even_after_undo_restores_the_same_store() {
     let d = tempfile::tempdir().unwrap();
     let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         d.path().join("profile"),
     )
     .unwrap();
     let initial = e.invoke("snapshot", json!({})).unwrap()["workspace_id"].clone();
     let file = d.path().join("other.json");
-    write_project(&file, &Project::new(chronoscope::demo::dataset()));
+    write_project(&file, &Project::new(timescope::demo::dataset()));
     e.invoke("open", json!({"path":file})).unwrap();
     for undone in [false, true] {
         if undone {
@@ -161,7 +161,7 @@ fn replacement_undo_and_redo_restore_the_matching_save_destination() {
     let dir = tempfile::tempdir().unwrap();
     let a = dir.path().join("a.json");
     let b = dir.path().join("b.json");
-    write_project(&a, &Project::new(chronoscope::demo::dataset()));
+    write_project(&a, &Project::new(timescope::demo::dataset()));
     write_project(&b, &Project::empty());
     let engine = Engine::from_path(&a, dir.path().join("profile"), None).unwrap();
     let source = || engine.invoke("workspace_status", json!({})).unwrap()["source"].clone();
@@ -182,7 +182,7 @@ fn open_cancellation_respects_the_workspace_commit_point() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("profile"),
     )
     .unwrap();
@@ -203,8 +203,8 @@ fn open_cancellation_respects_the_workspace_commit_point() {
     let original_terrain = terrain();
     let file = dir.path().join("replacement.json");
     let mut replacement = Project::empty();
-    replacement.workspace = Some(chronoscope::project::WorkspaceSettings {
-        preferences: chronoscope::engine::Preferences {
+    replacement.workspace = Some(timescope::project::WorkspaceSettings {
+        preferences: timescope::engine::Preferences {
             terrain_builtin: false,
             terrain_path: None,
             ..Default::default()
@@ -215,8 +215,8 @@ fn open_cancellation_respects_the_workspace_commit_point() {
     let open_at = |phase| {
         let cancelled = Arc::new(AtomicBool::new(false));
         let flag = cancelled.clone();
-        chronoscope::operation::with_context(
-            chronoscope::operation::Context {
+        timescope::operation::with_context(
+            timescope::operation::Context {
                 cancelled,
                 scope: None,
                 progress: Some(Arc::new(move |_, _, message| {
@@ -251,7 +251,7 @@ fn sqlite_open_can_cancel_mid_copy_and_retry() {
 
     let dir = tempfile::tempdir().unwrap();
     let source = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("source"),
     )
     .unwrap();
@@ -281,8 +281,8 @@ fn sqlite_open_can_cancel_mid_copy_and_retry() {
     let before_identity = identity();
     let cancelled = Arc::new(AtomicBool::new(false));
     let flag = cancelled.clone();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             scope: None,
             progress: Some(Arc::new(move |completed, total, message| {
@@ -312,8 +312,8 @@ fn terrain_commit_is_successful_when_cancellation_arrives_after_preferences_are_
     let engine = Engine::new(Project::empty(), dir.path().into()).unwrap();
     let cancelled = Arc::new(AtomicBool::new(false));
     let late_cancel = cancelled.clone();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             scope: None,
             progress: Some(Arc::new(move |_, _, message| {
@@ -406,11 +406,11 @@ fn in_flight_si_cannot_edit_newly_opened_workspace() {
     use std::{io::Read, net::TcpListener, sync::mpsc, time::Duration};
     let d = tempfile::tempdir().unwrap();
     let e = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         d.path().join("profile"),
     )
     .unwrap();
-    let mut replacement = Project::new(chronoscope::demo::dataset());
+    let mut replacement = Project::new(timescope::demo::dataset());
     replacement.dataset.name = "Different project".into();
     replacement.dataset.events[0].note = "Untouched new workspace".into();
     let path = d.path().join("replacement.json");

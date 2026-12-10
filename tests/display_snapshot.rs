@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn display_only_snapshot_preserves_exact_weighted_cells_without_point_packets() {
     let directory = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(3);
     for (i, e) in events.iter_mut().enumerate() {
         e.id = i as u64 + 1;
@@ -33,7 +33,7 @@ fn display_only_snapshot_preserves_exact_weighted_cells_without_point_packets() 
         )
         .unwrap();
     let summary=engine.invoke("view_snapshot_v1",json!({"version":1,"generation":"display","include_render":false,"include_display":true})).unwrap();
-    chronoscope::schema::validate_output("view_snapshot_v1", &summary).unwrap();
+    timescope::schema::validate_output("view_snapshot_v1", &summary).unwrap();
     assert!(summary.get("render").is_none());
     assert!(summary.get("geometries").is_none());
     assert_eq!(full["display"]["bins"], summary["display"]["bins"]);

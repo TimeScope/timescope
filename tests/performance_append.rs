@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, project::Project};
 #[test]
 fn c17_clone_before_append_preserves_old_evidence_review_ticket_and_undo() {
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(
-        Project::new(chronoscope::demo::dataset()),
+        Project::new(timescope::demo::dataset()),
         dir.path().join("app"),
     )
     .unwrap();
@@ -88,7 +88,7 @@ fn append_respects_the_saved_import_recipe_limit() {
     let dir = tempfile::tempdir().unwrap();
     let mut study = Project::empty();
     study.imports = vec![
-        chronoscope::project::ImportRecipe {
+        timescope::project::ImportRecipe {
             source: "previous.csv".into(),
             sheet: "CSV".into(),
             mapping: Default::default(),

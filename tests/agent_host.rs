@@ -1,4 +1,3 @@
-use chronoscope::{agent, engine::Engine, mcp, project::Project};
 use serde_json::{json, Value};
 use std::{
     io::Write,
@@ -7,12 +6,13 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+use timescope::{agent, engine::Engine, mcp, project::Project};
 
 fn engine(data: &Path) -> Arc<Engine> {
-    Arc::new(Engine::new(Project::new(chronoscope::demo::dataset()), data.into()).unwrap())
+    Arc::new(Engine::new(Project::new(timescope::demo::dataset()), data.into()).unwrap())
 }
 fn cli(descriptor: &Path, command: &str, args: Value) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    Command::new(env!("CARGO_BIN_EXE_timescope"))
         .args(["--json", "--connect"])
         .arg(descriptor)
         .args(["call", command, "--args", &args.to_string()])
@@ -60,7 +60,7 @@ fn attached_cli_manages_a_real_child_without_exposing_host_controls_to_mcp() {
     let engine = engine(data.path());
     let running = agent::start(engine.clone(), data.path()).unwrap();
     let configuration = json!({"id":"child","name":"Managed QA child","config":{
-        "transport":"stdio","command":env!("CARGO_BIN_EXE_chronoscope"),
+        "transport":"stdio","command":env!("CARGO_BIN_EXE_timescope"),
         "arguments":["--demo-data","--data-dir",child.path(),"mcp","--root",child.path()]}});
     success(cli(
         &running.descriptor,
@@ -356,7 +356,7 @@ fn stdio_proxy_cannot_dispatch_host_management_requests() {
     let data = tempfile::tempdir().unwrap();
     let engine = engine(data.path());
     let running = agent::start(engine.clone(), data.path()).unwrap();
-    let mut proxy = Command::new(env!("CARGO_BIN_EXE_chronoscope"))
+    let mut proxy = Command::new(env!("CARGO_BIN_EXE_timescope"))
         .arg("--connect")
         .arg(&running.descriptor)
         .args(["mcp", "--attach"])

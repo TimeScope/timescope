@@ -24,6 +24,7 @@ from package_notices import regular_files, verify_notices
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVENANCE = 'assets/licenses/windows-installer/PROVENANCE.json'
+GUI_NAMES = ('timescope-desktop.exe', 'chronoscope-desktop.exe')
 
 
 def digest(data):
@@ -108,7 +109,7 @@ def installer_inventory(directory, root=ROOT):
     for name in regular_files(directory):
         data = read_regular(directory, name)
         sha = digest(data)
-        if name in ('chronoscope-desktop.exe', 'uninstall.exe'):
+        if name in (*GUI_NAMES, 'uninstall.exe'):
             if not data.startswith(b'MZ'):
                 raise ValueError('Generated Windows executable header missing')
             group = 'application-and-installer-source'
@@ -138,10 +139,10 @@ def installer_inventory(directory, root=ROOT):
             raise ValueError('Uncovered installer file (including non-executable): ' + name)
         entries.append({'path': name, 'bytes': len(data), 'sha256': sha, 'source_group': group})
     names = {e['path'] for e in entries}
-    required = set(manifest['payloads']) | {'chronoscope-desktop.exe', 'uninstall.exe',
+    required = set(manifest['payloads']) | {'uninstall.exe',
         'terrain/balanced.cterrain', 'terrain/balanced.json', 'terrain/README.md'}
     required |= {'third-party/' + name for name in expected_notices}
-    if not required <= names:
+    if not required <= names or len(names.intersection(GUI_NAMES)) != 1:
         raise ValueError('Incomplete installed payload inventory')
     return {'format': 1, 'scope': 'Every physical installer file; embedded web assets have a separate inventory',
             'source_groups': manifest['source_groups'], 'files': entries}

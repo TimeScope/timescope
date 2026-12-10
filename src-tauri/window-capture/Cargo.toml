@@ -1,9 +1,9 @@
 [package]
-name = "chronoscope-window-capture"
+name = "timescope-window-capture"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Small native WebView snapshot adapter for Chronoscope"
+description = "Small native WebView snapshot adapter for TimeScope"
 
 [dependencies]
 tauri = { version = "2", default-features = false, features = ["wry"] }

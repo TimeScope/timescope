@@ -1,7 +1,7 @@
 //! Reproducible streaming/storage benchmark. No public network requests.
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
 use std::{io::Write, time::Instant};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn timed<T>(
     measurements: &mut serde_json::Map<String, Value>,
     name: &str,

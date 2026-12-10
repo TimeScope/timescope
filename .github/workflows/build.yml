@@ -142,11 +142,11 @@ jobs:
         env:
           CARGO_CFG_TARGET_OS: macos
           CARGO_CFG_TARGET_ARCH: aarch64
-          OUT_DIR: ${{ runner.temp }}/chronoscope-app-intents-probe
+          OUT_DIR: ${{ runner.temp }}/timescope-app-intents-probe
         run: |
           mkdir -p "$OUT_DIR"
-          rustc --edition=2021 build.rs -o "$RUNNER_TEMP/chronoscope-intents-probe"
-          "$RUNNER_TEMP/chronoscope-intents-probe"
+          rustc --edition=2021 build.rs -o "$RUNNER_TEMP/timescope-intents-probe"
+          "$RUNNER_TEMP/timescope-intents-probe"
           test -s "$OUT_DIR/libChronoscopeIntents.a"
           test -s "$OUT_DIR/Intents.swiftconstvalues"
           test -d "$OUT_DIR/metadata/Metadata.appintents"
@@ -176,8 +176,8 @@ jobs:
         run: python scripts/windows_release.py frontend --output "$RUNNER_TEMP/windows-frontend-inventory.json"
       - name: Native desktop lint
         if: inputs.verification_run_id == ''
-        run: cargo clippy --locked -p chronoscope-desktop -- -D warnings
-      - run: python scripts/build_portable.py build --locked --release --timings -p chronoscope --bin timescope
+        run: cargo clippy --locked -p timescope-desktop -- -D warnings
+      - run: python scripts/build_portable.py build --locked --release --timings -p timescope --bin timescope
       - name: Verify generated contracts from the release CLI
         run: |
           CLI=target/release/timescope
@@ -233,7 +233,7 @@ jobs:
       - name: Inventory the exact packaged Linux AppImage
         if: inputs.platform == 'linux-x86_64' && !inputs.verify_only
         run: |
-          package="$RUNNER_TEMP/tester-output/chronoscope-linux-x86_64.zip"
+          package="$RUNNER_TEMP/tester-output/timescope-linux-x86_64.zip"
           unzip -q "$package" 'TimeScope/*.AppImage' -d "$RUNNER_TEMP/exact-appimage"
           images=("$RUNNER_TEMP"/exact-appimage/TimeScope/*.AppImage)
           test "${#images[@]}" = 1
@@ -242,7 +242,7 @@ jobs:
           python scripts/package_linux_sources.py inventory --appimage "$image" --sha256 "${digest%% *}" --output "$RUNNER_TEMP/linux-native-inventory"
           appdir="$RUNNER_TEMP/linux-native-inventory/appdir"
           python scripts/package_notices.py --check-appdir "$appdir"
-          APPDIR="$appdir" python scripts/test_desktop_cli.py --binary "$appdir/usr/bin/chronoscope-desktop" --launcher "$appdir/AppRun"
+          APPDIR="$appdir" python scripts/test_desktop_cli.py --binary "$appdir/usr/bin/timescope-desktop" --launcher "$appdir/AppRun"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !inputs.verify_only }}
         with:

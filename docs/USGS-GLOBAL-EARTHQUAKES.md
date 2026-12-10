@@ -21,7 +21,7 @@ Points show surface epicenters; depth remains an attribute in kilometres, not di
 This is a fixed historical sample, not a live feed, complete earthquake inventory or hazard assessment. A fresh query may differ as the catalog is revised. Reproduce from the pinned checked-in CSV rather than silently replacing it with a later response:
 
 ```sh
-python3 scripts/prepare_global_earthquakes.py --cli /absolute/path/to/chronoscope-desktop
+python3 scripts/prepare_global_earthquakes.py --cli /absolute/path/to/timescope-desktop
 ```
 
 The script imports with the real CLI, embeds provenance and the point-only globe scene, then reopens the project to check its count and settings. [Native gallery capture](screenshots/current/README.md#reproduce) loads this project through the disposable profile’s default exchange folder.

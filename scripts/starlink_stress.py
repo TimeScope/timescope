@@ -22,7 +22,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture',type=Path,default=ROOT/'.qa/starlink-full-stress')
-    parser.add_argument('--cli',type=Path,default=ROOT/'target/debug/chronoscope')
+    parser.add_argument('--cli',type=Path,default=ROOT/'target/debug/timescope')
     parser.add_argument('--rows',type=int,help='Explicit tier, up to 43,361,358 rows')
     parser.add_argument('--output',type=Path,help='New local result directory (must not exist)')
     args=parser.parse_args()

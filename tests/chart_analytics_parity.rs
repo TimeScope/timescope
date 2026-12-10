@@ -1,9 +1,9 @@
 //! Charts and analytic tools must use the same full-source numerical rules.
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 fn fixture(dir: &std::path::Path, values: &[Option<f64>], times: &[f64]) -> Engine {
-    let template = chronoscope::demo::dataset().events[0].clone();
+    let template = timescope::demo::dataset().events[0].clone();
     let events = values
         .iter()
         .enumerate()
@@ -31,7 +31,7 @@ fn fixture(dir: &std::path::Path, values: &[Option<f64>], times: &[f64]) -> Engi
 
 fn chart(e: &Engine, config: Value) -> Value {
     let result = e.invoke("chart_data", json!({"config":config})).unwrap();
-    chronoscope::schema::validate_output("chart_data", &result).unwrap();
+    timescope::schema::validate_output("chart_data", &result).unwrap();
     result
 }
 
@@ -44,7 +44,7 @@ fn analytics(e: &Engine, capability: &str, parameters: Value) -> Vec<Value> {
             }}),
         )
         .unwrap();
-    chronoscope::schema::validate_output("analytics_run", &result).unwrap();
+    timescope::schema::validate_output("analytics_run", &result).unwrap();
     e.invoke(
         "analytics_result",
         json!({"result_id":result["result_id"],"section":"rows","limit":200}),

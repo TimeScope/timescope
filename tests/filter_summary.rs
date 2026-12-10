@@ -1,17 +1,17 @@
-use chronoscope::{
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use timescope::{
     engine::Engine,
     model::{Dataset, Filter},
     project::Project,
     store::DataStore,
 };
-use serde_json::{json, Value};
-use std::collections::BTreeSet;
 
 #[test]
 fn filtered_layers_match_full_scan_with_hidden_empty_and_selected_sources() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     let events = (0..120).map(|i| {
         let mut e = template.clone();
         e.id = i + 1;
@@ -63,7 +63,7 @@ fn totals(engine: &Engine) -> Value {
 #[test]
 fn dataset_totals_invalidate_after_edits_undo_redo_delete_and_open() {
     let dir = tempfile::tempdir().unwrap();
-    let mut event = chronoscope::demo::dataset().events.remove(0);
+    let mut event = timescope::demo::dataset().events.remove(0);
     event.id = 1;
     event.entity = "original".into();
     event.category = "original".into();
@@ -113,7 +113,7 @@ fn dataset_totals_refresh_after_appending_events() {
             .unwrap()["layers"],
         json!([])
     );
-    let mut event = chronoscope::demo::dataset().events.remove(0);
+    let mut event = timescope::demo::dataset().events.remove(0);
     event.source = "new".into();
     store.load_events(vec![event.clone()]).unwrap();
     assert_eq!(
@@ -136,7 +136,7 @@ fn dataset_totals_refresh_after_appending_events() {
 fn source_limit_keeps_global_order_even_when_only_later_sources_are_visible() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     store
         .load_events((0..5002).map(|i| {
             let mut event = template.clone();

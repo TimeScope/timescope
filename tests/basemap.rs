@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use chronoscope::{basemap::Basemap, engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use timescope::{basemap::Basemap, engine::Engine, model::Dataset, project::Project};
 
 fn engine(path: &std::path::Path) -> Engine {
     Engine::new(Project::new(Dataset::default()), path.into()).unwrap()
@@ -23,7 +23,7 @@ fn streets_is_default_and_survives_project_save_open_and_partial_preferences() {
         .invoke("preferences", json!({"preferences":{"theme":"light"}}))
         .unwrap();
     assert_eq!(result["basemap"], "streets");
-    chronoscope::schema::validate_output("preferences", &result).unwrap();
+    timescope::schema::validate_output("preferences", &result).unwrap();
     assert!(e
         .invoke(
             "preferences",
@@ -36,9 +36,9 @@ fn streets_is_default_and_survives_project_save_open_and_partial_preferences() {
 fn migrate_only_the_old_default_not_custom_wmts_or_old_shared_projects() {
     for custom in [false, true] {
         let dir = tempfile::tempdir().unwrap();
-        let mut prefs = serde_json::to_value(chronoscope::engine::Preferences::default()).unwrap();
+        let mut prefs = serde_json::to_value(timescope::engine::Preferences::default()).unwrap();
         prefs.as_object_mut().unwrap().remove("basemap");
-        prefs["map"] = serde_json::to_value(chronoscope::wmts::MapConfig::nasa()).unwrap();
+        prefs["map"] = serde_json::to_value(timescope::wmts::MapConfig::nasa()).unwrap();
         prefs["map_layers"] = serde_json::Value::Null;
         if custom {
             prefs["map"]["url"] = json!("https://custom.invalid/wmts");
@@ -52,7 +52,7 @@ fn migrate_only_the_old_default_not_custom_wmts_or_old_shared_projects() {
         let actual = e.invoke("preferences", json!({})).unwrap();
         assert_eq!(actual["basemap"], if custom { "none" } else { "streets" });
         assert_eq!(actual["map"]["enabled"], custom);
-        let old_project_preferences: chronoscope::engine::Preferences =
+        let old_project_preferences: timescope::engine::Preferences =
             serde_json::from_value(prefs).unwrap();
         assert_eq!(old_project_preferences.basemap, Basemap::None);
     }
@@ -80,7 +80,7 @@ fn fixed_resource_command_reuses_disk_cache_offline_and_rejects_other_origins() 
         STANDARD.decode(result["data"].as_str().unwrap()).unwrap(),
         content
     );
-    chronoscope::schema::validate_output("basemap_resource", &result).unwrap();
+    timescope::schema::validate_output("basemap_resource", &result).unwrap();
     assert!(e
         .invoke(
             "basemap_resource",
@@ -99,9 +99,9 @@ fn fixed_resource_command_reuses_disk_cache_offline_and_rejects_other_origins() 
 #[test]
 fn reference_visibility_defaults_on_and_persists_independently_of_streets() {
     let dir = tempfile::tempdir().unwrap();
-    let mut legacy = serde_json::to_value(chronoscope::engine::Preferences::default()).unwrap();
+    let mut legacy = serde_json::to_value(timescope::engine::Preferences::default()).unwrap();
     legacy.as_object_mut().unwrap().remove("reference_visible");
-    let decoded: chronoscope::engine::Preferences = serde_json::from_value(legacy).unwrap();
+    let decoded: timescope::engine::Preferences = serde_json::from_value(legacy).unwrap();
     assert!(decoded.reference_visible);
     let e = engine(dir.path());
     assert_eq!(
@@ -116,7 +116,7 @@ fn reference_visibility_defaults_on_and_persists_independently_of_streets() {
         .unwrap();
     assert_eq!(preferences["basemap"], "streets");
     assert_eq!(preferences["reference_visible"], false);
-    chronoscope::schema::validate_output("preferences", &preferences).unwrap();
+    timescope::schema::validate_output("preferences", &preferences).unwrap();
     let path = dir.path().join("hidden-reference.chronoscope");
     e.invoke("save", json!({"path":path})).unwrap();
     e.invoke(

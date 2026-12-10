@@ -1,10 +1,10 @@
-use chronoscope::{
+use serde_json::Value;
+use std::path::Path;
+use timescope::{
     analysis,
     coordinates::{self, Coordinate},
     terrain::TerrainCatalog,
 };
-use serde_json::Value;
-use std::path::Path;
 fn reference() -> Value {
     serde_json::from_str(include_str!("fixtures/gis-reference.json")).unwrap()
 }
@@ -209,10 +209,7 @@ fn unknown_or_wrong_terrain_datums_and_axes_are_rejected() {
         let mut data = original.clone();
         data[offset..offset + bytes.len()].copy_from_slice(bytes);
         std::fs::write(&p, data).unwrap();
-        assert!(
-            chronoscope::terrain::inspect(&p).is_err(),
-            "offset {offset}"
-        );
+        assert!(timescope::terrain::inspect(&p).is_err(), "offset {offset}");
     }
 }
 

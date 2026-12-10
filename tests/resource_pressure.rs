@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn automatic_caps_bound_only_the_render_packet_and_never_persist_as_user_settings() {
     let dir = tempfile::tempdir().unwrap();
-    let seed = chronoscope::demo::dataset().events.remove(0);
+    let seed = timescope::demo::dataset().events.remove(0);
     let events = (0..1024)
         .map(|i| {
             let mut event = seed.clone();

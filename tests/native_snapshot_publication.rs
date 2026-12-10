@@ -1,16 +1,16 @@
 //! Public Rust API only: no desktop, renderer or new JSON command.
-use chronoscope::{
+use serde_json::json;
+use std::sync::Mutex;
+use timescope::{
     engine::{CanonicalViewIdentity, Engine},
     error::ErrorCode,
     project::Project,
 };
-use serde_json::json;
-use std::sync::Mutex;
 
 #[test]
 fn public_checked_publication_keeps_document_and_original_snapshot_contract_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(2);
     let engine = Engine::new(Project::new(data), dir.path().join("profile")).unwrap();
     let args = json!({"version":1,"generation":"external-rust-api","include_render":true,"max_points":100});
@@ -35,7 +35,7 @@ fn public_checked_publication_keeps_document_and_original_snapshot_contract_unch
         project
     );
     for name in ["current_view_identity", "with_current_view_identity"] {
-        assert!(chronoscope::command::Command::parse(name).is_none());
+        assert!(timescope::command::Command::parse(name).is_none());
     }
 }
 

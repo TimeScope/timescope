@@ -1,9 +1,9 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 #[test]
 fn c07_scalar_event_projection_and_wide_attribute_windows_are_exact() {
     let dir = tempfile::tempdir().unwrap();
-    let mut e = chronoscope::demo::dataset().events.remove(0);
+    let mut e = timescope::demo::dataset().events.remove(0);
     e.lat = Some(-0.);
     e.lon = Some(-0.);
     e.value = Some(-0.);
@@ -48,7 +48,7 @@ fn c07_scalar_event_projection_and_wide_attribute_windows_are_exact() {
 #[test]
 fn c07_unlocated_projection_has_null_coordinate_formats_instead_of_failing() {
     let dir = tempfile::tempdir().unwrap();
-    let mut e = chronoscope::demo::dataset().events.remove(0);
+    let mut e = timescope::demo::dataset().events.remove(0);
     e.lat = None;
     e.lon = None;
     let engine = Engine::new(

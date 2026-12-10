@@ -1,11 +1,11 @@
 use base64::Engine as _;
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     altitude::{AltitudeReference, AltitudeUnit},
     engine::Engine,
     import::{self, Mapping},
     project::{self, Project},
 };
-use serde_json::json;
 
 fn imported(text: &str) -> (tempfile::TempDir, Engine) {
     let dir = tempfile::tempdir().unwrap();
@@ -132,7 +132,7 @@ fn csv_roundtrip_keeps_mixed_references_and_rejects_invalid_altitude() {
     );
     assert_eq!(result.events[1].altitude.unwrap().meters, 0.);
     for meters in [-12001., 100000001., f64::INFINITY] {
-        assert!(chronoscope::altitude::Altitude {
+        assert!(timescope::altitude::Altitude {
             meters,
             reference: AltitudeReference::Reported
         }
@@ -153,7 +153,7 @@ fn real_examples_have_many_distinct_tracks_and_preserved_credit() {
         ("flight-altitude", 11018, 175),
         ("starlink-orbits", 46208, 128),
     ] {
-        let p = chronoscope::demos::load(id, dir.path()).unwrap();
+        let p = timescope::demos::load(id, dir.path()).unwrap();
         assert_eq!(p.dataset.events.len(), count);
         assert_eq!(
             p.dataset
@@ -176,7 +176,7 @@ fn real_examples_have_many_distinct_tracks_and_preserved_credit() {
 fn flight_demo_spans_seven_days_with_five_routes_every_day() {
     use std::collections::{BTreeMap, BTreeSet};
     let dir = tempfile::tempdir().unwrap();
-    let p = chronoscope::demos::load("flight-altitude", dir.path()).unwrap();
+    let p = timescope::demos::load("flight-altitude", dir.path()).unwrap();
     let mut departures = BTreeMap::new();
     let mut airports = BTreeSet::new();
     for e in &p.dataset.events {

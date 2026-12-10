@@ -17,12 +17,12 @@ class NativeGlib(unittest.TestCase):
         self.assertGreaterEqual(tuple(map(int, glib['version'].split('.'))), (0, 22, 0))
         self.assertEqual(glib['source'], 'registry+https://github.com/rust-lang/crates.io-index')
         desktop = self.tree('--target', 'x86_64-unknown-linux-gnu', '-p',
-                            'chronoscope-desktop', '-i', 'glib')
+                            'timescope-desktop', '-i', 'glib')
         self.assertTrue(desktop.startswith('glib v' + glib['version'] + '\n'))
 
     def test_linux_cli_does_not_depend_on_glib(self):
         cli = self.tree('--target', 'x86_64-unknown-linux-gnu', '-p',
-                        'chronoscope', '--prefix', 'none', '--format', '{p}')
+                        'timescope', '--prefix', 'none', '--format', '{p}')
         self.assertFalse(any(line.startswith('glib v') for line in cli.splitlines()))
 
     def tree(self, *args):

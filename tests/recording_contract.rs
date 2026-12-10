@@ -1,6 +1,6 @@
 //! Attached-host output compatibility; these tests do not encode or capture video.
-use chronoscope::schema::{validate, validate_output};
 use serde_json::{json, Value};
+use timescope::schema::{validate, validate_output};
 
 fn receipt(backend: &str) -> Value {
     json!({"path":"recording.mp4","uri":"file:///recording.mp4","state":"recording",
@@ -178,8 +178,8 @@ fn recording_inputs_keep_legacy_ranges_and_action_shapes() {
 
 #[test]
 fn attached_native_response_accepts_full_trace_without_changing_workspace() {
-    use chronoscope::{engine::Engine, project::Project};
     use std::sync::Arc;
+    use timescope::{engine::Engine, project::Project};
     let dir = tempfile::tempdir().unwrap();
     let engine = Arc::new(Engine::new(Project::empty(), dir.path().join("profile")).unwrap());
     let before = engine.invoke("snapshot", json!({"compact":true})).unwrap();

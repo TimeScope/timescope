@@ -1,7 +1,7 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::{json, Value};
+use timescope::{engine::Engine, model::Dataset, project::Project};
 fn fixture(path: &std::path::Path) -> Engine {
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(80);
     for (i, e) in events.iter_mut().enumerate() {
         e.id = 9_007_199_254_740_993 + i as u64;
@@ -34,7 +34,7 @@ fn config() -> Value {
 }
 fn scan(e: &Engine, c: Value) -> Value {
     let report = e.invoke("pattern_scan", json!({"config":c})).unwrap();
-    chronoscope::schema::validate_output("pattern_scan", &report).unwrap();
+    timescope::schema::validate_output("pattern_scan", &report).unwrap();
     report
 }
 fn finding(r: &Value, kind: &str) -> Value {
@@ -181,7 +181,7 @@ fn selected_scope_empty_scope_validation_and_selection_retries_are_safe() {
 #[test]
 fn periodic_count_cycle_has_known_period_and_automatic_discovery_omits_named_identifiers() {
     let dir = tempfile::tempdir().unwrap();
-    let base = chronoscope::demo::dataset().events[0].clone();
+    let base = timescope::demo::dataset().events[0].clone();
     let mut events = vec![];
     for day in 0..64 {
         for j in 0..if day % 4 == 0 { 8 } else { 1 } {
@@ -217,7 +217,7 @@ fn periodic_count_cycle_has_known_period_and_automatic_discovery_omits_named_ide
 #[test]
 fn evidence_selection_is_not_limited_to_examples_or_ten_thousand_rows() {
     let dir = tempfile::tempdir().unwrap();
-    let base = chronoscope::demo::dataset().events[0].clone();
+    let base = timescope::demo::dataset().events[0].clone();
     let mut events = vec![];
     for j in 0..12050 {
         let mut e = base.clone();
@@ -260,8 +260,8 @@ fn cancellation_never_caches_a_partial_scan_and_async_jobs_return_the_typed_repo
     let e = fixture(dir.path());
     let cancelled = Arc::new(AtomicBool::new(false));
     let signal = cancelled.clone();
-    let result = chronoscope::operation::with_context(
-        chronoscope::operation::Context {
+    let result = timescope::operation::with_context(
+        timescope::operation::Context {
             cancelled,
             scope: None,
             progress: Some(Arc::new(move |_, _, message| {
@@ -297,7 +297,7 @@ fn cancellation_never_caches_a_partial_scan_and_async_jobs_return_the_typed_repo
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
     assert_eq!(result["result"]["report"]["input_count"], 80);
-    chronoscope::schema::validate_output("pattern_scan", &result["result"]).unwrap();
+    timescope::schema::validate_output("pattern_scan", &result["result"]).unwrap();
     e.invoke("job_release", json!({"job_id":job["job_id"]}))
         .unwrap();
 }

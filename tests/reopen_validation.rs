@@ -1,9 +1,9 @@
-use chronoscope::{model::Dataset, project::Project, store::DataStore};
+use timescope::{model::Dataset, project::Project, store::DataStore};
 
 #[test]
 fn full_reopen_preserves_unicode_tags_and_maximum_ids_and_rejects_text_tampering() {
     let dir = tempfile::tempdir().unwrap();
-    let mut event = chronoscope::demo::dataset().events.remove(0);
+    let mut event = timescope::demo::dataset().events.remove(0);
     event.id = u64::MAX;
     event.entity = "ΟΣ İSTANBUL 🚀".into();
     event.note = "Mixed CASE\nΣΟΣ\nNUL\0kept".into();

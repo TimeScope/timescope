@@ -12,7 +12,7 @@ import tarfile
 from package_notices import verify_notices
 
 TARGET = 'linux-ubuntu24.04-x86_64-deb'
-GUI = 'usr/bin/chronoscope-desktop'
+GUI = 'usr/bin/timescope-desktop'
 RESOURCES = 'usr/lib/TimeScope'
 DOC = 'usr/share/doc/timescope'
 ICON = 'usr/share/icons/hicolor/128x128/apps/timescope.png'
@@ -20,7 +20,7 @@ DESKTOP = 'usr/share/applications/timescope.desktop'
 DESKTOP_TEXT = """[Desktop Entry]
 Type=Application
 Name=TimeScope
-Exec=chronoscope-desktop
+Exec=timescope-desktop
 Icon=timescope
 Terminal=false
 Categories=Science;Education;

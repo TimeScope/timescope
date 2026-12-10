@@ -1,10 +1,3 @@
-use chronoscope::{
-    engine::Engine,
-    input_limits::{self, MIB},
-    model::Dataset,
-    operation::{self, Context},
-    project::Project,
-};
 use serde_json::json;
 use std::{
     fs::File,
@@ -13,6 +6,13 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
+};
+use timescope::{
+    engine::Engine,
+    input_limits::{self, MIB},
+    model::Dataset,
+    operation::{self, Context},
+    project::Project,
 };
 fn engine(dir: &std::path::Path) -> Engine {
     Engine::new(Project::new(Dataset::default()), dir.join("work")).unwrap()

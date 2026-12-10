@@ -28,9 +28,9 @@ pub async fn capture_app_window(
             "RESOURCE_LIMIT: capture window exceeds 32 million pixels; resize it first".into(),
         );
     }
-    let bytes = chronoscope_window_capture::snapshot(target).await?;
+    let bytes = timescope_window_capture::snapshot(target).await?;
     let png =
-        tauri::async_runtime::spawn_blocking(move || chronoscope::capture::normalize_png(&bytes))
+        tauri::async_runtime::spawn_blocking(move || timescope::capture::normalize_png(&bytes))
             .await
             .map_err(|e| format!("OPERATION_FAILED: screenshot encoding failed ({e})"))??;
     Ok(format!(
@@ -49,7 +49,7 @@ pub async fn record_app_window(
     if window.label() != "main" {
         return Err("INVALID_ARGUMENT: recording requests require the main window".into());
     }
-    chronoscope::schema::validate("view_recording", &args)?;
+    timescope::schema::validate("view_recording", &args)?;
     let label = args["window"].as_str().unwrap_or("main");
     let target = app
         .get_webview_window(label)
@@ -60,5 +60,5 @@ pub async fn record_app_window(
     {
         return Err("UNAVAILABLE: recording window must be visible and not minimized".into());
     }
-    chronoscope_window_capture::recording(target, args).await
+    timescope_window_capture::recording(target, args).await
 }

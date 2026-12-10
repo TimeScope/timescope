@@ -1,15 +1,15 @@
 mod support;
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     model::{Dataset, Filter},
     project::Project,
 };
-use serde_json::json;
 
 #[test]
 fn sidebar_columns_filter_exact_records_without_changing_entity_identities() {
     let dir = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(6);
     for (i, e) in events.iter_mut().enumerate() {
         e.entity = if i < 3 { "A" } else { "B" }.into();
@@ -39,7 +39,7 @@ fn sidebar_columns_filter_exact_records_without_changing_entity_identities() {
         .filter(|e| model.matches(e, &Default::default()))
         .count();
     let snapshot = engine.invoke("snapshot", json!({})).unwrap();
-    chronoscope::schema::validate_output("snapshot", &snapshot).unwrap();
+    timescope::schema::validate_output("snapshot", &snapshot).unwrap();
     assert_eq!(snapshot["visible"], expected);
     assert_eq!(
         snapshot["facets"]["entity"]["counts"],

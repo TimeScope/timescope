@@ -33,7 +33,7 @@ async function api(command, args = {}) {
 }
 async function start() {
   server = spawn(
-    process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/chronoscope"),
+    process.env.CHRONOSCOPE_CLI || path.join(root, "target/debug/timescope"),
     [
       "--data-dir",
       dir,

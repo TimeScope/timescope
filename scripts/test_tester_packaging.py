@@ -51,7 +51,7 @@ class WindowsInstallerStagingTests(unittest.TestCase):
         self.base = Path(self.temporary.name)
         self.repo = self.base / 'repo'
         self.release = self.repo / 'target/release'
-        self.gui = self.put(self.release / 'chronoscope-desktop.exe', self.pe())
+        self.gui = self.put(self.release / 'timescope-desktop.exe', self.pe())
         self.installer = self.put(self.release / 'bundle/nsis/Chronoscope-setup.exe', b'inert NSIS fixture')
         self.put(self.repo / 'frontend/dist/third-party/LICENSE', b'fixture license')
         self.cargo = self.base / 'cargo'
@@ -106,7 +106,7 @@ class WindowsInstallerStagingTests(unittest.TestCase):
         if args[0] == 'python':
             self.assertEqual(args[1:3], [str(self.repo / 'scripts/test_desktop_cli.py'), '--binary'])
             binary = Path(args[3])
-            self.assertTrue(binary == self.gui or binary.name == 'chronoscope-desktop.exe' and 'installer-extracted' in binary.parts)
+            self.assertTrue(binary == self.gui or binary.name == 'timescope-desktop.exe' and 'installer-extracted' in binary.parts)
             if binary != self.gui and self.mode == 'smoke_mutation':
                 binary.write_bytes(binary.read_bytes() + b'changed during smoke')
             return
@@ -122,9 +122,9 @@ class WindowsInstallerStagingTests(unittest.TestCase):
                 data += b'not the tested executable'
             if self.mode == 'nsis_marker':
                 data = data.replace(b'__TAURI_BUNDLE_TYPE_VAR_UNK', b'__TAURI_BUNDLE_TYPE_VAR_NSS', 1)
-            self.put(extracted / 'app/chronoscope-desktop.exe', data)
+            self.put(extracted / 'app/timescope-desktop.exe', data)
         if self.mode == 'duplicate_gui':
-            self.put(extracted / 'other/chronoscope-desktop.exe', self.pe())
+            self.put(extracted / 'other/timescope-desktop.exe', self.pe())
 
     def stage(self, cap=60 * 1024 * 1024):
         with patch('builtins.print'):
@@ -146,7 +146,7 @@ class WindowsInstallerStagingTests(unittest.TestCase):
             self.assertIn('TimeScope/SOURCE-ACCESS.txt', archive.namelist())
             instructions = archive.read('TimeScope/INSTALL.txt').decode()
             self.assertIn('included current-user installer', instructions)
-            self.assertNotIn('or run chronoscope-desktop.exe', instructions)
+            self.assertNotIn('or run timescope-desktop.exe', instructions)
         self.assertEqual(evidence['package_sha256'], self.real_sha256(package.read_bytes()).hexdigest())
         for line in (self.output / 'SHA256SUMS-windows-x86_64.txt').read_text().splitlines():
             digest, name = line.split('  ', 1)
@@ -208,9 +208,9 @@ class MacBundleStagingTests(unittest.TestCase):
         self.base = Path(self.temporary.name)
         self.repo = self.base / 'repo'
         self.release = self.repo / 'target/release'
-        self.gui = self.put(self.release / 'chronoscope-desktop', self.macho() + b'raw build')
+        self.gui = self.put(self.release / 'timescope-desktop', self.macho() + b'raw build')
         self.app = self.release / 'bundle/macos/TimeScope.app'
-        self.bundled = self.put(self.app / 'Contents/MacOS/chronoscope-desktop', self.macho() + b'bundler signed GUI')
+        self.bundled = self.put(self.app / 'Contents/MacOS/timescope-desktop', self.macho() + b'bundler signed GUI')
         self.put(self.app / 'Contents/Resources/third-party/LICENSE', b'packaged fixture license')
         self.metadata = self.put(self.app / 'Contents/Resources/Metadata.appintents/extract.actionsdata', b'inert metadata')
         self.put(self.repo / 'frontend/dist/third-party/LICENSE', b'build fixture license')
@@ -261,7 +261,7 @@ class MacBundleStagingTests(unittest.TestCase):
             self.copied_app = Path(args[4])
             self.assertNotEqual(self.copied_app, self.app)
             self.assertEqual(self.copied_app.name, self.app.name)
-            self.assertEqual((self.copied_app / 'Contents/MacOS/chronoscope-desktop').read_bytes(), self.bundled.read_bytes())
+            self.assertEqual((self.copied_app / 'Contents/MacOS/timescope-desktop').read_bytes(), self.bundled.read_bytes())
             self.events.append(('codesign', self.copied_app))
             if self.mode == 'bad_final_codesign' and sum(e[0] == 'codesign' for e in self.events) == 2:
                 raise subprocess.CalledProcessError(1, args)
@@ -275,7 +275,7 @@ class MacBundleStagingTests(unittest.TestCase):
         if binary == self.gui:
             self.events.append(('build_smoke', binary))
         else:
-            self.assertEqual(binary, self.copied_app / 'Contents/MacOS/chronoscope-desktop')
+            self.assertEqual(binary, self.copied_app / 'Contents/MacOS/timescope-desktop')
             self.assertEqual(binary.read_bytes(), self.bundled.read_bytes())
             self.events.append(('packaged_smoke', binary))
             if self.mode == 'mutate_smoke_gui':
@@ -291,7 +291,7 @@ class MacBundleStagingTests(unittest.TestCase):
     def query_subprocess(self, args, **kwargs):
         if args == ['git', 'rev-parse', 'HEAD']:
             return 'fixture commit'
-        self.assertEqual(args, ['otool', '-L', str(self.copied_app / 'Contents/MacOS/chronoscope-desktop')])
+        self.assertEqual(args, ['otool', '-L', str(self.copied_app / 'Contents/MacOS/timescope-desktop')])
         self.events.append(('linkage', Path(args[-1])))
         if self.mode == 'mutate_linkage_gui':
             binary = Path(args[-1])
@@ -318,12 +318,12 @@ class MacBundleStagingTests(unittest.TestCase):
         package = self.output / evidence['package']
         with tarfile.open(package, 'r:xz') as archive:
             base = 'TimeScope/TimeScope.app/Contents/'
-            data = archive.extractfile(base + 'MacOS/chronoscope-desktop').read()
+            data = archive.extractfile(base + 'MacOS/timescope-desktop').read()
             self.assertEqual(data, self.bundled.read_bytes())
             self.assertEqual(hashlib.sha256(data).hexdigest(), evidence['gui_sha256'])
             self.assertEqual(archive.extractfile(base + 'Resources/Metadata.appintents/extract.actionsdata').read(), self.metadata.read_bytes())
             self.assertEqual(archive.extractfile(base + 'Resources/third-party/LICENSE').read(), b'packaged fixture license')
-            self.assertNotIn('TimeScope/chronoscope-desktop', archive.getnames())
+            self.assertNotIn('TimeScope/timescope-desktop', archive.getnames())
         self.assertEqual(evidence['package_sha256'], hashlib.sha256(package.read_bytes()).hexdigest())
         for line in (self.output / 'SHA256SUMS-macos-arm64.txt').read_text().splitlines():
             digest, name = line.split('  ', 1)
@@ -442,7 +442,7 @@ class MacBundleStagingTests(unittest.TestCase):
                 def add(archive, name, *args, **kwargs):
                     # Inject after final checks, immediately before tar reads it.
                     if kwargs.get('arcname') == 'TimeScope':
-                        gui = self.copied_app / 'Contents/MacOS/chronoscope-desktop'
+                        gui = self.copied_app / 'Contents/MacOS/timescope-desktop'
                         if mode == 'gui':
                             gui.write_bytes(gui.read_bytes() + b'archive boundary mutation')
                         elif mode == 'resource':
@@ -460,7 +460,7 @@ class MacBundleStagingTests(unittest.TestCase):
         def add(archive, name, *args, **kwargs):
             if kwargs.get('arcname') != 'TimeScope':
                 return real_add(archive, name, *args, **kwargs)
-            gui = self.copied_app / 'Contents/MacOS/chronoscope-desktop'
+            gui = self.copied_app / 'Contents/MacOS/timescope-desktop'
             original = gui.read_bytes()
             try:
                 gui.write_bytes(original + b'archive only')
@@ -477,9 +477,9 @@ class MacBundleStagingTests(unittest.TestCase):
         expected_mode = self.bundled.stat().st_mode & 0o7777
         (self.app / 'Contents/Resources/license-link').symlink_to('third-party/LICENSE')
         self.stage()
-        with tarfile.open(self.output / 'chronoscope-macos-arm64.tar.xz') as archive:
+        with tarfile.open(self.output / 'timescope-macos-arm64.tar.xz') as archive:
             prefix = 'TimeScope/TimeScope.app/Contents/'
-            self.assertEqual(archive.getmember(prefix + 'MacOS/chronoscope-desktop').mode, expected_mode)
+            self.assertEqual(archive.getmember(prefix + 'MacOS/timescope-desktop').mode, expected_mode)
             link = archive.getmember(prefix + 'Resources/license-link')
             self.assertTrue(link.issym())
             self.assertEqual(link.linkname, 'third-party/LICENSE')

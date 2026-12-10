@@ -1,4 +1,4 @@
-use chronoscope::terrain::TerrainCatalog;
+use timescope::terrain::TerrainCatalog;
 #[test]
 fn c19_mesh_cache_reuses_exact_values_and_rejects_changed_source_files() {
     let dir = tempfile::tempdir().unwrap();
@@ -30,8 +30,8 @@ fn c19_mesh_cache_reuses_exact_values_and_rejects_changed_source_files() {
 
 #[test]
 fn c19_wire_cache_hits_report_zero_new_decodes_with_identical_elevations() {
-    use chronoscope::{engine::Engine, model::Dataset, project::Project};
     use serde_json::json;
+    use timescope::{engine::Engine, model::Dataset, project::Project};
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(Project::new(Dataset::default()), dir.path().into()).unwrap();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -44,5 +44,5 @@ fn c19_wire_cache_hits_report_zero_new_decodes_with_identical_elevations() {
     assert_eq!(cached["cache_hit"], true);
     assert_eq!(cached["decoded_tiles"], 0);
     assert_eq!(first["elevations"], cached["elevations"]);
-    chronoscope::schema::validate_output("terrain_mesh", &cached).unwrap();
+    timescope::schema::validate_output("terrain_mesh", &cached).unwrap();
 }

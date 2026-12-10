@@ -1,13 +1,13 @@
-use chronoscope::{
+use serde_json::json;
+use timescope::{
     engine::Engine,
     project::{self, Project},
 };
-use serde_json::json;
 
 #[test]
 fn black_rock_credit_survives_portable_json_zip_and_csv_exports() {
     let dir = tempfile::tempdir().unwrap();
-    let p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     assert_eq!(p.dataset.events.len(), 3439);
     let credit = p.provenance.clone();
     assert_eq!(credit.len(), 1);
@@ -29,7 +29,7 @@ fn black_rock_credit_survives_portable_json_zip_and_csv_exports() {
     let path = dir.path().join("subset.csv");
     let out = engine.invoke("export", json!({"path":path})).unwrap();
     assert_eq!(out["exported"], 3439);
-    chronoscope::schema::validate_output("export", &out).unwrap();
+    timescope::schema::validate_output("export", &out).unwrap();
     let protected = dir.path().join("protected.csv");
     std::fs::write(
         format!("{}.attribution.json", protected.display()),
@@ -61,7 +61,7 @@ fn older_projects_default_to_no_provenance_and_credit_is_bounded() {
         .provenance
         .is_empty());
     let dir = tempfile::tempdir().unwrap();
-    let mut p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let mut p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     p.provenance[0].changes = "x".repeat(16385);
     assert!(p.validate().is_err());
 }
@@ -75,7 +75,7 @@ fn saved(engine: &Engine, dir: &std::path::Path, name: &str) -> Project {
 #[test]
 fn successful_overwrites_reconcile_credited_and_uncredited_pairs() {
     let dir = tempfile::tempdir().unwrap();
-    let p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     let engine = Engine::new(p, dir.path().into()).unwrap();
     let empty_dir = tempfile::tempdir().unwrap();
     let uncredited = Engine::new(Project::empty(), empty_dir.path().into()).unwrap();
@@ -125,7 +125,7 @@ fn serialization_failure_preserves_existing_csv_and_credit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("out.csv");
     let sidecar = dir.path().join("out.csv.attribution.json");
-    let p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     std::fs::write(&path, b"previous matching csv").unwrap();
     std::fs::write(&sidecar, b"previous matching credit").unwrap();
     for failure in [Err("controlled row failure".into()), {
@@ -151,7 +151,7 @@ fn serialization_failure_preserves_existing_csv_and_credit() {
 #[test]
 fn aggregate_preserves_derived_credit_through_save_export_undo_redo() {
     let dir = tempfile::tempdir().unwrap();
-    let p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     let original = p.provenance.clone();
     let engine = Engine::new(p, dir.path().into()).unwrap();
     let result = engine
@@ -186,15 +186,15 @@ fn aggregate_preserves_derived_credit_through_save_export_undo_redo() {
 #[test]
 fn true_sqlite_save_open_preserves_dataset_credit() {
     let dir = tempfile::tempdir().unwrap();
-    let p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
-    let mut store = chronoscope::store::DataStore::new(dir.path()).unwrap();
+    let p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
+    let mut store = timescope::store::DataStore::new(dir.path()).unwrap();
     store.load_events(p.dataset.events.clone()).unwrap();
     let path = dir.path().join("sqlite.chronoscope");
     store.save_as(&path, &p).unwrap();
     assert!(std::fs::read(&path)
         .unwrap()
         .starts_with(b"SQLite format 3\0"));
-    let (copy, metadata) = chronoscope::store::DataStore::open_copy(&path, dir.path()).unwrap();
+    let (copy, metadata) = timescope::store::DataStore::open_copy(&path, dir.path()).unwrap();
     assert_eq!(metadata.provenance, p.provenance);
     assert_eq!(
         copy.materialize(metadata).unwrap().dataset.events.len(),
@@ -217,7 +217,7 @@ fn true_sqlite_save_open_preserves_dataset_credit() {
 #[test]
 fn csv_sidecar_import_is_not_automatic_and_replacement_drops_unrelated_credit() {
     let dir = tempfile::tempdir().unwrap();
-    let p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     let engine = Engine::new(p, dir.path().into()).unwrap();
     let csv = dir.path().join("incoming.csv");
     std::fs::write(
@@ -259,7 +259,7 @@ fn csv_sidecar_import_is_not_automatic_and_replacement_drops_unrelated_credit() 
 #[test]
 fn rejected_aggregation_credit_budget_does_not_replace_workspace() {
     let dir = tempfile::tempdir().unwrap();
-    let mut p = chronoscope::demos::load("local-wildlife", dir.path()).unwrap();
+    let mut p = timescope::demos::load("local-wildlife", dir.path()).unwrap();
     p.provenance[0].changes = "x".repeat(16384);
     let credit = p.provenance.clone();
     let engine = Engine::new(p, dir.path().into()).unwrap();
@@ -276,7 +276,7 @@ fn rejected_aggregation_credit_budget_does_not_replace_workspace() {
 #[test]
 fn csv_export_keeps_attributes_beyond_the_table_discovery_limit() {
     let d = tempfile::tempdir().unwrap();
-    let mut data = chronoscope::demo::dataset();
+    let mut data = timescope::demo::dataset();
     data.events.truncate(2);
     for (row, event) in data.events.iter_mut().enumerate() {
         event.source = format!("source-{row}");

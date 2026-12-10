@@ -29,7 +29,7 @@ class PublicationCleanup(unittest.TestCase):
             self.assertEqual(flags[:len(expected)], expected)
             self.assertEqual(len([f for f in flags if f.startswith("--remap-path-prefix=")]), 3)
             self.assertNotIn("RUSTFLAGS", result)
-            self.assertTrue(flags[-1].endswith("=/chronoscope"))
+            self.assertTrue(flags[-1].endswith("=/timescope"))
             self.assertTrue(flags[-2].endswith("=/cargo"))
             self.assertTrue(flags[-3].endswith("=/build-home"))
 
@@ -47,7 +47,7 @@ class PublicationCleanup(unittest.TestCase):
         self.assertTrue(environment['CARGO_ENCODED_RUSTFLAGS'].startswith('-C\x1f' + r'link-arg=C:\sdk folder\foo.lib' + '\x1f'))
 
     def test_windows_cargo_launcher_preserves_locked_flags(self):
-        command = ['cargo', 'build', '--locked', '--release', '-p', 'chronoscope']
+        command = ['cargo', 'build', '--locked', '--release', '-p', 'timescope']
         prepared = [r'C:\Rust tools\cargo.exe', *command[1:]]
         with mock.patch.object(portable, 'prepare_command', return_value=prepared) as prepare, \
              mock.patch.object(portable.subprocess, 'run', return_value=mock.Mock(returncode=0)) as run:

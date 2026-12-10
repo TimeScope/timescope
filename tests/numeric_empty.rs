@@ -1,4 +1,4 @@
-use chronoscope::{
+use timescope::{
     model::{Filter, Operator, Predicate},
     store::DataStore,
 };
@@ -7,7 +7,7 @@ use chronoscope::{
 fn numeric_empty_checks_match_original_canonical_text_predicates() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = DataStore::new(dir.path()).unwrap();
-    let template = chronoscope::demo::dataset().events.remove(0);
+    let template = timescope::demo::dataset().events.remove(0);
     store
         .load_events(
             [None, Some(0.), Some(-0.), Some(1.25), Some(-1.25)]

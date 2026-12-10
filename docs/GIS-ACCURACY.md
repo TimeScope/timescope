@@ -45,7 +45,7 @@ Numerical agreement is **not real-world data accuracy**. The reference code and 
 Tests:
 
 ```sh
-cargo test --locked -p chronoscope
+cargo test --locked -p timescope
 npm run build
 npm --prefix frontend test
 # Optional independent fixture regeneration:

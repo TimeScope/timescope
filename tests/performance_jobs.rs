@@ -1,13 +1,13 @@
-use chronoscope::{
-    engine::Engine,
-    model::Dataset,
-    operation::{self, Context},
-    project::Project,
-};
 use serde_json::json;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
+};
+use timescope::{
+    engine::Engine,
+    model::Dataset,
+    operation::{self, Context},
+    project::Project,
 };
 #[test]
 fn c13_cancel_after_rename_returns_committed_receipt_and_before_rename_keeps_old_bytes() {
@@ -58,7 +58,7 @@ fn c13_async_jobs_expose_monotonic_typed_progress_and_an_independent_commit_rece
             json!({"command":"save","arguments":{"path":dir.path().join("job.chronoscope")}}),
         )
         .unwrap();
-    chronoscope::schema::validate_output("job_start", &started).unwrap();
+    timescope::schema::validate_output("job_start", &started).unwrap();
     assert_eq!(started["progress_event"]["phase"], "queued");
     assert_eq!(started["commit_receipt"], serde_json::Value::Null);
     assert!(started.get("result").is_none());
@@ -71,9 +71,9 @@ fn c13_async_jobs_expose_monotonic_typed_progress_and_an_independent_commit_rece
         assert!(next >= sequence);
         sequence = next;
         if job["status"] == "completed" {
-            chronoscope::schema::validate_output("job_result", &job).unwrap();
+            timescope::schema::validate_output("job_result", &job).unwrap();
             let status = engine.invoke("job_status", json!({"job_id":id})).unwrap();
-            chronoscope::schema::validate_output("job_status", &status).unwrap();
+            timescope::schema::validate_output("job_status", &status).unwrap();
             assert!(status.get("result").is_none());
             assert_eq!(job["progress_event"]["phase"], "completed");
             assert_eq!(job["progress_event"]["unit"], "items");

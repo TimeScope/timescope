@@ -1,5 +1,4 @@
 //! Opt-in SQL profile of synthetic overview reads; never enables tracing in normal builds.
-use chronoscope::{display::GridRequest, model::Filter, store::DataStore};
 use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use serde_json::{json, Value};
 use std::{
@@ -8,6 +7,7 @@ use std::{
     sync::{LazyLock, Mutex},
     time::Instant,
 };
+use timescope::{display::GridRequest, model::Filter, store::DataStore};
 
 static SQL: LazyLock<Mutex<BTreeMap<String, (u64, f64)>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));

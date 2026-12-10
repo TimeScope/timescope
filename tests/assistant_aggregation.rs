@@ -1,9 +1,3 @@
-use chronoscope::{
-    aggregation::{Accumulator, Options},
-    engine::Engine,
-    model::{Dataset, Event, Filter},
-    project::Project,
-};
 use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
@@ -13,6 +7,12 @@ use std::{
         Arc,
     },
     time::Duration,
+};
+use timescope::{
+    aggregation::{Accumulator, Options},
+    engine::Engine,
+    model::{Dataset, Event, Filter},
+    project::Project,
 };
 fn event(id: u64, time: i64, lat: Option<f64>, lon: Option<f64>) -> Event {
     Event {
@@ -428,7 +428,7 @@ fn inferred_markers_keep_null_locations_use_exact_endpoints_and_hide_with_bounds
         e.invoke("render_data", json!({})).unwrap()["inferred_ids"],
         json!([])
     );
-    assert!(chronoscope::coordinates::interpolate((0., 0.), (0., 180.), 0.5).is_none());
+    assert!(timescope::coordinates::interpolate((0., 0.), (0., 180.), 0.5).is_none());
 }
 
 #[test]
@@ -469,7 +469,7 @@ fn assistant_file_scope_and_mcp_job_contracts_are_enforced() {
         .as_str()
         .unwrap()
         .contains("outside"));
-    let tools = chronoscope::mcp::tools();
+    let tools = timescope::mcp::tools();
     let job = tools
         .iter()
         .find(|t| t["name"] == "timescope_job_start")
@@ -486,7 +486,7 @@ fn assistant_file_scope_and_mcp_job_contracts_are_enforced() {
             json!({"aggregation":{"window_minutes":10,"radius_m":50}})
         };
         let value = e.invoke(command, args).unwrap();
-        let schema = chronoscope::schema::output_schema(command);
+        let schema = timescope::schema::output_schema(command);
         assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&value));
     }
 }
@@ -529,7 +529,7 @@ fn aggregation_partitioning_radius_and_preview_limits_are_honest() {
         .push(&summary)
         .unwrap_err()
         .contains("already contains summaries"));
-    assert!(chronoscope::coordinates::interpolate((90., 30.), (-90., 70.), 0.5).is_none());
+    assert!(timescope::coordinates::interpolate((90., 30.), (-90., 70.), 0.5).is_none());
 }
 #[test]
 fn inferred_markers_obey_total_budget_without_early_sampling_when_data_fits() {
@@ -572,7 +572,7 @@ fn mcp_cannot_widen_the_assistants_configured_file_root() {
         json!({"url":url,"model":"fixture","root":narrow}),
     )
     .unwrap();
-    let result=chronoscope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_si_run","arguments":{"prompt":"Export outside","allow_edits":true}}})).unwrap();
+    let result=timescope::mcp::handle(&e,dir.path(),json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_si_run","arguments":{"prompt":"Export outside","allow_edits":true}}})).unwrap();
     assert_ne!(result["result"]["isError"], true, "{result}");
     thread.join().unwrap();
     assert_eq!(
@@ -686,14 +686,14 @@ fn legacy_assistant_names_work_without_being_advertised() {
         e.invoke("ai_status", json!({})).unwrap()["connected"],
         false
     );
-    assert!(chronoscope::schema::command_schema("ai_run").is_some());
-    let names: Vec<_> = chronoscope::mcp::tools()
+    assert!(timescope::schema::command_schema("ai_run").is_some());
+    let names: Vec<_> = timescope::mcp::tools()
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_owned())
         .collect();
     assert!(names.contains(&"timescope_si_run".into()));
     assert!(!names.iter().any(|n| n.starts_with("timescope_ai_")));
-    let reply = chronoscope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_ai_status","arguments":{}}})).unwrap();
+    let reply = timescope::mcp::handle(&e, dir.path(), json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"timescope_ai_status","arguments":{}}})).unwrap();
     assert_ne!(reply["result"]["isError"], true);
     assert!(reply.get("error").is_none());
 }
@@ -823,7 +823,7 @@ fn retired_apple_provider_cannot_replace_a_connected_si_service() {
         json!({"url":"https://example.com/v1"}),
         json!({"model":"test"}),
     ] {
-        assert!(chronoscope::schema::validate("si_configure", &args).is_err());
+        assert!(timescope::schema::validate("si_configure", &args).is_err());
     }
 }
 

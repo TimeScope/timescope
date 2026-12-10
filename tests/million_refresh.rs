@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project, store::DataStore};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project, store::DataStore};
 
 #[test]
 fn point_only_shape_packet_tracks_geometry_edits_and_undo() {
     let dir = tempfile::tempdir().unwrap();
-    let event = chronoscope::demo::dataset().events.remove(0);
+    let event = timescope::demo::dataset().events.remove(0);
     let id = event.id.to_string();
     let engine = Engine::new(
         Project::new(Dataset {

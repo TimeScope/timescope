@@ -18,7 +18,7 @@ const { server, connect, token } = startLocalServer(out, {
   demo: true,
   cli:
     process.env.CHRONOSCOPE_CLI ||
-    path.join(root, "target/release/chronoscope"),
+    path.join(root, "target/release/timescope"),
 });
 const report = { passed: false, checks: [], errors: [] };
 const check = (name, evidence = {}) => recordCheck(report, { name, evidence });

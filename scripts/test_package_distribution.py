@@ -209,7 +209,7 @@ class NoticePackagingTests(unittest.TestCase):
         for name in notices.NATIVE_COPYRIGHTS:
             put(self.appdir, name, 'distribution copyright fixture\n')
         put(self.appdir, 'usr/share/doc/libextra/copyright', 'existing extra copyright\n')
-        put(self.appdir, 'usr/bin/chronoscope-desktop', 'inert text, never executed')
+        put(self.appdir, 'usr/bin/timescope-desktop', 'inert text, never executed')
 
     def run_node(self, *args, okay=True):
         result = subprocess.run([NODE, str(ROOT / 'scripts/package-notices.mjs'), *map(str, args)],
@@ -229,7 +229,7 @@ class NoticePackagingTests(unittest.TestCase):
         self.assertTrue(notices.REQUIRED_FILES <= paths)
         self.assertTrue({'NOTICE', 'assets/provenance/example.md'} <= paths)
         self.run_node('--check', self.bundle)
-        self.assertNotIn('usr/bin/chronoscope-desktop', paths)
+        self.assertNotIn('usr/bin/timescope-desktop', paths)
 
     def test_missing_required_source_fails_without_replacing_bundle(self):
         before = (self.bundle / notices.MANIFEST).read_bytes()
@@ -277,7 +277,7 @@ class NoticePackagingTests(unittest.TestCase):
         self.assertIn('usr/share/doc/libextra/copyright', paths)
         self.assertIn(notices.APP_NOTICES + '/LICENSE', paths)
         self.assertIn(notices.APP_NOTICES + '/' + notices.MANIFEST, paths)
-        self.assertNotIn('usr/bin/chronoscope-desktop', paths)
+        self.assertNotIn('usr/bin/timescope-desktop', paths)
         self.assertEqual((self.appdir / 'usr/share/doc/libextra/copyright').read_text(), 'existing extra copyright\n')
 
     def test_appdir_native_doc_tamper_and_missing_fail(self):

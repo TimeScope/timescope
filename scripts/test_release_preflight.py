@@ -15,7 +15,7 @@ class ReleaseMetadataTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('[package]\nname = "fixture"\nversion = "0.15.3"\n' if path.suffix == '.toml' else json.dumps({'version':'0.15.3'}))
         (root/'frontend/package-lock.json').write_text(json.dumps({'version':'0.15.3','packages':{'':{'version':'0.15.3'}}}))
-        (root/'Cargo.lock').write_text('[[package]]\nname = "chronoscope"\nversion = "0.15.3"\n\n[[package]]\nname = "chronoscope-desktop"\nversion = "0.15.3"\n')
+        (root/'Cargo.lock').write_text('[[package]]\nname = "timescope"\nversion = "0.15.3"\n\n[[package]]\nname = "timescope-desktop"\nversion = "0.15.3"\n')
         (root/'CHANGELOG.md').write_text('# Changelog\n\n## Unreleased\n\n## 0.15.3 — experimental preview\n\n- A tested change.\n')
 
     def test_current_source_versions_are_consistent(self):
@@ -29,11 +29,11 @@ class ReleaseMetadataTests(unittest.TestCase):
             self.fixture(root)
             lockfile = root/'Cargo.lock'
             packages = lockfile.read_text()
-            unused = '\n[[patch.unused]]\nname = "chronoscope"\nversion = "9.9.9"\n'
+            unused = '\n[[patch.unused]]\nname = "timescope"\nversion = "9.9.9"\n'
             lockfile.write_text(packages + unused)
             self.assertEqual(check_metadata(root)['version'], '0.15.3')
             lockfile.write_text(packages + unused.replace('patch.unused', 'package'))
-            with self.assertRaisesRegex(ValueError, 'Cargo.lock must contain one chronoscope package'):
+            with self.assertRaisesRegex(ValueError, 'Cargo.lock must contain one timescope package'):
                 check_metadata(root)
 
     def test_manifest_and_lock_mismatches_are_detected(self):

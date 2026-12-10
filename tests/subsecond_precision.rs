@@ -1,6 +1,7 @@
 //! End-to-end temporal regressions: distinct instants must remain distinct through
 //! the authoritative indexed engine, not just through the import preview.
-use chronoscope::{
+use serde_json::{json, Value};
+use timescope::{
     analysis::{self, Parameters, Pattern},
     engine::Engine,
     import,
@@ -8,18 +9,17 @@ use chronoscope::{
     project::{self, Project},
     timestamps::{self, Options, TimeEncoding},
 };
-use serde_json::{json, Value};
 
 fn parse(s: &str) -> f64 {
     timestamps::parse(s, &Options::default()).unwrap()
 }
 fn checked(engine: &Engine, command: &str, args: Value) -> Value {
     let v = engine.invoke(command, args).unwrap();
-    chronoscope::schema::validate_output(command, &v).unwrap();
+    timescope::schema::validate_output(command, &v).unwrap();
     v
 }
 fn event(id: u64, clock: &str) -> Event {
-    let mut e = chronoscope::demo::dataset().events.remove(0);
+    let mut e = timescope::demo::dataset().events.remove(0);
     e.id = id;
     e.entity = "track".into();
     e.time = parse(clock);
@@ -169,7 +169,7 @@ fn formats_offsets_and_negative_epochs_preserve_fractions() {
         {"id":"document","version":"1.0"},
         {"id":"long","position":{"epoch":"1900-01-01T00:00:00Z", "cartographicDegrees":[0,-80,35,0,12622780800.125,-79,36,0]}}
     ]).to_string()).unwrap();
-    let raw = chronoscope::gis::raw_import(&file).unwrap();
+    let raw = timescope::gis::raw_import(&file).unwrap();
     let mapping = import::Mapping::detect(&raw.tables[0]).mapping;
     let imported = import::convert(&raw.tables[0], &mapping, "CZML", 1).unwrap();
     assert_eq!(imported.rejected_count, 0);
@@ -374,7 +374,7 @@ fn legacy_sqlite_version_two_upgrades_on_a_copy_and_preserves_indices() {
         events: vec![event(1, "2026-10-13T08:15:00Z")],
         ..Default::default()
     });
-    let mut store = chronoscope::store::DataStore::new(dir.path()).unwrap();
+    let mut store = timescope::store::DataStore::new(dir.path()).unwrap();
     store.load_events(p.dataset.events.clone()).unwrap();
     let path = dir.path().join("old-sqlite.chronoscope");
     store.save_as(&path, &p).unwrap();

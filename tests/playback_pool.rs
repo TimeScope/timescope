@@ -1,10 +1,10 @@
-use chronoscope::{engine::Engine, model::Dataset, project::Project};
 use serde_json::json;
+use timescope::{engine::Engine, model::Dataset, project::Project};
 
 #[test]
 fn playback_pool_is_read_only_and_preserves_non_time_filters() {
     let dir = tempfile::tempdir().unwrap();
-    let mut events = chronoscope::demo::dataset().events;
+    let mut events = timescope::demo::dataset().events;
     events.truncate(3);
     for (i, e) in events.iter_mut().enumerate() {
         e.id = i as u64 + 1;
@@ -29,7 +29,7 @@ fn playback_pool_is_read_only_and_preserves_non_time_filters() {
     let live = engine.invoke("render_data", json!({})).unwrap();
     assert_eq!(live["ids"], json!(["2"]));
     let pool = engine.invoke("render_data", json!({"playback_pool":true,"max_points":100000,"expected_revision":before["revision"]})).unwrap();
-    chronoscope::schema::validate_output("render_data", &pool).unwrap();
+    timescope::schema::validate_output("render_data", &pool).unwrap();
     assert_eq!(pool["ids"], json!(["1", "2"]));
     let after = engine.invoke("snapshot", json!({"compact":true})).unwrap();
     assert_eq!(before["filter"], after["filter"]);
@@ -46,7 +46,7 @@ fn playback_pool_is_read_only_and_preserves_non_time_filters() {
 fn playback_pool_rejects_duration_geometry_and_unknown_location() {
     for kind in ["duration", "geometry", "unlocated", "unlocated_geometry"] {
         let dir = tempfile::tempdir().unwrap();
-        let mut event = chronoscope::demo::dataset().events.remove(0);
+        let mut event = timescope::demo::dataset().events.remove(0);
         event.end = None;
         event.geometry_wkt = None;
         event.location_kind = None;
