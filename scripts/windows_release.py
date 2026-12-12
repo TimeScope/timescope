@@ -49,6 +49,8 @@ def checked_download(record, cache):
                 'Check file permissions and Windows protection history before retrying.'
             ) from error
     else:
+        if os.environ.get('TIMESCOPE_OFFLINE') == '1':
+            raise ValueError('Offline installer input missing: ' + path.name)
         if not record['url'].startswith(('https://github.com/tauri-apps/', 'https://codeload.github.com/')):
             raise ValueError('Unreviewed installer source URL')
         with urllib.request.urlopen(record['url'], timeout=90) as response:
@@ -107,9 +109,17 @@ def prepare_toolchain(cache, destination, root=ROOT):
                   plugin['dll_sha256'])
 
 
-def installer_inventory(directory, root=ROOT):
+def installer_inventory(directory, root=ROOT, *, gnu_inputs=None):
     """Account for every physical NSIS member, including bitmap/data/notices."""
     manifest = metadata(root)
+    if gnu_inputs is not None:
+        # The Linux bundler uses its distribution's NSIS files and the dynamic loader.
+        manifest['payloads'].update(gnu_inputs)
+        manifest['source_groups']['webview2-loader'] = {
+            'source': 'webview2-com-sys 0.39.1, x64/WebView2Loader.dll'}
+        manifest['source_groups']['nsis-source'] = {
+            'source': 'Debian nsis sources in the installer source archive',
+            'notice': 'debian/copyright'}
     notice = verify_notices(directory / 'third-party', root)
     expected_notices = {e['path']: e['sha256'] for e in notice['files']}
     expected_notices['NOTICE-MANIFEST.json'] = digest(read_regular(directory / 'third-party', 'NOTICE-MANIFEST.json'))

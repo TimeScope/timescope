@@ -1,0 +1,105 @@
+# Build on a connected preparation host, then mirror the three final images.
+# The pipeline never runs this Dockerfile. Both parents can use internal mirrors.
+ARG SEED=ghcr.io/timescope/timescope-windows-gnu@sha256:5459fecd0fabf36e5ea1345f62530bec41cd3a82bccdb9ce56d430714c3ffb3b
+ARG UBUNTU=ubuntu:24.04@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486
+FROM ${SEED} AS seed
+
+# Copy only build inputs. Changing application code does not invalidate this layer.
+FROM seed AS tools
+RUN rustup component add clippy rustfmt --toolchain 1.100.1
+FROM tools AS inputs
+WORKDIR /recipe
+COPY Cargo.toml Cargo.lock ./
+COPY src-tauri/Cargo.toml src-tauri/
+COPY src-tauri/apple-intents/Cargo.toml src-tauri/apple-intents/
+COPY src-tauri/dock-icon/Cargo.toml src-tauri/dock-icon/
+COPY src-tauri/window-capture/Cargo.toml src-tauri/window-capture/
+COPY vendor/ vendor/
+COPY frontend/package.json frontend/package-lock.json frontend/
+COPY assets/data-assets.json assets/
+COPY scripts/ci_inputs.py scripts/windows_release.py scripts/package_notices.py scripts/package_source.py scripts/package_dependency_sources.py scripts/
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN mkdir -p examples src-tauri/examples src src-tauri/src src-tauri/{window-capture,dock-icon,apple-intents}/src && \
+    touch src/lib.rs src-tauri/{window-capture,dock-icon,apple-intents}/src/lib.rs && \
+    for stub in build.rs src/main.rs src-tauri/src/main.rs src-tauri/build.rs \
+        src-tauri/{apple-intents,window-capture}/build.rs examples/{profile_open,profile_overview}.rs \
+        src-tauri/examples/apple_intents_qa.rs; do printf 'fn main() {}\n' > "$stub"; done && \
+    CARGO_NET_OFFLINE=false cargo fetch --locked && \
+    npm_config_offline=false npm --prefix frontend ci --no-audit --no-fund && \
+    npm --prefix frontend ci --offline --no-audit --no-fund
+ENV TIMESCOPE_INPUTS=/opt/timescope/inputs
+RUN mkdir -p "$TIMESCOPE_INPUTS" && \
+    cp "$(find /opt/timescope -name balanced.cterrain -type f -print -quit)" "$TIMESCOPE_INPUTS/balanced.cterrain" && \
+    python3 -B scripts/ci_inputs.py snapshot common
+
+# The shared toolchain is already available in the published Windows cross image.
+# Keep the native Ubuntu ABI independent from Debian's NSIS/MinGW packages.
+FROM ${UBUNTU} AS base
+ENV CARGO_HOME=/opt/timescope/cargo RUSTUP_HOME=/opt/timescope/rustup \
+    PATH=/opt/timescope/cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+    npm_config_cache=/opt/timescope/npm-cache TIMESCOPE_INPUTS=/opt/timescope/inputs \
+    CARGO_NET_OFFLINE=true npm_config_offline=true PLAYWRIGHT_BROWSERS_PATH=/opt/timescope/browsers
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    ca-certificates git build-essential pkg-config libatomic1 python3 python-is-python3 \
+    curl procps openssl && rm -rf /var/lib/apt/lists/*
+COPY --from=inputs /usr/local/bin/node /usr/local/bin/node
+COPY --from=inputs /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/
+COPY --from=inputs /opt/timescope/rustup/ /opt/timescope/rustup/
+COPY --from=inputs /opt/timescope/cargo/bin/ /opt/timescope/cargo/bin/
+COPY --from=inputs /opt/timescope/cargo/registry/cache/ /opt/timescope/cargo/registry/cache/
+COPY --from=inputs /opt/timescope/cargo/registry/index/ /opt/timescope/cargo/registry/index/
+COPY --from=inputs /opt/timescope/npm-cache/ /opt/timescope/npm-cache/
+COPY --from=inputs /opt/timescope/inputs/balanced.cterrain /opt/timescope/inputs/common.json /opt/timescope/inputs/
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    node --version && npm --version && cargo clippy --version && cargo fmt --version
+WORKDIR /work
+
+# This stage contains only manifest stubs and build tools. It is never shipped.
+FROM inputs AS recipe
+COPY .cargo/config.toml .cargo/
+COPY scripts/ci*.py scripts/build_portable.py scripts/validation_runtime.py scripts/validation_suites.py scripts/package_tester.py scripts/package_linux_deb.py scripts/
+COPY frontend/src/release-packages.json frontend/src/
+COPY ci/prime.py ci/
+FROM base AS check
+COPY --from=inputs /recipe/frontend/package*.json /tmp/ui/
+RUN npm --prefix /tmp/ui ci --offline --no-audit --no-fund && \
+    /tmp/ui/node_modules/.bin/playwright install --with-deps --only-shell chromium && \
+    rm -rf /tmp/ui /var/lib/apt/lists/*
+COPY --from=inputs /opt/timescope/inputs/chronoscope-dependency-sources.tar.xz /opt/timescope/inputs/
+ENV TIMESCOPE_OFFLINE=1
+ARG PRIME_AT
+RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
+    if [ -n "$PRIME_AT" ]; then python3 -B /recipe/ci/prime.py check "$PRIME_AT"; fi
+
+FROM base AS linux
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+    libgl1 libegl1 libgles2 libdbus-1-dev dpkg-dev binutils && \
+    pkg-config --modversion gtk+-3.0 webkit2gtk-4.1 && rm -rf /var/lib/apt/lists/*
+ENV TIMESCOPE_OFFLINE=1
+ARG PRIME_AT
+RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
+    if [ -n "$PRIME_AT" ]; then python3 -B /recipe/ci/prime.py linux "$PRIME_AT"; fi
+
+FROM inputs AS installer-sources
+COPY assets/licenses/windows-installer/ assets/licenses/windows-installer/
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
+    apt-get update && mkdir -p /tmp/nsis-source && \
+    (cd /tmp/nsis-source && apt-get source --download-only "nsis=$(dpkg-query -W -f='${source:Version}' nsis)") && \
+    python3 -B scripts/ci_inputs.py snapshot windows
+
+FROM tools AS windows
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    7zip python-is-python3 procps && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=bind,from=inputs,source=/opt/timescope,target=/seed \
+    cp -an /seed/cargo/registry/cache/. "$CARGO_HOME/registry/cache/" && \
+    cp -a /seed/cargo/registry/index/. "$CARGO_HOME/registry/index/" && \
+    cp -an /seed/npm-cache/. "$npm_config_cache/"
+COPY --from=inputs /opt/timescope/inputs/common.json /opt/timescope/inputs/balanced.cterrain /opt/timescope/inputs/
+COPY --from=installer-sources /opt/timescope/inputs/windows.json /opt/timescope/inputs/chronoscope-windows-installer-sources.tar.xz /opt/timescope/inputs/
+RUN cargo clippy --version && makensis -VERSION && (command -v 7z || command -v 7zz)
+ENV TIMESCOPE_OFFLINE=1
+ARG PRIME_AT
+RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
+    if [ -n "$PRIME_AT" ]; then python3 -B /recipe/ci/prime.py windows "$PRIME_AT"; fi
+WORKDIR /work

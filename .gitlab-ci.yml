@@ -1,0 +1,80 @@
+# Manual pipelines only. Set the three TS_*_IMAGE digest references in GitLab.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+
+variables:
+  TS_TARGET:
+    value: "check"
+    options: ["check", "windows", "linux", "both"]
+    description: "Select Linux-hosted builds. Packages are staged for review."
+  GIT_STRATEGY: clone
+  CARGO_NET_OFFLINE: "true"
+  npm_config_offline: "true"
+  TIMESCOPE_OFFLINE: "1"
+
+stages: [verify, package]
+
+default:
+  image:
+    name: "$TS_CHECK_IMAGE"
+    entrypoint: [""]
+  cache:
+    key:
+      prefix: "ts-v1-$CI_JOB_NAME-$CI_COMMIT_REF_SLUG"
+      files: [Cargo.lock, frontend/package-lock.json]
+    paths: [.qa/offline-ci/cache/]
+    when: on_success
+
+check:
+  stage: verify
+  script:
+    - python3 -B scripts/ci.py check
+  artifacts:
+    when: always
+    expire_in: 1 day
+    paths:
+      - frontend/dist/
+      - .qa/offline-ci/shared/
+      - .qa/offline-ci/timings/check.json
+      - target/cargo-timings/
+
+.package:
+  stage: package
+  needs:
+    - job: check
+      artifacts: true
+  artifacts:
+    name: "timescope-$CI_JOB_NAME-$CI_COMMIT_SHORT_SHA"
+    expire_in: 14 days
+    paths:
+      - .qa/offline-ci/packages/$CI_JOB_NAME/
+      - .qa/offline-ci/timings/$CI_JOB_NAME.json
+
+sources:
+  extends: .package
+  cache: []
+  rules:
+    - if: '$TS_TARGET =~ /^(windows|linux|both)$/'
+  script:
+    - python3 -B scripts/ci.py sources
+
+windows:
+  extends: .package
+  image:
+    name: "$TS_WINDOWS_IMAGE"
+    entrypoint: [""]
+  rules:
+    - if: '$TS_TARGET == "windows" || $TS_TARGET == "both"'
+  script:
+    - python3 -B scripts/ci.py build windows
+
+linux:
+  extends: .package
+  image:
+    name: "$TS_LINUX_IMAGE"
+    entrypoint: [""]
+  rules:
+    - if: '$TS_TARGET == "linux" || $TS_TARGET == "both"'
+  script:
+    - python3 -B scripts/ci.py build linux

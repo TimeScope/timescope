@@ -921,7 +921,7 @@ impl TileService {
                     .sum()
             })
             .unwrap_or(0);
-        let client = reqwest::Client::builder()
+        let client = crate::http::async_client()
             .user_agent(concat!(
                 "TimeScope/",
                 env!("CARGO_PKG_VERSION"),
@@ -930,7 +930,7 @@ impl TileService {
             .timeout(Duration::from_secs(40))
             .build()
             .map_err(|e| e.to_string())?;
-        let service_client = reqwest::Client::builder()
+        let service_client = crate::http::async_client()
             .user_agent(concat!(
                 "TimeScope/",
                 env!("CARGO_PKG_VERSION"),

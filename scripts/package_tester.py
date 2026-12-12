@@ -136,7 +136,10 @@ def mac_archive_inventory(package, app_name):
                 raise ValueError('Mac archive contains unsupported file type')
     return inventory
 
-def stage(target, output, max_bytes):
+def stage(target, output, max_bytes, *, gnu_inputs=None):
+    cross = gnu_inputs is not None
+    if cross and target != 'windows-x86_64':
+        raise ValueError('Windows GNU inputs require the Windows target')
     if target == deb.TARGET:
         deb.ubuntu_guard()
     # The desktop update checker reads the same archive names. Check the
@@ -153,25 +156,36 @@ def stage(target, output, max_bytes):
         raise ValueError('Refuse nonempty output directory')
     verify_notices(ROOT / 'frontend/dist/third-party', ROOT)
     expected = 'arm64' if target == 'macos-arm64' else 'x86_64'
-    release = ROOT / 'target/release'
+    release = ROOT / ('target/x86_64-pc-windows-gnu/release' if cross else 'target/release')
     gui = release / ('timescope-desktop.exe' if target == 'windows-x86_64' else 'timescope-desktop')
     if architecture(gui) != expected:
         raise ValueError('GUI architecture mismatch')
-    subprocess.run(['python', str(ROOT / 'scripts/test_desktop_cli.py'), '--binary', str(gui)], check=True, timeout=180)
+    if not cross:
+        subprocess.run(['python', str(ROOT / 'scripts/test_desktop_cli.py'), '--binary', str(gui)], check=True, timeout=180)
     evidence = {'target': target, 'architecture': expected, 'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'gui_sha256': hashlib.sha256(gui.read_bytes()).hexdigest(), 'automated_tests': ['built desktop CLI/agent/MCP smoke', 'built frontend notices'], 'real_device_tests': False}
+    if cross:
+        evidence.update(toolchain='x86_64-pc-windows-gnu', native_windows_checked=False,
+                        release_clearance=False, automated_tests=['built frontend notices'])
     with tempfile.TemporaryDirectory(prefix='chronoscope-tester-') as temporary:
         root = Path(temporary) / 'TimeScope'
         root.mkdir()
         if target == 'windows-x86_64':
-            cargo_home = Path(os.environ.get('CARGO_HOME', str(Path.home() / '.cargo')))
-            loaders = list((cargo_home / 'registry/src').glob('*/webview2-com-sys-0.39.1/x64/WebView2LoaderStatic.lib'))
-            if len(loaders) != 1 or hashlib.sha256(loaders[0].read_bytes()).hexdigest() != '89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8':
-                raise ValueError('Exact reviewed Microsoft SDK loader build input missing/altered')
-            evidence['webview2_loader_sha256'] = hashlib.sha256(loaders[0].read_bytes()).hexdigest()
+            if cross:
+                loader = release / 'WebView2Loader.dll'
+                loader_hash = hashlib.sha256(loader.read_bytes()).hexdigest()
+                if architecture(loader) != expected or loader_hash not in gnu_inputs[loader.name]['sha256']:
+                    raise ValueError('GNU WebView2 loader mismatch')
+                evidence['webview2_loader_sha256'] = loader_hash
+            else:
+                cargo_home = Path(os.environ.get('CARGO_HOME', str(Path.home() / '.cargo')))
+                loaders = list((cargo_home / 'registry/src').glob('*/webview2-com-sys-0.39.1/x64/WebView2LoaderStatic.lib'))
+                if len(loaders) != 1 or hashlib.sha256(loaders[0].read_bytes()).hexdigest() != '89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8':
+                    raise ValueError('Exact reviewed Microsoft SDK loader build input missing/altered')
+                evidence['webview2_loader_sha256'] = hashlib.sha256(loaders[0].read_bytes()).hexdigest()
             packages = list((release / 'bundle/nsis').glob('*.exe'))
             if len(packages) != 1:
                 raise ValueError('Actual NSIS GUI installer required')
-            extractor = shutil.which('7z') or str(Path('C:/Program Files/7-Zip/7z.exe'))
+            extractor = shutil.which('7z') or shutil.which('7zz') or str(Path('C:/Program Files/7-Zip/7z.exe'))
             extracted = Path(temporary) / 'installer-extracted'
             subprocess.run([extractor, 'x', '-y', '-o' + str(extracted), str(packages[0])], check=True)
             manifests = list(extracted.rglob('NOTICE-MANIFEST.json'))
@@ -180,26 +194,32 @@ def stage(target, output, max_bytes):
             for manifest in manifests:
                 verify_notices(manifest.parent, ROOT)
             evidence['installer_notice_manifests'] = len(manifests)
-            evidence['installer_payload_coverage'] = installer_inventory(extracted, ROOT)
+            evidence['installer_payload_coverage'] = installer_inventory(extracted, ROOT, gnu_inputs=gnu_inputs) if cross else installer_inventory(extracted, ROOT)
             evidence['embedded_frontend_coverage'] = frontend_inventory(ROOT)
             installed = list(extracted.rglob('timescope-desktop.exe'))
             if len(installed) != 1 or architecture(installed[0]) != expected:
                 raise ValueError('Actual installer GUI executable missing or wrong architecture')
             installed_hash = hashlib.sha256(installed[0].read_bytes()).hexdigest()
             evidence['installer_binary_difference'] = verify_nsis_gui(gui.read_bytes(), installed[0].read_bytes())
-            # Smoke the actual installer payload after validating its exact,
-            # narrowly allowed difference from the source-tree executable.
-            subprocess.run(['python', str(ROOT / 'scripts/test_desktop_cli.py'), '--binary', str(installed[0])], check=True, timeout=180)
-            if hashlib.sha256(installed[0].read_bytes()).hexdigest() != installed_hash:
-                raise ValueError('Installer GUI changed during smoke')
+            if cross:
+                evidence['automated_tests'].extend(['GNU installer payload and WebView2 loader',
+                                                    'installer GUI byte identity except Tauri NSIS marker'])
+            else:
+                # Smoke the actual installer payload after validating its exact,
+                # narrowly allowed difference from the source-tree executable.
+                subprocess.run(['python', str(ROOT / 'scripts/test_desktop_cli.py'), '--binary', str(installed[0])], check=True, timeout=180)
+                if hashlib.sha256(installed[0].read_bytes()).hexdigest() != installed_hash:
+                    raise ValueError('Installer GUI changed during smoke')
             evidence['build_tree_gui_sha256'] = evidence['gui_sha256']
             evidence['gui_sha256'] = installed_hash
             evidence['installer_gui_sha256'] = installed_hash
-            evidence['automated_tests'].extend(['installer GUI byte identity except Tauri NSIS marker', 'installer desktop CLI/agent/MCP smoke'])
+            if not cross:
+                evidence['automated_tests'].extend(['installer GUI byte identity except Tauri NSIS marker', 'installer desktop CLI/agent/MCP smoke'])
             # Ship the complete installer once, not duplicate GUI/CLI binaries.
             # The installed desktop executable also exposes the tested CLI/MCP.
             shutil.copy2(packages[0], root / packages[0].name)
-            inspect = shutil.which('llvm-objdump') or str(Path('C:/Program Files/LLVM/bin/llvm-objdump.exe'))
+            inspect = 'x86_64-w64-mingw32-objdump' if cross else (
+                shutil.which('llvm-objdump') or str(Path('C:/Program Files/LLVM/bin/llvm-objdump.exe')))
             evidence['linkage'] = subprocess.check_output([inspect, '-p', str(installed[0])], text=True)
             (root / 'INSTALL.txt').write_text('Windows x64: use the included current-user installer. The installed TimeScope executable also supports CLI/MCP commands. Unsigned; Windows may display a publisher warning. Microsoft Edge WebView2 Evergreen Runtime must already be installed (not redistributed). Get it at https://developer.microsoft.com/microsoft-edge/webview2/ .\n')
         elif target == 'macos-arm64':

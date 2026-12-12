@@ -327,7 +327,7 @@ fn post_remote(
         std::sync::OnceLock::new();
     let client = CLIENT
         .get_or_init(|| {
-            reqwest::blocking::Client::builder()
+            crate::http::blocking_client()
                 .timeout(std::time::Duration::from_secs(3600))
                 .no_proxy()
                 .build()

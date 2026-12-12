@@ -94,6 +94,8 @@ Open a bundled demo from **Help → Demo datasets**, or import CSV, TSV, Excel o
 
 **Build TimeScope from source.** The previous Windows, macOS and Linux app downloads have been withdrawn. The [release archive](https://github.com/TimeScope/timescope/releases) retains notes, source files and verification records. See [installation and platform status](docs/INSTALLATION.md) and [changes](CHANGELOG.md).
 
+For an offline GitLab installation, see [Linux runners for Windows and Ubuntu packages](docs/OFFLINE-GITLAB.md).
+
 For desktop builds, install Rust 1.96+, Node 26, Python 3 and the [platform prerequisites](docs/INSTALLATION.md). The first frontend build fetches and verifies the offline terrain pack. Run these commands from the repository root.
 
 ```sh

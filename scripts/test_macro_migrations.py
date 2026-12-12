@@ -22,6 +22,7 @@ class MacroMigrations(unittest.TestCase):
         self.assertFalse(any(p['name'] in ['paste','proc-macro-error2'] for p in packages))
         versions={p['name']:p['version'] for p in packages}
         self.assertEqual(versions['async-executor'],'1.14.1')
-        self.assertEqual(versions['clipboard-win'],'5.4.3')
+        self.assertFalse({'eframe', 'egui', 'clipboard-win', 'aws-lc-sys'} & versions.keys())
+        self.assertEqual([p['version'] for p in packages if p['name'] == 'reqwest'], ['0.13.5'])
         self.assertEqual(versions['pastey'],'0.2.3')
 if __name__ == '__main__': unittest.main()

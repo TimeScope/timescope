@@ -416,6 +416,7 @@
       "test_validation_runner.py",
       "test_guarded_run.py",
       "test_ci_build.py",
+      "test_offline_ci.py",
       "test_local_release.py",
       "test_windows_build_preparation.py",
       "test_linux_release_tools.py",

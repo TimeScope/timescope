@@ -9,19 +9,19 @@ use rmcp::{
 };
 use sse_stream::{Sse, SseStream};
 use std::{collections::HashMap, sync::Arc};
-type Failure = StreamableHttpError<mcp_http::Error>;
+type Failure = StreamableHttpError<reqwest::Error>;
 #[derive(Clone)]
-pub struct BoundedHttp(pub mcp_http::Client);
+pub struct BoundedHttp(pub reqwest::Client);
 const LIMIT: usize = 2 * 1024 * 1024;
 impl StreamableHttpClient for BoundedHttp {
-    type Error = mcp_http::Error;
+    type Error = reqwest::Error;
     async fn post_message(
         &self,
         uri: Arc<str>,
         message: ClientJsonRpcMessage,
         session: Option<Arc<str>>,
         token: Option<String>,
-        headers: HashMap<mcp_http::header::HeaderName, mcp_http::header::HeaderValue>,
+        headers: HashMap<reqwest::header::HeaderName, reqwest::header::HeaderValue>,
     ) -> Result<StreamableHttpPostResponse, Failure> {
         let original = serde_json::to_value(&message)?;
         let mut request = self
@@ -128,7 +128,7 @@ impl StreamableHttpClient for BoundedHttp {
         uri: Arc<str>,
         session: Arc<str>,
         token: Option<String>,
-        headers: HashMap<mcp_http::header::HeaderName, mcp_http::header::HeaderValue>,
+        headers: HashMap<reqwest::header::HeaderName, reqwest::header::HeaderValue>,
     ) -> Result<(), Failure> {
         self.0.delete_session(uri, session, token, headers).await
     }
@@ -138,7 +138,7 @@ impl StreamableHttpClient for BoundedHttp {
         session: Option<Arc<str>>,
         last: Option<String>,
         token: Option<String>,
-        headers: HashMap<mcp_http::header::HeaderName, mcp_http::header::HeaderValue>,
+        headers: HashMap<reqwest::header::HeaderName, reqwest::header::HeaderValue>,
     ) -> Result<BoxStream<'static, Result<Sse, sse_stream::Error>>, Failure> {
         self.0
             .get_stream_with_max_sse_event_size(uri, session, last, token, headers, LIMIT)

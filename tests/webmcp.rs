@@ -37,7 +37,7 @@ fn browser_controls_are_host_only_and_extension_is_self_contained() {
     assert_eq!(manifest["host_permissions"], json!(["http://127.0.0.1/*"]));
     let started = e.invoke("webmcp_start", json!({})).unwrap();
     let url = started["url"].as_str().unwrap();
-    let http = reqwest::blocking::Client::new();
+    let http = timescope::http::blocking_client().build().unwrap();
     assert_eq!(
         http.post(format!("{url}/pair"))
             .json(&json!({"pairing_code":started["pairing_code"]}))

@@ -35,7 +35,7 @@ def safe_path(root, name):
     return target
 
 
-def fetch(entry, target, opener=urllib.request.urlopen):
+def fetch(entry, target, opener=None):
     if not entry['url'].startswith('https://'):
         raise ValueError('Asset downloads require HTTPS')
     if target.is_symlink():
@@ -44,6 +44,10 @@ def fetch(entry, target, opener=urllib.request.urlopen):
         return target
     if target.exists():
         raise ValueError('Cached asset does not match pinned size or checksum; remove it and retry')
+    if opener is None:
+        if os.environ.get('TIMESCOPE_OFFLINE') == '1':
+            raise ValueError('Missing offline data: ' + target.name)
+        opener = urllib.request.urlopen
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:

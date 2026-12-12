@@ -42,7 +42,7 @@ impl Client {
         let client = self
             .http
             .get_or_init(|| {
-                reqwest::blocking::Client::builder()
+                crate::http::blocking_client()
                     .connect_timeout(Duration::from_secs(10))
                     .redirect(reqwest::redirect::Policy::none())
                     .build()

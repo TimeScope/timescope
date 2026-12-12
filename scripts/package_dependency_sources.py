@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def download(url, algorithm, expected):
+    if os.environ.get('TIMESCOPE_OFFLINE') == '1':
+        raise ValueError('Offline CI requires the prebuilt dependency source archive')
     if not url.startswith(('https://static.crates.io/', 'https://registry.npmjs.org/')):
         raise ValueError('Unapproved locked source host: ' + url)
     for attempt in range(3):
@@ -37,7 +39,7 @@ def download(url, algorithm, expected):
             time.sleep(5 * (attempt + 1))
 
 
-def collect(output):
+def collect(output, *, snapshot=False):
     output = output.resolve()
     if output.is_relative_to(ROOT):
         raise ValueError('Output must be outside checkout')
@@ -88,9 +90,13 @@ def collect(output):
                                 version=package['version'], license=package.get('license'),
                                 path=relative, url=url, sha256=digest, integrity=integrity,
                                 modifications='Original registry archive; see frontend/vite.config.ts for the Knockout global lookup change and frontend/scripts/patches/ for the pinned Cesium TerrainPicker fix and Cesium PRs #13943, #13948, and #13982.'))
-        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        commit = None if snapshot else subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         manifest = dict(format=1, application_commit=commit, components=records,
                         scope='All locked Cargo registry and frontend npm packages, including build/optional/platform extras; not a claim all are shipped. Native distro source is separate.')
+        if snapshot:
+            # This archive is built once per lockfile pair, before the air gap.
+            manifest['lockfiles'] = {name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+                                     for name in ('Cargo.lock', 'frontend/package-lock.json')}
         (stage / 'SOURCE-ACCESS.json').write_text(json.dumps(manifest, indent=2) + '\n')
         (stage / 'README.txt').write_text('''Exact dependency source for Chronoscope
 
@@ -101,7 +107,7 @@ Application source, local patched crate sources, the frontend Knockout transform
 This supplies registry sources, not Linux distro sources; see separate native source record if Linux binaries are distributed. macOS system frameworks and Windows WebView2 runtime are OS/user-installed prerequisites, not included in these archives.
 ''')
         output.parent.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(output, 'w:xz') as archive:
+        with tarfile.open(output, 'w:xz', preset=1) as archive:
             archive.add(stage, arcname='chronoscope-dependency-sources')
     print(json.dumps({'output': output.name, 'components': len(records), 'bytes': output.stat().st_size,
                       'sha256': hashlib.sha256(output.read_bytes()).hexdigest()}))
@@ -110,4 +116,6 @@ This supplies registry sources, not Linux distro sources; see separate native so
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    collect(parser.parse_args().output)
+    parser.add_argument('--snapshot', action='store_true', help='Bind a reusable source archive to both lockfiles')
+    args = parser.parse_args()
+    collect(args.output, snapshot=args.snapshot)

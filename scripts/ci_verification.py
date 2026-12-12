@@ -38,17 +38,21 @@ def validate(receipt,folder):
     if receipt['identity']!=identity(): raise ValueError('Verification source, platform or toolchain mismatch')
     if receipt['frontend']!=hashes(folder): raise ValueError('Verified frontend changed')
 
-def seal(directory,source_report,contracts_report):
+def verify_reports(source_report, contracts_report, revision):
     from source_checks import check_plan
     from validation_suites import load_suites
     expected={c['name'] for group in ['unit','prebuild','rust','frontend','packaging'] for c in check_plan(load_suites())[group]}
     source=json.loads(source_report.read_text());contracts=json.loads(contracts_report.read_text())
-    current=identity()
     for report,names in [(source,expected),(contracts,{'generated-contracts'})]:
-        if not report['passed'] or report['dirty'] or report['source_revision']!=current['source']:
+        if not report['passed'] or report['dirty'] or report['source_revision']!=revision:
             raise ValueError('Unverified, dirty or wrong source report')
         if {c['name'] for c in report['checks']}!=names or any(c['exit_code'] for c in report['checks']):
             raise ValueError('Required verification checks missing or failed')
+
+
+def seal(directory,source_report,contracts_report):
+    current = identity()
+    verify_reports(source_report, contracts_report, current['source'])
     if directory.exists(): shutil.rmtree(directory)
     directory.mkdir(parents=True)
     shutil.copytree(ROOT/'frontend/dist',directory/'frontend')

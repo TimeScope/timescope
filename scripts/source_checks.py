@@ -14,10 +14,12 @@ from validation_runtime import run_command
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def check_plan(inventory, rust_targets=(), full=False):
+def check_plan(inventory, rust_targets=(), full=False, ci=False):
     def check(name, command, timeout=420):
         return {'name': name, 'command': command, 'timeout': timeout}
     rust = ['cargo', 'test', '--locked', '-p', 'timescope']
+    profile = ['--profile', 'ci'] if ci else []
+    rust += profile
     for name in sorted(set(rust_targets)):
         rust += ['--test', name]
     if full:
@@ -31,7 +33,7 @@ def check_plan(inventory, rust_targets=(), full=False):
             check('rust-format', ['cargo', 'fmt', '--all', '--check']),
             *[check(s.removesuffix('.py'), [sys.executable, '-B', 'scripts/'+s])
               for s in inventory['python_suites']['integrity']],
-            check('core-clippy', ['cargo', 'clippy', '--locked', '-p', 'timescope', '--all-targets', '--', '-D', 'warnings'], 1800),
+            check('core-clippy', ['cargo', 'clippy', '--locked', '-p', 'timescope', '--all-targets', *profile, '--', '-D', 'warnings'], 1800),
         ],
         'rust': [check('rust-tests', rust, 1800)],
         'frontend': [check('frontend-unit-tests', ['npm', '--prefix', 'frontend', 'test'])],
@@ -51,13 +53,14 @@ def quick_plan(inventory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--ci-profile', action='store_true', help='Use the faster CI profile for Rust tests')
     parser.add_argument('--packaging', action='store_true')
     parser.add_argument('--contracts-only', action='store_true', help='Check against an already built exact CLI')
     parser.add_argument('--cli', type=Path)
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--report', type=Path, default=ROOT/'.qa/source-checks/report.json')
     args = parser.parse_args()
-    plan = check_plan(load_suites())
+    plan = check_plan(load_suites(), ci=args.ci_profile)
     groups = ['contracts'] if args.contracts_only else ['unit', 'prebuild', 'rust', 'frontend'] + (['packaging'] if args.packaging else [])
     checks = [check for group in groups for check in plan[group]]
     if args.list:

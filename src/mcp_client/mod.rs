@@ -350,7 +350,7 @@ impl Client {
                 (service, Some(child), "stdio")
             }
             Config::Http { url, token } => {
-                let address = mcp_http::Url::parse(&url).map_err(|_| "Invalid MCP URL")?;
+                let address = reqwest::Url::parse(&url).map_err(|_| "Invalid MCP URL")?;
                 if !(address.scheme() == "https"
                     || address.scheme() == "http"
                         && matches!(
@@ -368,9 +368,9 @@ impl Client {
                 {
                     return Err("INVALID_ARGUMENT: MCP requires HTTPS (HTTP only on localhost), no URL credentials/query/fragment".into());
                 }
-                let http = mcp_http::Client::builder()
-                    .redirect(mcp_http::redirect::Policy::none())
-                    .retry(mcp_http::retry::never())
+                let http = crate::http::async_client()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .retry(reqwest::retry::never())
                     .connect_timeout(Duration::from_secs(10))
                     .build()
                     .map_err(|_| "Cannot create MCP HTTP client")?;

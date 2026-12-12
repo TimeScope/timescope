@@ -134,7 +134,7 @@ fn host_route_requires_its_own_credential_and_only_accepts_management_commands()
     let host_token = running.info.host_token.as_ref().unwrap();
     assert_ne!(host_token, &running.info.token);
     let host_url = running.info.url.replace("/mcp", "/host");
-    let client = reqwest::blocking::Client::builder()
+    let client = timescope::http::blocking_client()
         .no_proxy()
         .timeout(Duration::from_secs(5))
         .build()

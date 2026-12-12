@@ -3,8 +3,6 @@ pub mod altitude;
 pub mod analysis;
 pub mod analysis_assist;
 pub mod analytics;
-#[cfg(feature = "legacy")]
-pub mod app;
 pub mod apple_intelligence;
 pub mod capture;
 pub mod charts;
@@ -16,8 +14,6 @@ pub mod input_limits;
 pub mod model;
 pub mod pattern_scan;
 pub mod project;
-#[cfg(feature = "legacy")]
-pub mod scene;
 pub mod system_resources;
 
 pub mod balanced_terrain;
@@ -79,5 +75,6 @@ pub mod display;
 pub mod webmcp;
 
 pub mod gis;
+pub mod http;
 
 pub mod geometry_center;

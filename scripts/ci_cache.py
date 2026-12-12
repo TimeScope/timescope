@@ -19,8 +19,19 @@ def locations():
             ('release-build', ROOT/'target/release/build'),
             ('release-fingerprints', ROOT/'target/release/.fingerprint')]
 
+def compiled_locations(job):
+    """Keep host build scripts and cross-target objects in separate directories."""
+    profiles = {'check': ('ci',), 'linux': ('release',),
+                'windows': ('release', 'x86_64-pc-windows-gnu/release')}
+    result = []
+    for index, directory in enumerate(profiles[job]):
+        for key, folder in [('deps', 'deps'), ('build', 'build'), ('fingerprints', '.fingerprint')]:
+            result.append((f'release-{index}-{key}', ROOT/'target'/directory/folder))
+    return result
+
+
 def files(folder):
-    if not folder.exists(): return []
+    if folder.is_symlink() or not folder.exists(): return []
     return [p for p in folder.rglob('*') if p.is_file() and not p.is_symlink()
             and not any(part.startswith(('timescope', 'libtimescope', 'chronoscope', 'libchronoscope')) for part in p.relative_to(folder).parts)]
 
@@ -34,21 +45,23 @@ def compiled_groups(locations):
     for name, folder in locations:
         for path in files(folder):
             first = path.relative_to(folder).parts[0]
-            stem = first[3:] if first.startswith('lib') and name == 'release-deps' else first
+            stem = first[3:] if first.startswith('lib') and name.endswith('-deps') else first
             match = re.match(r'(.+?)[-_][0-9a-f]{8,}(?:[.\-]|$)', stem)
             crate = (match[1] if match else stem.split('.')[0]).replace('-', '_')
             groups[crate].append((name, folder, path))
     # Recent crates first; deterministic ties. Never select a partial crate.
     return sorted(groups.items(), key=lambda item: (-max(p.stat().st_mtime_ns for _, _, p in item[1]), item[0]))
 
-def prepare(destination, limit=LIMIT):
+def prepare(destination, limit=LIMIT, *, job=None):
+    groups = compiled_locations(job) if job else locations()
+    if destination.is_symlink():
+        raise ValueError('Cache destination cannot be a symlink')
     destination = destination.resolve()
-    if destination == ROOT or destination in ROOT.parents or any(destination == p.resolve() or destination in p.resolve().parents or p.resolve() in destination.parents for _, p in locations()):
+    if destination == ROOT or destination in ROOT.parents or any(destination == p.resolve() or destination in p.resolve().parents or p.resolve() in destination.parents for _, p in groups):
         raise ValueError('Cache staging must be separate from source and dependency directories')
     if destination.exists(): shutil.rmtree(destination)
     destination.mkdir(parents=True)
     used = 0
-    groups = locations()
     compiled = [p for p in groups if p[0].startswith('release-')]
     selected_crates = skipped_crates = 0
     for _, members in compiled_groups(compiled):
@@ -80,12 +93,13 @@ def prepare(destination, limit=LIMIT):
     print(f'Prepared optional dependency cache: {used} bytes; cap {limit}')
     return used
 
-def restore(source):
+def restore(source, *, job=None):
     if not source.exists(): return
+    if source.is_symlink(): raise ValueError("Cache must be a directory, not a symlink")
     members = list(source.rglob('*'))
     if any(p.is_symlink() for p in members) or sum(p.stat().st_size for p in members if p.is_file()) > LIMIT:
         raise ValueError('Dependency cache exceeds cap or contains symlinks')
-    targets=dict(locations())
+    targets = dict(compiled_locations(job) if job else locations())
     if any(p.name not in targets for p in source.iterdir()): raise ValueError('Unknown cache directory')
     for name, destination in targets.items():
         folder=source/name

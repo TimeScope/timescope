@@ -122,7 +122,7 @@ pub fn live_status(current: Option<&RunningAgent>, executable: &Path, data: &Pat
     value
 }
 fn probe(info: &ConnectionInfo) -> bool {
-    reqwest::blocking::Client::builder()
+    crate::http::blocking_client()
         .no_proxy()
         .timeout(Duration::from_secs(1))
         .build()

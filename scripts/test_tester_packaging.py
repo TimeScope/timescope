@@ -45,7 +45,7 @@ class TesterTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self,*args): pass
             def read(self,n): return b'changed'
-        with patch('urllib.request.urlopen',return_value=Response()):
+        with patch.dict(os.environ, TIMESCOPE_OFFLINE='0'), patch('urllib.request.urlopen',return_value=Response()):
             with self.assertRaises(ValueError): download('https://static.crates.io/x','sha256',hashlib.sha256(b'original').digest())
 
 class WindowsInstallerStagingTests(unittest.TestCase):
@@ -162,6 +162,27 @@ class WindowsInstallerStagingTests(unittest.TestCase):
             self.assertEqual(digest, self.real_sha256((self.output / name).read_bytes()).hexdigest())
         self.assertEqual(self.notice_checks.call_count, 2)
         self.assertEqual(self.runs.call_count, 3)  # Build smoke, extraction, actual installer smoke.
+
+    def test_cross_installer_checks_loader_and_never_executes_windows_on_linux(self):
+        cross = self.repo / 'target/x86_64-pc-windows-gnu/release'
+        cross.parent.mkdir()
+        self.release.rename(cross)
+        self.gui = cross / self.gui.name
+        dll = self.put(cross / 'WebView2Loader.dll', self.pe())
+        inputs = {dll.name: {'sha256': [self.real_sha256(dll.read_bytes()).hexdigest()]}}
+        tester.stage('windows-x86_64', self.output, 10000000, gnu_inputs=inputs)
+        evidence = json.loads((self.output / 'VALIDATION-windows-x86_64.json').read_text())
+        self.assertFalse(evidence['native_windows_checked'])
+        self.assertFalse(evidence['release_clearance'])
+        self.assertNotIn('smoke', str(evidence['automated_tests']))
+        self.assertEqual(self.runs.call_count, 1)  # Extraction only.
+        self.assertEqual(self.runs.call_args.args[0][1], 'x')
+        dll.write_bytes(self.pe() + b'changed')
+        with self.assertRaisesRegex(ValueError, 'loader mismatch'):
+            tester.stage('windows-x86_64', self.base / 'tamper', 10000000, gnu_inputs=inputs)
+        dll.unlink()
+        with self.assertRaises(FileNotFoundError):
+            tester.stage('windows-x86_64', self.base / 'missing', 10000000, gnu_inputs=inputs)
 
     def test_bad_installer_or_notices_reject_before_output(self):
         for mode in ['missing_gui', 'duplicate_gui', 'wrong_arch', 'changed_gui',

@@ -67,4 +67,4 @@ Argmin 0.11.0 retains complete upstream source and licenses under `vendor/argmin
 
 ## Legacy renderer
 
-The optional legacy renderer uses egui/eframe 0.37.0 with the Glow renderer and bundled fonts. Skrifa, Harfrust and Vello replace the old ab_glyph/ttf-parser font stack. New locked dependency notices, including the fonts’ OFL, Ubuntu and MIT terms, are retained under `assets/licenses/locked-cargo/` and recorded in its notice inventory. [Review record](docs/security/egui-migration-2026-11-25.json). Wgpu entries in the lockfile are optional and are not enabled by this renderer.
+The retired legacy renderer’s notices are preserved in the [historical review](docs/security/egui-migration-2026-11-25.json). HTTP clients share reqwest 0.13 and rustls with the ring provider.
