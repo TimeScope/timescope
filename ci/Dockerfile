@@ -90,14 +90,21 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
 
 FROM tools AS windows
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    7zip python-is-python3 procps && rm -rf /var/lib/apt/lists/*
+    xz-utils python-is-python3 procps && rm -rf /var/lib/apt/lists/*
+# Debian's 7-Zip 25.01 hides uninstall.exe for NSIS 3.11 (ip7z/7zip#225).
+RUN curl --fail --silent --show-error --location --retry 3 \
+        https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz -o /tmp/7zip.tar.xz && \
+    echo '2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e  /tmp/7zip.tar.xz' | sha256sum -c - && \
+    mkdir -p /usr/local/lib/7zip && \
+    tar -xJf /tmp/7zip.tar.xz -C /usr/local/lib/7zip --no-same-owner 7zz License.txt readme.txt && \
+    ln -s /usr/local/lib/7zip/7zz /usr/local/bin/7z && rm /tmp/7zip.tar.xz
 RUN --mount=type=bind,from=inputs,source=/opt/timescope,target=/seed \
     cp -an /seed/cargo/registry/cache/. "$CARGO_HOME/registry/cache/" && \
     cp -a /seed/cargo/registry/index/. "$CARGO_HOME/registry/index/" && \
     cp -an /seed/npm-cache/. "$npm_config_cache/"
 COPY --from=inputs /opt/timescope/inputs/common.json /opt/timescope/inputs/balanced.cterrain /opt/timescope/inputs/
 COPY --from=installer-sources /opt/timescope/inputs/windows.json /opt/timescope/inputs/chronoscope-windows-installer-sources.tar.xz /opt/timescope/inputs/
-RUN cargo clippy --version && makensis -VERSION && (command -v 7z || command -v 7zz)
+RUN cargo clippy --version && makensis -VERSION && 7z i > /dev/null
 ENV TIMESCOPE_OFFLINE=1
 ARG PRIME_AT=""
 RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \

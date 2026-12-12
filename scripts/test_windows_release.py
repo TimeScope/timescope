@@ -46,17 +46,21 @@ class CoverageTests(unittest.TestCase):
         path.write_bytes(data)
         return path
 
-    def test_gnu_loader_is_required_and_matched_to_the_reviewed_bytes(self):
+    def test_gnu_inventory_requires_the_uninstaller_and_reviewed_loader(self):
         data = b'MZ WebView2 fixture'
         inputs = {'WebView2Loader.dll': {'sha256': [release.digest(data)], 'source_group': 'webview2-loader'}}
         def inspect():
             return release.installer_inventory(self.installed, self.root, gnu_inputs=inputs)
         with self.assertRaisesRegex(ValueError, 'Incomplete'):
             inspect()
-        path = self.put(self.installed, 'WebView2Loader.dll', data)
-        self.assertIn('webview2-loader', inspect()['source_groups'])
-        path.write_bytes(b'MZ changed')
+        path = self.put(self.installed, 'WebView2Loader.dll', b'MZ changed')
         with self.assertRaisesRegex(ValueError, 'Unreviewed'):
+            inspect()
+        path.write_bytes(data)
+        self.assertIn('webview2-loader', inspect()['source_groups'])
+        # An older Linux extractor silently omitted the NSIS uninstaller.
+        (self.installed / 'uninstall.exe').unlink()
+        with self.assertRaisesRegex(ValueError, 'Incomplete'):
             inspect()
 
     def test_all_files_including_bitmap_terrain_and_notices_have_source_groups(self):

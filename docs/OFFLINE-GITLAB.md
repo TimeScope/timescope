@@ -53,7 +53,9 @@ The check image is always required. The prepared seed supplies the Rust
 toolchain, Node, MinGW, the terrain pack and the Tauri installer tools.
 Preparation refreshes locked caches and adds Clippy, rustfmt and Chromium for
 the verification job. The Windows image preserves the seed's Debian NSIS
-toolchain. Its source archive includes matching Debian sources and the reviewed
+toolchain. It pins 7-Zip 26.06 for inspection because
+[older versions can omit the generated uninstaller](https://github.com/ip7z/7zip/issues/225).
+Its source archive includes matching Debian sources and the reviewed
 Tauri sources. Use the matching authenticated Debian package snapshot if the
 seed's exact source version has left the mirror.
 
