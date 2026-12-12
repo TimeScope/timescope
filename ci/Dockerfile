@@ -30,7 +30,7 @@ RUN mkdir -p examples src-tauri/examples src src-tauri/src src-tauri/{window-cap
 ENV TIMESCOPE_INPUTS=/opt/timescope/inputs
 RUN mkdir -p "$TIMESCOPE_INPUTS" && \
     cp "$(find /opt/timescope -name balanced.cterrain -type f -print -quit)" "$TIMESCOPE_INPUTS/balanced.cterrain" && \
-    python3 -B scripts/ci_inputs.py snapshot common
+    python3 -B scripts/ci_inputs.py common
 
 # The shared toolchain is already available in the published Windows cross image.
 # Keep the native Ubuntu ABI independent from Debian's NSIS/MinGW packages.
@@ -86,7 +86,7 @@ COPY assets/licenses/windows-installer/ assets/licenses/windows-installer/
 RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
     apt-get update && mkdir -p /tmp/nsis-source && \
     (cd /tmp/nsis-source && apt-get source --download-only "nsis=$(dpkg-query -W -f='${source:Version}' nsis)") && \
-    python3 -B scripts/ci_inputs.py snapshot windows
+    python3 -B scripts/ci_inputs.py windows
 
 FROM tools AS windows
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

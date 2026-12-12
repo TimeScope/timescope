@@ -124,9 +124,13 @@ def prepare(job, inputs=INPUTS, root=ROOT):
         return meta['payloads']
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('snapshot', choices=['common', 'windows'])
     if os.environ.get('TIMESCOPE_OFFLINE') == '1':
         parser.error('Image preparation is separate from offline jobs')
-    freeze(parser.parse_args().snapshot)
+    freeze(parser.parse_args(argv).snapshot)
+
+
+if __name__ == '__main__':
+    main()

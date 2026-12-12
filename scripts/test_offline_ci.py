@@ -2,9 +2,10 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import ci
 import ci_cache
@@ -26,6 +27,14 @@ class PipelineTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return path
+
+    def test_dockerfile_input_commands_use_the_snapshot_cli(self):
+        recipe = (ci.ROOT / 'ci/Dockerfile').read_text()
+        with patch.dict(os.environ, TIMESCOPE_OFFLINE='0'), patch.object(ci_inputs, 'freeze') as freeze:
+            for line in recipe.splitlines():
+                if 'python3 -B scripts/ci_inputs.py ' in line:
+                    ci_inputs.main(shlex.split(line.split('scripts/ci_inputs.py ', 1)[1]))
+            self.assertCountEqual(freeze.call_args_list, [call('common'), call('windows')])
 
     def test_gnu_target_and_frozen_optimized_builds(self):
         self.assertEqual(ci.JOBS['check'], ['check'])
