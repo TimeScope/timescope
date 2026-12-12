@@ -1,13 +1,11 @@
-# Build on a connected preparation host, then mirror the three final images.
+# Build on a connected preparation host. Mirror only the selected targets.
 # The pipeline never runs this Dockerfile. Both parents can use internal mirrors.
 ARG SEED=ghcr.io/timescope/timescope-windows-gnu@sha256:5459fecd0fabf36e5ea1345f62530bec41cd3a82bccdb9ce56d430714c3ffb3b
 ARG UBUNTU=ubuntu:24.04@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486
 FROM ${SEED} AS seed
 
 # Copy only build inputs. Changing application code does not invalidate this layer.
-FROM seed AS tools
-RUN rustup component add clippy rustfmt --toolchain 1.100.1
-FROM tools AS inputs
+FROM seed AS dependencies
 WORKDIR /recipe
 COPY Cargo.toml Cargo.lock ./
 COPY src-tauri/Cargo.toml src-tauri/
@@ -16,8 +14,6 @@ COPY src-tauri/dock-icon/Cargo.toml src-tauri/dock-icon/
 COPY src-tauri/window-capture/Cargo.toml src-tauri/window-capture/
 COPY vendor/ vendor/
 COPY frontend/package.json frontend/package-lock.json frontend/
-COPY assets/data-assets.json assets/
-COPY scripts/ci_inputs.py scripts/windows_release.py scripts/package_notices.py scripts/package_source.py scripts/package_dependency_sources.py scripts/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN mkdir -p examples src-tauri/examples src src-tauri/src src-tauri/{window-capture,dock-icon,apple-intents}/src && \
     touch src/lib.rs src-tauri/{window-capture,dock-icon,apple-intents}/src/lib.rs && \
@@ -27,6 +23,25 @@ RUN mkdir -p examples src-tauri/examples src src-tauri/src src-tauri/{window-cap
     CARGO_NET_OFFLINE=false cargo fetch --locked && \
     npm_config_offline=false npm --prefix frontend ci --no-audit --no-fund && \
     npm --prefix frontend ci --offline --no-audit --no-fund
+
+# Keep only refreshed package caches in the cross compiler, never node_modules or stubs.
+FROM seed AS cross
+RUN --network=none --mount=type=bind,from=dependencies,source=/opt/timescope,target=/seed \
+    cp -an /seed/cargo/registry/cache/. "$CARGO_HOME/registry/cache/" && \
+    cp -a /seed/cargo/registry/index/. "$CARGO_HOME/registry/index/" && \
+    cp -an /seed/npm-cache/. "$npm_config_cache/"
+
+# Build-only image. Reuse the seed's terrain in place and skip the verification stages.
+FROM cross AS quick
+ENV TIMESCOPE_INPUTS=/opt/timescope/assets
+RUN --network=none --mount=type=bind,source=.,target=/recipe \
+    cd /recipe && python3 -B scripts/ci_inputs.py quick
+ENV TIMESCOPE_OFFLINE=1
+
+FROM dependencies AS inputs
+RUN rustup component add clippy rustfmt --toolchain 1.100.1
+COPY assets/data-assets.json assets/
+COPY scripts/ci_inputs.py scripts/windows_release.py scripts/package_notices.py scripts/package_source.py scripts/package_dependency_sources.py scripts/
 ENV TIMESCOPE_INPUTS=/opt/timescope/inputs
 RUN mkdir -p "$TIMESCOPE_INPUTS" && \
     cp "$(find /opt/timescope -name balanced.cterrain -type f -print -quit)" "$TIMESCOPE_INPUTS/balanced.cterrain" && \
@@ -88,7 +103,8 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     (cd /tmp/nsis-source && apt-get source --download-only "nsis=$(dpkg-query -W -f='${source:Version}' nsis)") && \
     python3 -B scripts/ci_inputs.py windows
 
-FROM tools AS windows
+FROM cross AS windows
+RUN rustup component add clippy rustfmt --toolchain 1.100.1
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     xz-utils python-is-python3 procps && rm -rf /var/lib/apt/lists/*
 # Debian's 7-Zip 25.01 hides uninstall.exe for NSIS 3.11 (ip7z/7zip#225).
@@ -98,10 +114,6 @@ RUN curl --fail --silent --show-error --location --retry 3 \
     mkdir -p /usr/local/lib/7zip && \
     tar -xJf /tmp/7zip.tar.xz -C /usr/local/lib/7zip --no-same-owner 7zz License.txt readme.txt && \
     ln -s /usr/local/lib/7zip/7zz /usr/local/bin/7z && rm /tmp/7zip.tar.xz
-RUN --mount=type=bind,from=inputs,source=/opt/timescope,target=/seed \
-    cp -an /seed/cargo/registry/cache/. "$CARGO_HOME/registry/cache/" && \
-    cp -a /seed/cargo/registry/index/. "$CARGO_HOME/registry/index/" && \
-    cp -an /seed/npm-cache/. "$npm_config_cache/"
 COPY --from=inputs /opt/timescope/inputs/common.json /opt/timescope/inputs/balanced.cterrain /opt/timescope/inputs/
 COPY --from=installer-sources /opt/timescope/inputs/windows.json /opt/timescope/inputs/chronoscope-windows-installer-sources.tar.xz /opt/timescope/inputs/
 RUN cargo clippy --version && makensis -VERSION && 7z i > /dev/null

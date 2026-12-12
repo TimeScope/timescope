@@ -1,33 +1,79 @@
 # Offline GitLab builds on Linux
 
-Use a Linux x86-64 GitLab runner with a container executor. Every job runs on
-Linux. Windows uses MinGW-w64 and NSIS. The Ubuntu job uses the existing
-Ubuntu 24.04 amd64 system-library Debian packager. Mac development remains
-available outside this pipeline. The images need no macOS SDK or Apple tools.
+## Quick Windows installer (default)
 
-## Select a build
+Use one Linux x86-64 runner with a container executor. The default manual
+pipeline builds one optimized, unsigned Windows x64 setup EXE for the current
+user. Only the Windows build image is needed. Run tests separately in your
+connected environment.
+
+### Prepare once on the connected machine
+
+From a clean checkout with Docker BuildKit, prepare and export one image.
+Skip this step if you already have a matching full `windows` image.
+
+```sh
+set -eu
+revision=$(git rev-parse --short=12 HEAD)
+docker build --platform linux/amd64 -f ci/Dockerfile --target quick \
+  -t "timescope-quick:$revision" .
+docker save -o timescope-quick.tar "timescope-quick:$revision"
+sha256sum timescope-quick.tar > timescope-quick.tar.sha256
+```
+
+The image includes Rust, MinGW-w64, Node, NSIS, the Tauri installer plugin,
+locked package caches and one copy of the terrain pack. It skips Chromium,
+Clippy, source archives and the Linux desktop toolchain. Rebuild the image
+when lockfiles, pinned data, installer inputs or build tools change.
+
+### On the isolated network
+
+1. Transfer the two files. Run `sha256sum -c timescope-quick.tar.sha256` and
+   `docker load -i timescope-quick.tar`. Import the loaded tag into the internal
+   registry using your normal process. Keep the matching source in GitLab.
+2. Set just **`TS_WINDOWS_IMAGE`** in GitLab's CI/CD variables. Use the
+   internal image reference including its registry manifest digest, such as
+   `registry.example.local/tools/timescope-quick@sha256:<64-hex-digits>`.
+   The archive checksum is separate from the registry digest.
+3. Give the runner access to GitLab, the internal registry, the runner helper
+   and local cache and artifact storage. External network access is unnecessary.
+   Allow at least 150 MiB per job artifact for this version.
+4. Start a manual pipeline with **`TS_TARGET=quick`**. In the **quick** job,
+   browse the artifacts under `.qa/offline-ci/packages/quick/` and download
+   `TimeScope_<version>_x64-setup.exe`. The adjacent `artifacts.json` records
+   its SHA-256. Windows needs the WebView2 Evergreen Runtime already installed.
+
+The job installs dependencies from local caches, builds the frontend once,
+cross-compiles the app and creates the installer. It runs no lint, type checks,
+test suites or release checks. It still rejects mismatched inputs and missing
+or ambiguous installer output. It never signs, publishes or starts the EXE.
+For internal use you can stop here.
+
+## Other manual selections
 
 Run a manual pipeline and select `TS_TARGET`. No push schedules a build.
 The pipeline also accepts a pipeline API request with the same variable.
 
-| Selection | Jobs after shared verification | Result |
+| Selection | Jobs | Result |
 | --- | --- | --- |
-| `check` (default) | None | Test reports, timings and verified web UI |
-| `windows` | sources, windows | Windows x64 current-user NSIS installer in a ZIP |
-| `linux` | sources, linux | Ubuntu 24.04 amd64 .deb in a ZIP |
-| `both` | sources, windows, linux | Both packages for the same commit |
+| `quick` (default) | quick | Windows x64 setup EXE only |
+| `check` | check | Test reports, timings and verified web UI |
+| `windows` | check, sources, windows | Windows x64 current-user NSIS installer in a ZIP |
+| `linux` | check, sources, linux | Ubuntu 24.04 amd64 .deb in a ZIP |
+| `both` | check, sources, windows, linux | Both packages for the same commit |
 
 A single runner slot can execute these jobs sequentially. Additional slots allow
 independent packages to build concurrently. Use `python3 -B scripts/ci.py plan both`
-to inspect the selection locally. The application and dependency source archives
-are produced once. Keep them with the selected packages and their SHA-256 records.
+to inspect the selection locally. The verified package selections produce the
+application and dependency source archives once. Keep them with the selected
+packages and their SHA-256 records.
 
-These jobs produce **release candidates**. They do not publish, tag, sign or
+Only the verified package selections produce **release candidates**. They do not publish, tag, sign or
 contact GitHub. Require a successful sources job and every selected package job
 before accepting a candidate. Check the version and follow the
 [release checklist](RELEASE-CHECKLIST.md) for actual distribution.
 
-## Prepare images outside the offline network
+## Optional images for verification and full packages
 
 Start from a clean public checkout on a trusted Linux amd64 Docker BuildKit host
 with access to the upstream archives or approved mirrors. This is the only step
@@ -49,7 +95,10 @@ sha256sum timescope-ci.tar > timescope-ci.tar.sha256
 ```
 
 For a single platform, omit the other package image from both commands.
-The check image is always required. The prepared seed supplies the Rust
+These selections all require the check image. For `windows` or `both`,
+point `TS_WINDOWS_IMAGE` at the full `windows` image, which also supports
+`quick`. The smaller `quick` image only supports the quick job.
+The prepared seed supplies the Rust
 toolchain, Node, MinGW, the terrain pack and the Tauri installer tools.
 Preparation refreshes locked caches and adds Clippy, rustfmt and Chromium for
 the verification job. The Windows image preserves the seed's Debian NSIS
@@ -74,7 +123,7 @@ excluded. Precompilation increases image transfer size, so measure the tradeoff
 on the registry used by the runner. A different checkout path causes a cold
 build when the path remapping flags no longer match.
 
-## Configure the isolated instance
+## Configure the optional images
 
 1. Transfer the image archive and independently verify its checksum. Use
    `docker load -i timescope-ci.tar` and mirror the selected tags to your private
@@ -95,7 +144,7 @@ build when the path remapping flags no longer match.
    disposable. The pinned images contain the required inputs even when the
    runner has no cache.
 
-## Verification and timing
+## Full verification and timing
 
 The shared job runs the source and packaging fixtures, core lint and Rust tests,
 builds the Linux CLI, verifies generated contracts and builds the frontend once.

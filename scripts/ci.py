@@ -27,6 +27,7 @@ SHARED = OUT / 'shared'
 DIST = ROOT / 'frontend/dist'
 GNU = 'x86_64-pc-windows-gnu'
 JOBS = {
+    'quick': ['quick'],
     'check': ['check'],
     'windows': ['check', 'sources', 'windows'],
     'linux': ['check', 'sources', 'linux'],
@@ -34,7 +35,6 @@ JOBS = {
 }
 PYTHON = [sys.executable, '-B']
 NPM = ['npm', '--prefix', 'frontend']
-HOOK = json.dumps({'build': {'beforeBuildCommand': 'python3 -B scripts/ci.py verify-frontend'}})
 
 
 def write_json(path, data):
@@ -101,13 +101,20 @@ def save_cache(key):
     return used
 
 
+def windows_command(*, quick=False):
+    # A standalone job prepares the web assets here. Full builds reuse check's output.
+    hook = 'npm --prefix frontend run build:quick' if quick else 'python3 -B scripts/ci.py verify-frontend'
+    config = json.dumps({'build': {'beforeBuildCommand': hook}})
+    return [*NPM, 'run', 'tauri', '--', 'build', '--target', GNU, '--bundles', 'nsis',
+            '--config', config, '--', '--frozen', '--timings']
+
+
 def desktop_commands(job):
     target = ['--target', GNU] if job == 'windows' else []
     lint = ['cargo', 'clippy', '--frozen', '--release', '-p', 'timescope-desktop', *target, '--', '-D', 'warnings']
     if job == 'windows':
         # The Tauri CLI adds WebView2Loader.dll to Windows GNU installers.
-        build = [*NPM, 'run', 'tauri', '--', 'build', *target, '--bundles', 'nsis',
-                 '--config', HOOK, '--', '--frozen', '--timings']
+        build = windows_command()
     else:
         # The system-library .deb packager needs the ELF only, no AppImage tooling.
         build = ['cargo', 'build', '--frozen', '--release', '--timings', '-p', 'timescope-desktop']
@@ -143,11 +150,33 @@ def check(run, identity):
     })
 
 
+def quick_installer(run, output):
+    bundle = ROOT / 'target' / GNU / 'release/bundle/nsis'
+    if any(bundle.glob('*.exe')):
+        raise ValueError('Use a clean workspace without previous installers')
+    install_frontend(run)
+    run('desktop', windows_command(quick=True))
+    installers = list(bundle.glob('*.exe'))
+    if len(installers) != 1 or not installers[0].name.endswith('_x64-setup.exe'):
+        raise ValueError('Expected one Windows x64 installer')
+    installer = installers[0]
+    if installer.is_symlink() or not installer.is_file():
+        raise ValueError('Expected a regular installer file')
+    with installer.open('rb') as file:
+        if file.read(2) != b'MZ':
+            raise ValueError('Missing Windows installer header')
+    output.mkdir()
+    shutil.copyfile(installer, output / installer.name)
+
+
 def stage(job, run, identity, payloads):
-    verify_shared(identity)
+    if job != 'quick':
+        verify_shared(identity)
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / 'package'
-        if job == 'sources':
+        if job == 'quick':
+            quick_installer(run, output)
+        elif job == 'sources':
             output.mkdir()
             package_source.package_source(ROOT, output / 'chronoscope-source.zip')
             shutil.copyfile(inputs.INPUTS / inputs.DEPENDENCIES, output / inputs.DEPENDENCIES)
@@ -217,7 +246,7 @@ def execute(job):
 
     try:
         if job != 'sources':
-            key = profile_key(job, identity, image)
+            key = profile_key('windows' if job == 'quick' else job, identity, image)
             report['cache'] = restore_cache(key)
         if job == 'check':
             check(run, identity)
@@ -237,7 +266,7 @@ def execute(job):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['plan', 'check', 'sources', 'build', 'verify-frontend'])
+    parser.add_argument('action', choices=['plan', 'quick', 'check', 'sources', 'build', 'verify-frontend'])
     parser.add_argument('target', nargs='?', choices=JOBS)
     args = parser.parse_args()
     if args.action == 'plan' and args.target:
@@ -246,10 +275,10 @@ def main():
         verify_shared(source_identity())
     elif args.action == 'build' and args.target in ('windows', 'linux'):
         execute(args.target)
-    elif args.action in ('check', 'sources') and not args.target:
+    elif args.action in ('quick', 'check', 'sources') and not args.target:
         execute(args.action)
     else:
-        parser.error('Use plan check|windows|linux|both, check, sources, or build windows|linux')
+        parser.error('Use plan quick|check|windows|linux|both, quick, check, sources, or build windows|linux')
 
 
 if __name__ == '__main__':

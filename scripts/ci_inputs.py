@@ -48,7 +48,7 @@ def nsis_payloads(directory):
     return files
 
 
-def windows_inputs():
+def verify_installer_inputs():
     # Use only the verified, already provisioned toolchain. No Tauri fallback download.
     info = windows_release.metadata()
     plugin = info['tauri_plugin_binary']
@@ -59,6 +59,10 @@ def windows_inputs():
     for name, expected in info['retained_notices'].items():
         if digest(ROOT / 'assets/licenses/windows-installer' / name) != expected:
             raise ValueError('Changed installer notice ' + name)
+
+
+def windows_inputs():
+    verify_installer_inputs()
     version = subprocess.check_output(['dpkg-query', '-W', '-f=${source:Version}', 'nsis'], text=True)
     return {'provenance': digest(ROOT / PROVENANCE), 'nsis': version,
             'payloads': nsis_payloads(Path('/usr/share/nsis'))}
@@ -97,9 +101,14 @@ def freeze(kind):
         terrain = json.loads((ROOT / 'assets/data-assets.json').read_text())['terrain']
         if digest(INPUTS / TERRAIN) != terrain['sha256']:
             raise ValueError('Image terrain mismatch')
-        package_dependency_sources.collect(INPUTS / DEPENDENCIES, snapshot=True)
-        data = {'locks': locks(), 'sources': digest(INPUTS / DEPENDENCIES)}
-    (INPUTS / (kind + '.json')).write_text(json.dumps(data, indent=2) + '\n')
+        data = {'locks': locks()}
+        if kind == 'quick':
+            verify_installer_inputs()
+        else:
+            package_dependency_sources.collect(INPUTS / DEPENDENCIES, snapshot=True)
+            data['sources'] = digest(INPUTS / DEPENDENCIES)
+    manifest = 'windows.json' if kind == 'windows' else 'common.json'
+    (INPUTS / manifest).write_text(json.dumps(data, indent=2) + '\n')
 
 
 def prepare(job, inputs=INPUTS, root=ROOT):
@@ -117,6 +126,8 @@ def prepare(job, inputs=INPUTS, root=ROOT):
         shutil.copyfile(source, target)
     if job == 'sources' and digest(inputs / DEPENDENCIES) != common['sources']:
         raise ValueError('Offline dependency source archive mismatch')
+    if job == 'quick':
+        verify_installer_inputs()
     if job == 'windows':
         meta = json.loads((inputs / 'windows.json').read_text())
         if meta.pop('installer_sources') != digest(inputs / INSTALLER) or meta != windows_inputs():
@@ -126,7 +137,7 @@ def prepare(job, inputs=INPUTS, root=ROOT):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('snapshot', choices=['common', 'windows'])
+    parser.add_argument('snapshot', choices=['quick', 'common', 'windows'])
     if os.environ.get('TIMESCOPE_OFFLINE') == '1':
         parser.error('Image preparation is separate from offline jobs')
     freeze(parser.parse_args(argv).snapshot)

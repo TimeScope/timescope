@@ -4,7 +4,7 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
-- Add a manual offline GitLab pipeline for Windows GNU cross-compilation and native Ubuntu 24.04 packages on Linux runners. Both jobs reuse verified frontend files and cache compiled dependencies separately.
+- Default the manual offline GitLab pipeline to a single Windows installer build on a Linux runner. Verified Windows and Ubuntu packages remain available separately.
 - Retire the optional egui desktop prototype. Share one reqwest and rustls implementation across the current application and its MCP transport.
 - Start on the same Meridian artwork and gently crossfade between welcome pictures after five seconds. Reduced motion keeps the opening picture still.
 - Review counts and choose All, Filtered or Selected before exporting events to CSV. Automation can specify the same scope.

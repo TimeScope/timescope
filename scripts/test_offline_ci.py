@@ -34,9 +34,10 @@ class PipelineTests(unittest.TestCase):
             for line in recipe.splitlines():
                 if 'python3 -B scripts/ci_inputs.py ' in line:
                     ci_inputs.main(shlex.split(line.split('scripts/ci_inputs.py ', 1)[1]))
-            self.assertCountEqual(freeze.call_args_list, [call('common'), call('windows')])
+            self.assertCountEqual(freeze.call_args_list, [call('quick'), call('common'), call('windows')])
 
     def test_gnu_target_and_frozen_optimized_builds(self):
+        self.assertEqual(ci.JOBS['quick'], ['quick'])
         self.assertEqual(ci.JOBS['check'], ['check'])
         for job in ['linux', 'windows']:
             self.assertEqual(ci.JOBS[job], ['check', 'sources', job])
@@ -52,6 +53,52 @@ class PipelineTests(unittest.TestCase):
                 self.assertIn('--release', build)
         self.assertCountEqual(ci.JOBS['both'], ['check', 'sources', 'linux', 'windows'])
 
+    def test_quick_build_is_standalone_and_stages_only_the_installer_and_hash_record(self):
+        setup = f'target/{ci.GNU}/release/bundle/nsis/TimeScope_1.0_x64-setup.exe'
+        commands = {}
+
+        def run(name, command):
+            commands[name] = command
+            if name == 'desktop':
+                self.put(setup, b'MZfixture')
+
+        identity = {'revision': 'a' * 40}
+        with patch.object(ci, 'ROOT', self.root), patch.object(ci, 'OUT', self.inputs), \
+                patch.object(ci, 'source_identity', return_value=identity):
+            ci.stage('quick', run, identity, None)
+        self.assertEqual(list(commands), ['npm', 'desktop'])
+        self.assertIn('--offline', commands['npm'])
+        build = commands['desktop']
+        self.assertEqual(build[build.index('--target') + 1], ci.GNU)
+        self.assertEqual(build[build.index('--bundles') + 1], 'nsis')
+        self.assertIn('--frozen', build)
+        self.assertIn('build:quick', build[build.index('--config') + 1])
+        output = self.inputs / 'packages/quick'
+        name = Path(setup).name
+        self.assertEqual({p.name for p in output.iterdir()}, {name, 'artifacts.json'})
+        record = json.loads((output / 'artifacts.json').read_text())
+        self.assertEqual(record['sha256'], {name: ci_inputs.digest(self.root / setup)})
+        self.assertFalse(record['release_clearance'])
+
+    def test_quick_rejects_missing_empty_ambiguous_and_previous_installers(self):
+        for case in ['missing', 'empty', 'multiple', 'previous']:
+            with self.subTest(case=case), patch.object(ci, 'ROOT', self.root / case):
+                bundle = ci.ROOT / 'target' / ci.GNU / 'release/bundle/nsis'
+                setup = bundle / 'TimeScope_1.0_x64-setup.exe'
+                if case == 'previous':
+                    self.put(setup, b'MZprevious')
+
+                def run(name, command):
+                    self.assertNotEqual(case, 'previous')
+                    if name == 'desktop' and case != 'missing':
+                        self.put(setup, b'' if case == 'empty' else b'MZfixture')
+                    if name == 'desktop' and case == 'multiple':
+                        self.put(bundle / 'other.exe')
+
+                with self.assertRaisesRegex(ValueError, 'installer'):
+                    ci.quick_installer(run, self.inputs)
+        self.assertFalse(self.inputs.exists())
+
     def test_offline_inputs_match_both_locks_and_terrain(self):
         self.put('Cargo.lock')
         lock = self.put('frontend/package-lock.json')
@@ -60,6 +107,10 @@ class PipelineTests(unittest.TestCase):
         sources = self.put('inputs/' + ci_inputs.DEPENDENCIES)
         ci.write_json(self.root / 'assets/data-assets.json', {
             'terrain': {'bytes': data.stat().st_size, 'sha256': ci_inputs.digest(data)}})
+        ci.write_json(self.inputs / 'common.json', {'locks': ci_inputs.locks(self.root)})
+        with patch.object(ci_inputs, 'verify_installer_inputs') as verify:
+            ci_inputs.prepare('quick', self.inputs, self.root)
+            verify.assert_called_once()
         ci.write_json(self.inputs / 'common.json', {
             'locks': ci_inputs.locks(self.root), 'sources': ci_inputs.digest(sources)})
         ci_inputs.prepare('linux', self.inputs, self.root)

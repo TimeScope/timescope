@@ -8,6 +8,7 @@
     "test:quick": "node ../scripts/guarded-node.mjs -- node --test --test-concurrency=1 --test-isolation=none scripts/*-test.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "node ../scripts/guarded-node.mjs -- npm run build:raw --",
+    "build:quick": "npm run prebuild && vite build",
     "tauri": "cd .. && tauri",
     "test:ui": "node scripts/cesium-parity-qa.mjs",
     "format": "prettier --write src scripts",
