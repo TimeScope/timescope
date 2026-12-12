@@ -18,6 +18,15 @@ from package_dependency_sources import download
 from release_preflight import macos_bundle_version
 
 class TesterTests(unittest.TestCase):
+    def test_platform_archive_names_match_desktop_update_targets(self):
+        self.assertEqual(set(tester.APP_PACKAGES), {'macos-arm64', 'windows-x86_64', 'linux-x86_64'})
+        for target, name in tester.APP_PACKAGES.items():
+            suffix = '.tar.xz' if target == 'macos-arm64' else '.zip'
+            self.assertEqual(name, f'timescope-{target}{suffix}')
+        with patch.dict(tester.APP_PACKAGES, {'windows-x86_64': 'timescope-linux-x86_64.zip'}):
+            with self.assertRaisesRegex(ValueError, 'does not match release target'):
+                tester.stage('windows-x86_64', Path.cwd(), 1)
+
     def header(self, data):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'fixture'; p.write_bytes(data); return architecture(p)

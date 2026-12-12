@@ -1,8 +1,7 @@
 import {
-  blockExternalRequests,
   openHurricanePoints,
-  openWorkspacePage,
-  recordRendererErrors,
+  openHurricanePage,
+  freezeHurricaneView,
 } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 
@@ -20,22 +19,12 @@ try {
   const { url, api } = await connect();
   await openHurricanePoints(api, root);
   browser = await chromium.launch();
-  const page = await browser.newPage({
-    viewport: { width: 1600, height: 1000 },
-  });
-  page.setDefaultTimeout(30000);
-  page.on("pageerror", (error) => report.errors.push(error.message));
-  recordRendererErrors(page, report.errors, { log: true });
-  await blockExternalRequests(page, url);
-  await openWorkspacePage(page, url, token, { count: 3568, renderedPoints: 3568 });
+  const page = await openHurricanePage(browser, url, token, report.errors, { log: true });
   assert(await page.locator(".workspace.inspector-collapsed").isVisible());
   assert(await page.locator("#resize-inspector").isHidden());
   await page.getByRole("button", { name: "Expand right pane", exact: true }).click();
   check("The right pane starts collapsed and can be expanded");
-  await page.evaluate(() => {
-    window.__chronoscope.view.onViewportChange = () => {};
-    window.__chronoscope.view.onSceneChange = () => {};
-  });
+  await freezeHurricaneView(page);
   await page.evaluate(() =>
     window.__chronoscope.restoreScene(window.__chronoscope.snapshot.scene),
   );

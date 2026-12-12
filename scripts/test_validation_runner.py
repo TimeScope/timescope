@@ -31,7 +31,8 @@ class ValidationRunnerTests(unittest.TestCase):
         commands = [check['command'] for check in plan['checks']]
         self.assertFalse(any('cargo' in command or 'build' in command for command in commands))
         self.assertIn('frontend-types', [check['name'] for check in plan['checks']])
-        self.assertIn('frontend-unit-tests', [check['name'] for check in plan['checks']])
+        self.assertEqual(plan['checks'][-1]['command'][-2:], ['run', 'test:quick'])
+        self.assertEqual(check_plan(self.manifest)['frontend'][0]['command'][-1], 'test')
         self.assertEqual(len(commands), len(self.manifest['python_suites']['unit']) + 3)
 
     def test_explicit_browser_request_retains_integration_build_scope(self):
@@ -57,6 +58,13 @@ class ValidationRunnerTests(unittest.TestCase):
                 else:
                     self.assertTrue(plan['selected_rust'])
 
+    def test_split_settings_checks_still_run_for_legacy_name_and_workspace(self):
+        targets = ['event-table-qa.mjs', 'maps-preferences-qa.mjs']
+        self.assertCountEqual(select_browser(self.manifest, 'fast', False, ['settings-rework']), targets)
+        workspace = select_browser(self.manifest, 'fast', False, features=['workspace'])
+        for target in targets:
+            self.assertEqual(workspace.count(target), 1)
+
     def test_fast_has_no_accidental_full_browser_run(self):
         self.assertEqual(select_browser(self.manifest, 'fast', False), [])
         self.assertEqual(set(select_browser(self.manifest, 'fast', True)), set(self.manifest['smoke']))
@@ -65,6 +73,16 @@ class ValidationRunnerTests(unittest.TestCase):
         selected = select_browser(self.manifest, 'fast', True, ['navigation', 'navigation-qa.mjs'], ['navigation'])
         self.assertEqual(set(selected), set(self.manifest['features']['navigation']['browser']))
         self.assertNotIn('chart-workflow-qa.mjs', selected)
+        for alias, targets in self.manifest['browser_aliases'].items():
+            with self.subTest(alias=alias):
+                names = [alias.removesuffix('-qa.mjs'), alias, *targets]
+                self.assertCountEqual(select_browser(self.manifest, 'fast', False, names), targets)
+        output = io.StringIO()
+        flags = ['--rust-test', 'performance_sql', '--rust-test', 'performance_terrain',
+                 '--rust-test', 'import_queue_identity', '--rust-test', 'import_layers']
+        with mock.patch.object(sys, 'argv', ['validate_local.py', '--list', *flags]), contextlib.redirect_stdout(output):
+            self.assertEqual(validate_local.main(), 0)
+        self.assertEqual(json.loads(output.getvalue())['selected_rust'], ['import_layers', 'performance_regressions'])
 
     def test_full_retains_every_registered_browser_regression(self):
         self.assertEqual(select_browser(self.manifest, 'full', False), self.manifest['groups']['browser'])
@@ -128,7 +146,7 @@ class ValidationRunnerTests(unittest.TestCase):
             receipt.write_text('partial stale JSON')
             self.assertFalse(matches_build_receipt(receipt, 'source-a', cli, frontend))
 
-    def test_dependency_patch_edits_invalidate_source_and_build_reuse(self):
+    def test_build_input_edits_invalidate_source_and_build_reuse(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for name in ['Cargo.toml', 'Cargo.lock', 'build.rs',
@@ -139,9 +157,15 @@ class ValidationRunnerTests(unittest.TestCase):
                 path = root/name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('fixed build input')
-            patch = root/'frontend/scripts/patches/terrain-picker.mjs'
-            patch.parent.mkdir(parents=True)
-            patch.write_text('reviewed patch version one')
+            inputs = ['frontend/scripts/patches/terrain-picker.mjs', 'frontend/si.html',
+                      'frontend/tables.html', 'vendor/calamine/src/lib.rs', 'vendor/rstar/Cargo.toml',
+                      'vendor/argmin/src/lib.rs', 'samples/example.chronoscope',
+                      'samples/example.timescope.zip', 'assets/coastlines.json',
+                      'browser/webmcp-extension/page-adapter.js']
+            for name in inputs:
+                path = root/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('original')
             cli, frontend, receipt = root/'cli', root/'dist', root/'receipt.json'
             cli.write_bytes(b'current binary')
             frontend.mkdir()
@@ -150,11 +174,13 @@ class ValidationRunnerTests(unittest.TestCase):
                 original = validate_local.source_digest()
                 receipt.write_text(json.dumps(build_receipt(original, cli, frontend)))
                 self.assertTrue(matches_build_receipt(receipt, original, cli, frontend))
-                patch.write_text('reviewed patch version two')
-                changed = validate_local.source_digest()
-                self.assertNotEqual(original, changed)
-                self.assertFalse(matches_build_receipt(receipt, changed, cli, frontend),
-                                 'A dependency patch edit reused an older frontend')
+                for name in inputs:
+                    with self.subTest(name=name):
+                        (root/name).write_text('changed')
+                        changed = validate_local.source_digest()
+                        (root/name).write_text('original')
+                        self.assertNotEqual(original, changed)
+                        self.assertFalse(matches_build_receipt(receipt, changed, cli, frontend))
 
     def test_release_cli_selects_the_optimized_binary_and_locked_build(self):
         debug, debug_path, debug_command = validate_local.cli_build_config(Path('target'))

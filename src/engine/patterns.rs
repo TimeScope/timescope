@@ -85,7 +85,7 @@ impl Engine {
                 if c.scope == "selected" || s.project.filter.selected_only {
                     s.project.selected.clone()
                 } else {
-                    BTreeSet::new()
+                    Default::default()
                 },
                 s.revision,
                 id,
@@ -199,7 +199,7 @@ impl Engine {
                 if cached.config.scope == "selected" || s.project.filter.selected_only {
                     s.project.selected.clone()
                 } else {
-                    BTreeSet::new()
+                    Default::default()
                 },
                 s.revision,
             )

@@ -41,7 +41,13 @@ def checked_download(record, cache):
     if path.is_symlink():
         raise ValueError('Installer cache symlink refused')
     if path.exists():
-        data = path.read_bytes()
+        try:
+            data = path.read_bytes()
+        except OSError as error:
+            raise ValueError(
+                f'Cannot read pinned installer input {path.name}. Packaging stopped before staging. '
+                'Check file permissions and Windows protection history before retrying.'
+            ) from error
     else:
         if not record['url'].startswith(('https://github.com/tauri-apps/', 'https://codeload.github.com/')):
             raise ValueError('Unreviewed installer source URL')
@@ -93,9 +99,11 @@ def prepare_toolchain(cache, destination, root=ROOT):
             raise ValueError('Missing NSIS plugin DLLs')
 
     manifest = metadata(root)
-    stage_archive(checked_download(manifest['nsis_binary'], cache), 'nsis-3.13/', 'NSIS-3.13')
     plugin = manifest['tauri_plugin_binary']
-    stage_archive(checked_download(plugin, cache), '', 'NSIS-plugins/nsis_tauri_utils-' + plugin['version'],
+    nsis_data = checked_download(manifest['nsis_binary'], cache)
+    plugin_data = checked_download(plugin, cache)
+    stage_archive(nsis_data, 'nsis-3.13/', 'NSIS-3.13')
+    stage_archive(plugin_data, '', 'NSIS-plugins/nsis_tauri_utils-' + plugin['version'],
                   plugin['dll_sha256'])
 
 

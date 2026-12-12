@@ -14,23 +14,6 @@ interface Host {
 }
 const key = "chronoscope-recent-workspaces-v1";
 
-const backgrounds = ["meridian-dial", "polar-observatory", "orbital-clock"];
-function launchBackground() {
-  const storageKey = "chronoscope-welcome-background-v1";
-  try {
-    const current = sessionStorage.getItem(storageKey);
-    if (current && backgrounds.includes(current)) return current;
-    const last = localStorage.getItem(storageKey) ?? "";
-    const next =
-      backgrounds[(backgrounds.indexOf(last) + 1) % backgrounds.length];
-    sessionStorage.setItem(storageKey, next);
-    localStorage.setItem(storageKey, next);
-    return next;
-  } catch {
-    return backgrounds[0];
-  }
-}
-
 /** The start surface is only shown for an empty, unsaved workspace. */
 export class Welcome {
   readonly element = document.createElement("section");
@@ -62,8 +45,11 @@ export class Welcome {
     }
     this.element.id = "welcome";
     this.element.className = "welcome";
-    this.element.dataset.background = launchBackground();
     this.element.hidden = true;
+    const pauseArtwork = () =>
+      this.element.toggleAttribute("data-paused", document.hidden);
+    pauseArtwork();
+    document.addEventListener("visibilitychange", pauseArtwork);
     this.element.setAttribute("aria-labelledby", "welcome-title");
     workspace.after(this.element);
     this.render();
@@ -115,7 +101,7 @@ export class Welcome {
     const heading = this.glass
       ? `<p class="welcome-location">${icon("folder")} Untitled workspace</p><h1 id="welcome-title">Explore events in<br><em>space and time.</em></h1>`
       : '<p class="caps">Untitled workspace</p><h1 id="welcome-title">Explore events across<br>space and time.</h1>';
-    this.element.innerHTML = `<div class="welcome-content">${heading}
+    this.element.innerHTML = `<div class="welcome-scroll"><div class="welcome-content">${heading}
       <p class="welcome-intro">Open your data, follow a recorded journey, or return to a saved investigation.</p>
       <div class="welcome-actions"><button id="welcome-open" class="primary">${icon("folder")} Open data <kbd>${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} O</kbd></button><button id="welcome-demo" class="secondary">${icon("play")} Try a demo</button></div>
       <section class="welcome-recents" aria-labelledby="recent-title"><div class="row">${this.glass ? icon("view-clock") : ""}<h2 id="recent-title">Recent workspaces</h2><span class="spacer"></span>${this.recents.length ? '<button id="welcome-clear">Clear list</button>' : ""}</div>
@@ -124,7 +110,7 @@ export class Welcome {
         ? `<div class="welcome-links">
       <button id="welcome-empty" class="welcome-skip">Empty workspace ${icon("collapse-right")}</button><button id="welcome-help">Keyboard shortcuts <kbd>F1</kbd></button></div>`
         : '<p class="welcome-hint"><kbd>Tab</kbd> Move between controls <span>·</span><kbd>Enter</kbd> Open <span>·</span><button id="welcome-help"><kbd>F1</kbd> Help &amp; keyboard shortcuts</button></p><button id="welcome-empty" class="welcome-skip">Continue with an empty workspace</button>'}
-      </div><footer class="welcome-footer">${icon("folder")} Workspace processing stays on this device</footer>`;
+      </div><footer class="welcome-footer">${icon("folder")} Workspace processing stays on this device</footer></div>`;
     const run = (selector: string, action: () => unknown) =>
       this.element.querySelector(selector)?.addEventListener("click", () => {
         Promise.resolve().then(action).catch(this.host.error);

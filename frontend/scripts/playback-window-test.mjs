@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
-import { loadModule } from "./test-modules.mjs";
-const { PlaybackWindow } = await loadModule("playback-window");
+import { bundleModule, loadModule } from "./test-modules.mjs";
+// Bundle the real module's imports too: a data URL has no filesystem base for
+// the tooltip dependency introduced by the playback controls.
+const { PlaybackClock, playbackSpeeds, playbackIncrements } = await bundleModule("playback-speed", {
+  target: "es2022",
+});
+for (const increment of playbackIncrements) {
+  for (const rate of playbackSpeeds) {
+    const clock = new PlaybackClock(rate, 0, increment);
+    assert.equal(clock.seconds(1000), rate * increment);
+  }
+}
+// Both live settings integrate the old rate up to the exact change instant.
+const clock = new PlaybackClock(1, 0, 3600);
+assert.equal(clock.seconds(500), 1800);
+clock.setSpeed(0.25, 1000);
+assert.equal(clock.seconds(2000), 4500);
+clock.setIncrement(86400, 2500);
+assert.equal(clock.seconds(3000), 15750);
+clock.setSpeed(2, 3000);
+clock.setIncrement(604800, 3000);
+assert.equal(clock.seconds(4000), 1225350);
+assert.equal(clock.seconds(3999), 1225350); // An older frame cannot reverse time.
+assert.equal(clock.seconds(4000), 1225350);
+console.log("PASS 24 speed/increment combinations and live rate continuity");
+
+const { PlaybackWindow, fadeAmount, departureDuration, recentHistorySpan } = await loadModule("playback-window");
 const fade = new PlaybackWindow(0.1, true);
 assert.deepEqual(fade.advance(0.2, 0.4, true), [0.2, 0.4]);
 assert.deepEqual(fade.advance(0.3, 0.5, false), [0.3, 0.5]);
@@ -17,23 +42,6 @@ console.log(
   "PASS moving and cumulative playback windows, live toggles, wrap reset and full-range playback",
 );
 
-const { globeElevationScale: scale, globeElevationSlider: slider } =
-  await loadModule("time-elevation");
-assert.equal(scale(0), 0);
-assert.equal(scale(1), 0.05);
-assert.equal(scale(50), 1);
-assert.equal(scale(100), 20);
-assert.equal(slider(false, 20), 0);
-assert.equal(slider(true, 1), 50);
-for (let i = 1; i <= 100; i++) {
-  assert.equal(slider(true, scale(i)), i);
-  if (i > 1) assert(scale(i) > scale(i - 1));
-}
-console.log(
-  "PASS globe elevation Off, 0.05x/1x/20x anchors, monotonic height and all 100 slider roundtrips",
-);
-
-const { fadeAmount, departureDuration, recentHistorySpan } = await loadModule("playback-window");
 assert.equal(fadeAmount(false), 0);
 assert.equal(fadeAmount(true), 50);
 assert.equal(departureDuration(50), 800);

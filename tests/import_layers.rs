@@ -71,6 +71,37 @@ fn merge_requires_append_and_an_existing_layer() {
     }
 }
 
+// A reviewed batch follows only the identity returned by its own commit.
+fn append_queue(engine: &Engine, files: &[(&std::path::Path, usize)]) {
+    let mut prior =
+        engine.invoke("snapshot", json!({"compact":true})).unwrap()["workspace_id"].clone();
+    for &(path, expected_count) in files {
+        let preview = engine
+            .invoke(
+                "import_preview",
+                json!({"path":path,"expected_workspace":prior}),
+            )
+            .unwrap();
+        let result = engine
+            .invoke(
+                "import_commit",
+                json!({"import_id":preview["import_id"],"append":true,"expected_workspace":prior}),
+            )
+            .unwrap();
+        let snapshot = engine.invoke("snapshot", json!({"compact":true})).unwrap();
+        assert_eq!(result["workspace_id"], snapshot["workspace_id"]);
+        assert_ne!(result["workspace_id"], prior);
+        assert_eq!(snapshot["count"], expected_count);
+        assert!(engine
+            .invoke(
+                "import_preview",
+                json!({"path":path,"expected_workspace":prior})
+            )
+            .is_err());
+        prior = result["workspace_id"].clone();
+    }
+}
+
 #[test]
 fn export_selected_events_copies_complete_rows_from_one_layer_and_is_undoable() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,13 +122,7 @@ fn export_selected_events_copies_complete_rows_from_one_layer_and_is_undoable() 
     )
     .unwrap();
     let e = Engine::new(Project::empty(), dir.path().into()).unwrap();
-    import(&e, &file, None);
-    let preview = e.invoke("import_preview", json!({"path":other})).unwrap();
-    e.invoke(
-        "import_commit",
-        json!({"import_id":preview["import_id"],"append":true}),
-    )
-    .unwrap();
+    append_queue(&e, &[(&file, 2), (&other, 3)]);
     let all = e.invoke("query", json!({"apply_filter":false})).unwrap();
     let rows = all["events"].as_array().unwrap();
     let original = rows.iter().find(|row| row["entity"] == "A").unwrap();
@@ -147,6 +172,37 @@ fn export_selected_events_copies_complete_rows_from_one_layer_and_is_undoable() 
     let reopened = Engine::new(Project::empty(), dir.path().join("reopened")).unwrap();
     reopened.invoke("open", json!({"path":workspace})).unwrap();
     assert_eq!(query(&reopened)["events"][0], *copy);
+}
+
+#[test]
+fn batch_exports_the_selection_restored_by_the_preceding_operation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = timescope::demo::dataset();
+    data.events.retain(|event| event.id <= 2);
+    for event in &mut data.events {
+        event.source = "original".into();
+        event.label = format!("Row {}", event.id);
+    }
+    let e = Engine::new(Project::new(data), dir.path().into()).unwrap();
+    for kind in ["group", "view"] {
+        e.invoke("select", json!({"ids":["1"]})).unwrap();
+        e.invoke(&format!("save_{kind}"), json!({"name":"first"}))
+            .unwrap();
+        e.invoke("select", json!({"ids":["2"]})).unwrap();
+        let batch = json!({"operations":[
+            {"command":format!("restore_{kind}"),"args":{"index":0}},
+            {"command":"export_selected","args":{"kind":"events","layer":"original"}}
+        ]});
+        let result = e.invoke("batch", batch).unwrap();
+        let copy = e
+            .invoke("query", json!({"source":result["results"][1]["name"]}))
+            .unwrap();
+        assert_eq!(copy["count"], 1);
+        assert_eq!(copy["events"][0]["label"], "Row 1");
+        e.invoke("undo", json!({})).unwrap();
+        let restored = e.invoke("query", json!({"selected_only":true})).unwrap();
+        assert_eq!(restored["events"][0]["id"], "2");
+    }
 }
 
 #[test]

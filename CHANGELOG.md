@@ -4,6 +4,13 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+- Start on the same Meridian artwork and gently crossfade between welcome pictures after five seconds. Reduced motion keeps the opening picture still.
+- Review counts and choose All, Filtered or Selected before exporting events to CSV. Automation can specify the same scope.
+- Reuse a saved column mapping across recurring imports, including reordered columns, and optionally append to the previous layer after review.
+- Check for a downloadable app on the current platform and ignore archived previews and source-only releases. Update installation guidance to reflect the withdrawn downloads.
+- Guard against stale deletion confirmations, synchronize batched selections, and bound work for large selections, history and retries.
+- Measure playback, GPU process memory on Windows, and workspace reopening in the opt-in million-event benchmark.
+
 ## 26.12.100 — Source update, 2026-12-10
 
 - Reuse expired WMTS imagery and capabilities during network outages, and expose Clear map cache in Maps settings.

@@ -127,6 +127,16 @@ class CoverageTests(unittest.TestCase):
         self.put(self.root, release.PROVENANCE, json.dumps(info).encode())
         for data in (nsis, plugin_zip):
             self.put(cache, release.digest(data) + '.download', data)
+        read = Path.read_bytes
+        def blocked(path):
+            if path.name == release.digest(plugin_zip) + '.download':
+                raise OSError('blocked')
+            return read(path)
+        with patch.object(Path, 'read_bytes', blocked), patch.object(release.urllib.request, 'urlopen') as fetch:
+            with self.assertRaisesRegex(ValueError, 'Cannot read pinned installer input'):
+                release.prepare_toolchain(cache, destination, self.root)
+            fetch.assert_not_called()
+            self.assertFalse(destination.exists())
         release.prepare_toolchain(cache, destination, self.root)
         self.assertTrue((destination / 'NSIS-3.13/makensis.exe').is_file())
         plugin_path = destination / 'NSIS-plugins/nsis_tauri_utils-0.6.1' / plugin_name

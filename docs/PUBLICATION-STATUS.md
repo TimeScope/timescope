@@ -1,13 +1,15 @@
 # Source publication scope and preview status
 
-`TimeScope/timescope` is a new standalone repository prepared from the reviewed current source tree, with one fresh initial commit. It is not a fork. Earlier commit ancestry, pull requests, branches, tags, releases, workflow logs and private audit reports are not included. The original development repository remains private; this preparation does not authorize changing it.
+`TimeScope/timescope` was created as a standalone repository from a reviewed source tree, with one fresh initial commit. Earlier commit ancestry, pull requests, branches, tags, releases, workflow logs and private audit reports were excluded from the initial snapshot.
 
-## Included source and limitations
+**Current availability** is documented in [Installation](INSTALLATION.md). Earlier previews are archived and their app downloads have been withdrawn. The entries below describe the original source publication and historical validation only.
 
-- Chronoscope 0.16.15 main-branch source, current sample datasets, license/NOTICE texts, full maintained GLib vendor source, and the selected 16 README screenshots and their credits. Windows uses the [0.16.15 experimental preview](https://github.com/TimeScope/timescope/releases/tag/v0.16.15); Mac and Linux retain the [0.16.14 previews](https://github.com/TimeScope/timescope/releases/tag/v0.16.14). Application names, protocols and commands remain Chronoscope.
+## Original publication and limitations
+
+- Chronoscope 0.16.15 main-branch source, the sample datasets, license/NOTICE texts, the GLib vendor source at that revision, and the selected 16 README screenshots and their credits. Windows used the [0.16.15 experimental preview](https://github.com/TimeScope/timescope/releases/tag/v0.16.15); Mac and Linux retained the [0.16.14 previews](https://github.com/TimeScope/timescope/releases/tag/v0.16.14). Those packages used the Chronoscope name.
 - Privacy/connections guidance, guided issue forms, local verification instructions and release/distribution gates. Canonical project links target this repository.
 - Current media replacements and provenance are described in [THIRD_PARTY.md](../THIRD_PARTY.md) and the [media ledger](MEDIA-RIGHTS.json). Historical ledger rows describe retired objects, not files or Git objects imported into this repository. Public vessel and wildlife identifiers are credited published data, not a claim of anonymized human tracks.
-- The maintained [GLib security backport](../vendor/glib/BACKPORT.md) retains complete source, original licenses and its exact patch record. Version-based alerts may still flag the unchanged upstream crate version; do not dismiss alerts or infer runtime clearance from static checks.
+- Earlier snapshots included a GLib backport. The current Linux desktop uses the upstream GLib crate recorded in [Cargo.lock](../Cargo.lock). The [Linux dependency checks](../scripts/test_native_glib.py) cover the locked stack and standalone CLI boundary.
 - Older validation documents and changelog entries retain dated measurements and source identifiers as historical context. They are not a claim that old commits, artifacts or private audit evidence can be retrieved here, or that the new snapshot has been natively rebuilt or tested on every platform.
 
 ## 0.16.15 hosted Windows experimental preview — 2026-11-02

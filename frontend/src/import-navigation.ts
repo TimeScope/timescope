@@ -4,6 +4,7 @@ type Mapping = NonNullable<EngineContracts["import_commit"]["args"]["mapping"]>;
 export interface ImportDraft {
   headers: string[][];
   mappings: Mapping[];
+  remember?: boolean[];
   sheet: number;
   targetSource: string;
   append: boolean;

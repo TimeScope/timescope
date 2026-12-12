@@ -17,9 +17,7 @@
       "release-updates-test.mjs",
       "display-math-test.mjs",
       "filter-intent-test.mjs",
-      "flat-lines-test.mjs",
       "packet-test.mjs",
-      "playback-clock-test.mjs",
       "playback-window-test.mjs",
       "space-time-frame-test.mjs",
       "time-axis-test.mjs",
@@ -60,7 +58,6 @@
       "layer-symbology-qa.mjs",
       "display-recovery-qa.mjs",
       "hex-density-qa.mjs",
-      "empty-workspace-qa.mjs",
       "event-table-qa.mjs",
       "detachable-tables-qa.mjs",
       "field-roles-qa.mjs",
@@ -87,7 +84,6 @@
       "si-settings-qa.mjs",
       "sidebar-time-qa.mjs",
       "space-time-window-qa.mjs",
-      "spectrum-qa.mjs",
       "subsecond-qa.mjs",
       "webmcp-disabled-qa.mjs",
       "wkt-wmts-qa.mjs",
@@ -101,7 +97,6 @@
       "focused-ai-qa.mjs",
       "guided-workflows-qa.mjs",
       "welcome-qa.mjs",
-      "presentation-ui-qa.mjs",
       "view-sync-qa.mjs",
       "mcp-live-qa.mjs",
       "priority-demos-qa.mjs",
@@ -111,29 +106,19 @@
       "playback-reuse-qa.mjs",
       "altitude-qa.mjs",
       "table-playback-qa.mjs",
-      "space-demos-qa.mjs",
       "playback-fade-qa.mjs",
       "resource-pressure-qa.mjs",
-      "flight-week-qa.mjs",
-      "globe-framing-qa.mjs",
-      "si-toolbar-label-qa.mjs",
+      "altitude-demos-qa.mjs",
       "playback-recovery-qa.mjs",
       "resident-reference-qa.mjs",
-      "terrain-preparation-recovery-qa.mjs",
-      "track-wrap-fallback-qa.mjs",
       "upload-paging-qa.mjs",
       "vfx-coverage-qa.mjs",
       "vfx-full-app-qa.mjs",
       "vfx-playground-qa.mjs",
-      "context-radius-qa.mjs",
-      "dms-qa.mjs",
       "import-layers-qa.mjs",
       "file-drop-qa.mjs",
       "import-safety-qa.mjs",
-      "radius-navigation-qa.mjs",
-      "settings-rework-qa.mjs",
-      "chart-interface-qa.mjs",
-      "ancient-y-dna-qa.mjs"
+      "chart-interface-qa.mjs"
     ],
     "performance": [
       "cesium-scale-qa.mjs",
@@ -152,6 +137,51 @@
       "charts-qa.mjs",
       "chart-workflow-qa.mjs",
       "charts-timezone-qa.mjs"
+    ]
+  },
+  "browser_aliases": {
+    "ancient-y-dna-qa.mjs": [
+      "demo-picker-qa.mjs"
+    ],
+    "context-radius-qa.mjs": [
+      "navigation-qa.mjs"
+    ],
+    "dms-qa.mjs": [
+      "import-layers-qa.mjs"
+    ],
+    "empty-workspace-qa.mjs": [
+      "table-playback-qa.mjs"
+    ],
+    "flight-week-qa.mjs": [
+      "altitude-demos-qa.mjs"
+    ],
+    "globe-framing-qa.mjs": [
+      "view-sync-qa.mjs"
+    ],
+    "presentation-ui-qa.mjs": [
+      "toolbar-dialogs-qa.mjs"
+    ],
+    "radius-navigation-qa.mjs": [
+      "view-sync-qa.mjs"
+    ],
+    "settings-rework-qa.mjs": [
+      "event-table-qa.mjs",
+      "maps-preferences-qa.mjs"
+    ],
+    "si-toolbar-label-qa.mjs": [
+      "si-settings-qa.mjs"
+    ],
+    "space-demos-qa.mjs": [
+      "altitude-demos-qa.mjs"
+    ],
+    "spectrum-qa.mjs": [
+      "cluster-identity-qa.mjs"
+    ],
+    "terrain-preparation-recovery-qa.mjs": [
+      "playback-recovery-qa.mjs"
+    ],
+    "track-wrap-fallback-qa.mjs": [
+      "playback-recovery-qa.mjs"
     ]
   },
   "requirements": {
@@ -173,7 +203,7 @@
     "playback-reuse-qa.mjs",
     "playback-fade-qa.mjs",
     "resource-pressure-qa.mjs",
-    "flight-week-qa.mjs",
+    "altitude-demos-qa.mjs",
     "flight-pan-qa.mjs",
     "resident-reference-qa.mjs",
     "upload-paging-qa.mjs",
@@ -212,10 +242,7 @@
         "pan-direction-qa.mjs",
         "viewport-pan-qa.mjs",
         "space-time-window-qa.mjs",
-        "view-sync-qa.mjs",
-        "globe-framing-qa.mjs",
-        "context-radius-qa.mjs",
-        "radius-navigation-qa.mjs"
+        "view-sync-qa.mjs"
       ],
       "rust": [
         "canvas_selection",
@@ -250,15 +277,12 @@
         "cluster-identity-qa.mjs",
         "display-recovery-qa.mjs",
         "hex-density-qa.mjs",
-        "spectrum-qa.mjs",
         "renderer-reuse-qa.mjs",
         "track-style-qa.mjs",
         "playback-reuse-qa.mjs",
         "resource-pressure-qa.mjs",
         "playback-recovery-qa.mjs",
         "resident-reference-qa.mjs",
-        "terrain-preparation-recovery-qa.mjs",
-        "track-wrap-fallback-qa.mjs",
         "upload-paging-qa.mjs",
         "vfx-coverage-qa.mjs",
         "vfx-full-app-qa.mjs",
@@ -296,7 +320,6 @@
       "browser": [
         "import-grid-qa.mjs",
         "integration-smoke-qa.mjs",
-        "empty-workspace-qa.mjs",
         "event-table-qa.mjs",
         "detachable-tables-qa.mjs",
         "notifications-qa.mjs",
@@ -306,14 +329,10 @@
         "toolbar-dialogs-qa.mjs",
         "welcome-qa.mjs",
         "demo-picker-qa.mjs",
-        "presentation-ui-qa.mjs",
         "priority-demos-qa.mjs",
         "table-playback-qa.mjs",
-        "dms-qa.mjs",
         "import-layers-qa.mjs",
-        "import-safety-qa.mjs",
-        "settings-rework-qa.mjs",
-        "ancient-y-dna-qa.mjs"
+        "import-safety-qa.mjs"
       ],
       "rust": [
         "autosave",
@@ -328,9 +347,11 @@
         "priority_demos",
         "dms_coordinates",
         "import_layers",
-        "import_queue_identity",
         "import_safety",
         "ancient_y_demo"
+      ],
+      "include_browser": [
+        "maps-preferences-qa.mjs"
       ]
     },
     "gis": {
@@ -354,8 +375,7 @@
         "si-certificate-qa.mjs",
         "focused-ai-qa.mjs",
         "guided-workflows-qa.mjs",
-        "webmcp-disabled-qa.mjs",
-        "si-toolbar-label-qa.mjs"
+        "webmcp-disabled-qa.mjs"
       ],
       "rust": [
         "focused_ai",
@@ -379,8 +399,7 @@
     "altitude": {
       "browser": [
         "altitude-qa.mjs",
-        "space-demos-qa.mjs",
-        "flight-week-qa.mjs"
+        "altitude-demos-qa.mjs"
       ],
       "rust": [
         "altitude",

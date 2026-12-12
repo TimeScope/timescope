@@ -523,7 +523,7 @@ pub fn command_schema(command: &str) -> Option<Value> {
             vec!["path"],
         ),
         "export" => (
-            json!({"path":string(),"selected_only":boolean(),"overwrite":boolean()}),
+            json!({"path":string(),"scope":choice(&["all","filtered","selected"]),"selected_only":boolean(),"overwrite":boolean()}),
             vec!["path"],
         ),
         "wmts_servers" => (
@@ -599,6 +599,10 @@ pub fn command_schema(command: &str) -> Option<Value> {
         _ => return None,
     };
     let mut schema = object(props, &required);
+    if command == "export" {
+        schema["not"] = json!({"required":["scope","selected_only"]});
+        schema["properties"]["scope"]["description"] = json!("all ignores filters, filtered uses the current filter, selected includes even hidden selected events. Omit for legacy visible-selection behavior.");
+    }
     if command == "view_set" {
         let properties = &mut schema["properties"];
         properties["layer_styles"] = nullable(crate::symbology::schema(true));

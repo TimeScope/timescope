@@ -158,6 +158,8 @@ Do not modify the checkout concurrently with export/staging.
 
 ## Checked tester prereleases
 
+For current availability see [Installation](INSTALLATION.md). Previous app downloads have been withdrawn. Prepare future packages using the [local release procedure](LOCAL-RELEASES.md) on each target system. Keep the [desktop package names](../frontend/src/release-packages.json) in sync with the artifacts and test [update detection](RELEASE-CHECKLIST.md#check-platform-downloads) before announcing a release.
+
 The manual tester workflow selects one standard public runner at a time and
 requires the exact reviewed main SHA. No caches are saved; artifacts expire
 after one day and each upload is capped at 256 MiB, accommodating the measured
@@ -165,14 +167,11 @@ after one day and each upload is capped at 256 MiB, accommodating the measured
 self-contained WebKit runtime. Before dispatch, the release
 coordinator verifies shared Actions/Packages usage and existing $0 hard-stop
 budgets; a budget or storage denial is a stop, not permission for paid usage.
-Intel macOS is deferred. macOS26 Apple Silicon uses installed Xcode26.6;
-actual build/link results, not a claimed Xcode27 prerequisite, decide support.
+Intel macOS is deferred. Record the actual Xcode and SDK versions used to compile, link and verify the Apple Silicon package.
 
 `scripts/package_tester.py` requires a GUI installer/app/AppImage and validates
 its executable architecture, desktop CLI/agent/MCP smoke behavior, and notice
-payload. These checks run on hosted runners only. They do not claim real-device
-acceptance or full GUI interaction coverage. Package validation records and
-SHA256 sums accompany downloads. Windows installers do not bundle WebView2;
+payload. These checks run locally and in authorized manual builds. Record native GUI and fresh-download acceptance separately. Include validation records and SHA256 sums with each download. Windows installers do not bundle WebView2;
 the user-installed Microsoft runtime is a prerequisite. macOS apps are ad-hoc
 signed, not notarized.
 

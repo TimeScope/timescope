@@ -210,6 +210,43 @@ fn separate_fields_and_time_only_require_a_date() {
     );
 }
 #[test]
+fn invalid_compact_dates_and_clocks_do_not_fall_back_to_unix_time() {
+    for text in [
+        "20250230",
+        "20241301",
+        "202502300930",
+        "20240229250000",
+        "20241231235961",
+    ] {
+        assert!(
+            timestamps::parse(text, &Default::default()).is_err(),
+            "{text}"
+        );
+    }
+    assert_eq!(expected("20240229"), expected("2024-02-29"));
+    let unix = Options {
+        encoding: TimeEncoding::UnixSeconds,
+        ..Default::default()
+    };
+    assert_eq!(timestamps::parse("20250230", &unix).unwrap(), 20_250_230.);
+    let dir = tempfile::tempdir().unwrap();
+    let e = support::demo_engine(dir.path());
+    let path = dir.path().join("dates.csv");
+    fs::write(
+        &path,
+        "timestamp,entity\n20250228,A\n20250230,B\n20250301,C\n",
+    )
+    .unwrap();
+    let preview = e.invoke("import_preview", json!({"path":path})).unwrap();
+    let review = e
+        .invoke("import_commit", json!({"import_id":preview["import_id"]}))
+        .unwrap();
+    assert_eq!(review["needs_review"], true, "{review}");
+    assert_eq!(review["accepted"], 2);
+    assert_eq!(review["rejected"], 1);
+}
+
+#[test]
 fn malformed_times_do_not_panic_or_get_silently_repaired() {
     for s in [
         "2026-02-30 08:15",

@@ -1,6 +1,50 @@
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { bundleModule } from "./test-modules.mjs";
+afterEach(() => { delete globalThis.__dropTest; });
+test("recurring file mappings require unambiguous columns and never reuse row defaults or review decisions", async () => {
+  const store = new Map();
+  const key = "timescope-import-mappings-v1";
+  globalThis.__dropTest = {
+    getItem: (name) => store.get(name),
+    setItem: (name, value) => store.set(name, value),
+  };
+  const { mappingMemory } = await bundleModule("import-mappings", {
+    banner: { js: "const localStorage = globalThis.__dropTest;" },
+  });
+  const lookup = (layers = []) => mappingMemory(["time", "entity"], layers);
+  const headers = ["When", "Station"];
+  store.set(key, "corrupt JSON");
+  const draft = await lookup()(headers);
+  assert(!draft.suggestion);
+  await draft.save({
+    time: 0, entity: 1, offset_minutes: -300, date_order: "dmy",
+    default_entity: "PRIVATE", default_date: "2025-01-01", accept_rejected: true,
+  }, "PRIVATE layer");
+  assert.doesNotMatch(store.get(key), /PRIVATE|Station|When|2025-01-01|accept_rejected/);
+  const reopened = lookup(["Unrelated"]);
+  assert.equal(await reopened(["When", " WHEN "]), undefined);
+  assert.equal(await reopened(["", "Station"]), undefined);
+  assert(!(await reopened(["When", "Location"])).suggestion);
+  const match = await reopened([" STATION ", "when"]);
+  assert.deepEqual(match.suggestion, {
+    mapping: { time: 1, entity: 0, offset_minutes: -300, date_order: "dmy" },
+    layer: undefined,
+  });
+  const sameWorkbook = await reopened(headers);
+  match.forget();
+  assert(!sameWorkbook.suggestion);
+  for (let n = 0; n < 21; n++)
+    await (await reopened(["When", `Station${n}`])).save({ time: 0 }, "Layer");
+  const entries = JSON.parse(store.get(key));
+  assert.equal(entries.length, 20);
+  assert(!(await reopened(["When", "Station0"])).suggestion);
+  entries[0].fields.time = 2;
+  store.set(key, JSON.stringify(entries));
+  assert(!(await reopened(["When", "Station20"])).suggestion);
+  globalThis.__dropTest.getItem = () => { throw Error("unavailable"); };
+  assert.equal(await reopened(headers), undefined);
+});
 function load(file) {
   return bundleModule(file, {
     loader: { ".css": "empty" },

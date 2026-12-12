@@ -75,12 +75,13 @@ try {
     ["stork-migration", 6090, 3],
     ["elephant-seals", 15501, 3],
   ];
-  for (const [id, count, entities] of process.env.CHRONOSCOPE_QA_FULL === "1"
+  const selected = process.env.CHRONOSCOPE_QA_FULL === "1"
     ? datasets
-    : datasets.filter(([id]) => id === "local-wildlife")) {
+    : datasets.filter(([id]) => id === "local-wildlife");
+  for (const [index, [id, count, entities]] of selected.entries()) {
     // Keep each large-demo render/mode/playback test in a fresh GPU browser.
     // The picker still replaces the preceding real workspace within this page.
-    if (id !== "noaa-ais") {
+    if (index > 0) {
       await browser.close();
       browser = await launchBrowser();
       page = await newPage();
@@ -92,7 +93,6 @@ try {
     await page.locator("#help").click();
     await page.locator("#demo-datasets").click();
     await page.locator("[data-demo-id]").first().waitFor();
-    await revealDemo(page,id);
     await (await revealDemo(page, id)).click();
     await stateReady(
       (n) =>

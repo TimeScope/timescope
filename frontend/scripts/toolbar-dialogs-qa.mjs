@@ -32,11 +32,60 @@ try {
   page.on("pageerror", (e) => report.errors.push(e.message));
   await blockExternalRequests(page, url, () => report.publicRequests++);
   await openWorkspacePage(page, url, token, { count: 192 });
+  await page.evaluate(async () => {
+    await window.__chronoscope.select(["1"]);
+    await window.__chronoscope.sceneIdle();
+  });
+  await page.keyboard.press("Delete");
+  const confirmDelete = page.locator("#confirm-delete");
+  await confirmDelete.waitFor();
+  await api("select", { ids: ["2", "3"] });
+  await confirmDelete.click();
+  await page.getByText("Nothing was deleted.", { exact: false }).waitFor();
+  const unchanged = await api("snapshot");
+  assert.equal(unchanged.count, 192);
+  assert.deepEqual(unchanged.selected, ["2", "3"]);
+  await page.keyboard.press("Delete");
+  await confirmDelete.click();
+  await confirmDelete.waitFor({ state: "hidden" });
+  assert.equal((await api("snapshot")).count, 190);
+  await api("undo");
+  await page.evaluate(() => window.__chronoscope.select([]));
+  pass("Delete rejects a stale confirmation and accepts a newly reviewed selection");
+  const csv = path.join(dir, "events.csv");
+  const exportDialog = page.locator("#export-dialog");
+  await page.locator("#export").click();
+  await exportDialog.waitFor();
+  assert(await exportDialog.locator('[value="selected"]').isDisabled());
+  await page.keyboard.press("Escape");
+  await exportDialog.waitFor({ state: "detached" });
+  await page.evaluate(() => window.__chronoscope.select(["2"]));
+  await page.keyboard.press("Control+e");
+  await exportDialog.waitFor();
+  assert.deepEqual(await exportDialog.locator("[data-count]").allTextContents(), ["192", "192", "1"]);
+  assert(await exportDialog.locator('[value="filtered"]').isChecked());
+  await exportDialog.locator('[value="selected"]').check();
+  await exportDialog.screenshot({ path: path.join(dir, "export-scopes.png") });
+  await api("select", { ids: ["3"] });
+  page.once("dialog", (dialog) => dialog.accept(csv));
+  await exportDialog.getByRole("button", { name: /Export 1 event/ }).click();
+  await page.getByText("Review the event counts", { exact: false }).waitFor();
+  assert(!fs.existsSync(csv));
+  await page.locator("#export").click();
+  await exportDialog.locator('[value="all"]').check();
+  page.once("dialog", (dialog) => dialog.accept(csv));
+  await exportDialog.getByRole("button", { name: /Export 192 events/ }).click();
+  await page.getByText("Exported 192 events", { exact: true }).waitFor();
+  assert.equal(fs.readFileSync(csv, "utf8").trim().split(/\r?\n/).length, 193);
+  await page.evaluate(() => window.__chronoscope.select([]));
+  pass("CSV export reviews each scope, rejects a changed selection and exports the full dataset on request");
+  await checkPresentation(page);
+  // ResizeObserver updates compact mode after the viewport changes.
+  const labels = ["#open", "#save"].map((id) => page.locator(`${id} .toolbar-label`));
   await page.setViewportSize({ width: 1440, height: 900 });
-  assert(await page.locator("#open .toolbar-label").isVisible());
-  assert(await page.locator("#save .toolbar-label").isVisible());
+  for (const label of labels) await label.waitFor({ state: "visible" });
   await page.setViewportSize({ width: 820, height: 700 });
-  await page.locator("#open .toolbar-label").waitFor({ state: "hidden" });
+  for (const label of labels) await label.waitFor({ state: "hidden" });
   assert(await page.locator("#open").isVisible());
   pass("Open and Save keep their labels until the toolbar runs out of room");
 
@@ -339,4 +388,127 @@ try {
   writeJsonReport(path.join(dir, "report.json"), report, { newline: false });
   await browser?.close();
   await removeServerProfile(server, profile);
+}
+
+async function checkPresentation(page) {
+  const initialTheme = await page.locator("html").getAttribute("data-theme");
+  assert.equal(
+    await page.locator('[data-view="space-time"]').innerText(),
+    "Time",
+  );
+  assert.equal(await page.locator('[data-view="map"]').innerText(), "Map");
+  const packageVersion = JSON.parse(
+    fs.readFileSync(path.join(root, "frontend/package.json"), "utf8"),
+  ).version;
+  assert.equal(await page.title(), `TimeScope ${packageVersion}`);
+  await page.locator("#help").click();
+  await page.locator("#about-app").click();
+  assert((await page.locator(".modal").innerText()).includes(packageVersion));
+  await page.keyboard.press("Escape");
+  await page.locator("#help").click();
+  await page.locator("#user-guide").click();
+  assert(
+    (await page.locator(".modal").innerText()).includes(
+      `version ${packageVersion}`,
+    ),
+  );
+  await page.keyboard.press("Escape");
+  pass("Actual title, About and user guide show the packaged version");
+  const contrast = async (selector, background) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el, bg) => {
+        const rgb = (s) =>
+          s
+            .match(/[\d.]+/g)
+            .slice(0, 3)
+            .map(Number)
+            .map((v) => {
+              v /= 255;
+              return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+            });
+        const lum = (s) =>
+          rgb(s).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const a = lum(getComputedStyle(el).color),
+          b = lum(getComputedStyle(el.closest(bg)).backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      }, background);
+  for (const theme of ["dark", "light"]) {
+    if (
+      (await page.evaluate(() => document.documentElement.dataset.theme)) !==
+      theme
+    )
+      await page.locator("#theme").click();
+    await page.waitForFunction(
+      (t) => document.documentElement.dataset.theme === t,
+      theme,
+    );
+    await page.locator("#help").click();
+    await page.locator("#demo-datasets").click();
+    await page.locator(".demo-picker").waitFor();
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll(".demo-carousel img")];
+      return images.length === document.querySelectorAll(".demo-thumbnail").length + 1 &&
+        images.every((image) => image.complete && image.naturalWidth === 480);
+    });
+    for (const selector of [".demo-title", ".demo-description", ".demo-preview-label", ".demo-card summary"])
+      assert(
+        (await contrast(selector, ".demo-picker")) >= 4.5,
+        `${theme}: ${selector} contrast`,
+      );
+    await page.locator(".demo-card summary").first().click();
+    assert.equal(await page.locator(".demo-source").first().isVisible(), true);
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: path.join(dir, `demos-${theme}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await page.locator("#new-analysis").click();
+    await page.locator("#analysis-form").waitFor();
+    for (const task of ["profile", "duplicates", "outliers", "trajectories"]) {
+      await page.check(`input[name=task][value=${task}]`);
+      const left = await page.locator(".analysis-tasks").boundingBox(),
+        right = await page.locator(".analysis-detail").boundingBox();
+      assert(
+        left.x + left.width < right.x,
+        "Suggested analyses stay left of their details",
+      );
+      assert(
+        (await page.locator("#analysis-output").textContent()).startsWith(
+          "Output",
+        ),
+      );
+    }
+    await page.check('input[name=task][value="outliers"]');
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: path.join(dir, `analysis-${theme}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    pass(
+      `${theme}: demo text/action contrast, sources, analysis master/detail and task-specific options`,
+    );
+  }
+  for (const width of [820, 420]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.locator("#new-analysis").click();
+    await page.locator("#analysis-form").waitFor();
+    assert(
+      await page
+        .locator("#guided-analysis")
+        .evaluate((e) => e.scrollWidth <= e.clientWidth),
+    );
+    await page.screenshot({
+      path: path.join(dir, `analysis-${width}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+  }
+  if ((await page.locator("html").getAttribute("data-theme")) !== initialTheme) {
+    await page.locator("#theme").click();
+    await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, initialTheme);
+  }
 }

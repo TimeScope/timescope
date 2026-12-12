@@ -105,7 +105,7 @@ const tips: Record<string, string> = {
   "toggle-table":
     "Open layers as tabs in one attribute-table panel. Use Detach to move the tab group into a separate window.",
   export:
-    "Export visible selected events, or all visible events if none are selected. Ctrl/Cmd+E.",
+    "Review counts and export all, filtered or selected events to CSV. Ctrl/Cmd+E.",
   "date-format":
     "Optional chrono format matching the source, e.g. %d/%m/%Y %H:%M:%S. Overrides automatic parsing.",
   "time-offset":

@@ -27,6 +27,7 @@ try {
   browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
+    reducedMotion: "no-preference",
   });
   page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -38,41 +39,88 @@ try {
   });
   await openWorkspacePage(page, url, token);
   await page.locator("#welcome").waitFor({ state: "visible" });
-  const background = (tab) =>
-    tab.locator("#welcome").getAttribute("data-background");
-  assert.equal(await background(page), "meridian-dial");
-  for (const expected of [
-    "polar-observatory",
-    "orbital-clock",
-    "meridian-dial",
-  ]) {
-    const launch = await context.newPage();
-    try {
-      await launch.goto(url + "/#token=" + token);
-      const welcome = launch.locator("#welcome");
-      await welcome.waitFor({ state: "visible" });
-      assert.equal(await background(launch), expected);
-      await welcome.evaluate(async (element) => {
-        const url =
-          getComputedStyle(element).backgroundImage.match(
-            /url\("([^"]+)"\)/,
-          )?.[1];
-        if (!url)
-          throw Error("Welcome artwork missing from computed background");
-        const artwork = new Image();
-        artwork.src = url;
-        await artwork.decode();
-      });
-    } finally {
-      await launch.close();
-    }
+  const welcome = page.locator("#welcome");
+  const checkOpening = async (tab) => {
+    const opening = await tab.locator("#welcome").evaluate((el) => [
+      getComputedStyle(el).backgroundImage,
+      getComputedStyle(el, "::before").opacity,
+      getComputedStyle(el, "::after").opacity,
+    ]);
+    assert.match(opening[0], /meridian-dial/);
+    assert.deepEqual(opening.slice(1), ["0", "0"]);
+  };
+  await checkOpening(page);
+  // A previous installation may have saved different session and launch choices.
+  await page.evaluate(() => {
+    localStorage.setItem("chronoscope-welcome-background-v1", "meridian-dial");
+    sessionStorage.setItem("chronoscope-welcome-background-v1", "orbital-clock");
+  });
+  const launch = await context.newPage();
+  try {
+    await launch.goto(url + "/#token=" + token);
+    await launch.locator("#welcome").waitFor();
+    await checkOpening(launch);
+  } finally {
+    await launch.close();
   }
   await page.reload();
-  await page.locator("#welcome").waitFor({ state: "visible" });
-  assert.equal(await background(page), "meridian-dial");
-  report.checks.push(
-    "New launches cycle through three bundled backgrounds; reloading preserves the current design",
-  );
+  await welcome.waitFor();
+  await checkOpening(page);
+  report.checks.push("New launches and reloads start on Meridian even with old rotation preferences");
+
+  const checkFades = async (style) => {
+    const layers = await welcome.evaluate(async (el) => {
+      const pictures = [null, "::before", "::after"].map((pseudo) => {
+        const image = new Image();
+        const url = getComputedStyle(el, pseudo).backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+        if (!url) throw Error("Missing welcome artwork");
+        image.src = url;
+        return image;
+      });
+      await Promise.all(pictures.map((image) => image.decode()));
+      return pictures.map((image) => image.src);
+    });
+    assert(layers[0].includes(style === "glass" ? "crystal-meridian" : "meridian-dial"));
+    assert(layers[1].includes("polar-observatory"));
+    assert(layers[2].includes("orbital-clock"));
+    // Seek the running CSS animations rather than waiting twenty seconds per style.
+    const sample = async (time, expected, capture) => {
+      const result = await welcome.evaluate((el, time) => {
+        const slides = el.getAnimations({ subtree: true }).filter((a) =>
+          a.animationName?.startsWith("welcome-"));
+        const states = slides.map((a) => a.playState);
+        for (const slide of slides) {
+          slide.pause();
+          slide.currentTime = time;
+        }
+        const opacity = (pseudo) => Number(getComputedStyle(el, pseudo).opacity);
+        return { states, blend: [opacity("::before"), opacity("::after")] };
+      }, time);
+      if (time === 0) assert.deepEqual(result.states, ["running", "running"]);
+      assert(result.blend.every((value, i) => Math.abs(value - expected[i]) < 0.01),
+        `${style} at ${time} ms: expected ${expected}, got ${result.blend}`);
+      if (capture) await page.screenshot({ path: path.join(out, `welcome-${style}-${capture}.png`) });
+    };
+    await sample(0, [0, 0]);
+    await sample(5000, [0, 0]);
+    await sample(5833, [0.5, 0], "fade");
+    await sample(6667, [1, 0], "polar");
+    await page.locator("#welcome-open").focus();
+    await sample(11666, [1, 0]);
+    await sample(12500, [1, 0.5]);
+    await sample(15000, [0, 1]);
+    await sample(18333, [0, 1]);
+    await sample(19167, [0, 0.5]);
+    await sample(20000, [0, 0]);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "welcome-open");
+    report.checks.push(`${style} holds each picture for five seconds and crossfades through the loop without disturbing focus`);
+  };
+  await checkFades("classic");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => document.querySelector("#welcome").getAnimations({ subtree: true }).length === 0);
+  assert.match(await welcome.evaluate((el) => getComputedStyle(el).backgroundImage), /meridian-dial/);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  report.checks.push("Reduced motion keeps only the opening picture");
   assert.equal(await page.locator(".workspace").getAttribute("inert"), "");
   assert.equal(await page.locator("[data-recent]").count(), 0);
   const glassButton = page.getByRole("button", { name: "Liquid Glass", exact: true });
@@ -120,6 +168,7 @@ try {
   assert.equal((await api("preferences")).theme, originalTheme);
   await page.reload();
   await verifyMaterial(true);
+  await checkFades("glass");
   await page.locator("#settings").click();
   assert.equal(await glassOption.isChecked(), true);
   await page.getByRole("button", { name: "Close without saving preferences" }).click();
@@ -181,7 +230,7 @@ try {
     await page.waitForTimeout(250);
     assert(
       await page
-        .locator("#welcome")
+        .locator(".welcome-scroll")
         .evaluate((e) => e.scrollWidth <= e.clientWidth),
     );
     await page.screenshot({
@@ -227,6 +276,7 @@ try {
     () => window.__chronoscope.snapshot.count === 3568,
   );
   assert.equal(await page.locator("#welcome").isVisible(), false);
+  assert.equal(await welcome.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
   await glassButton.click();
   await page.waitForFunction(() =>
     document.elementFromPoint(innerWidth / 2, 2) === window.__chronoscope.view.viewer.canvas,

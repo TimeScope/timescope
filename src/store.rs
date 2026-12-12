@@ -1,6 +1,9 @@
 //! Indexed, disk-backed events. Working databases are private disposable copies.
 //! IDs remain decimal strings; SQLite rowids are internal and never exposed as identity.
-use crate::{model::*, project::Project};
+use crate::{
+    model::*,
+    project::{EventIds, Project},
+};
 use rusqlite::{params, types::Value as SqlValue, Connection};
 use serde_json::{json, Value};
 use std::{
@@ -218,7 +221,7 @@ pub struct DataStore {
     clock: RefCell<u64>,
     pub data_revision: u64,
     selection_revision: u64,
-    previous_selection: RefCell<std::collections::BTreeSet<u64>>,
+    previous_selection: RefCell<EventIds>,
     summary_cache: RefCell<BTreeMap<String, Value>>,
     dataset_summary_cache: RefCell<Option<Value>>,
     dataset_summary_cache_bytes: std::cell::Cell<usize>,
@@ -662,7 +665,7 @@ impl DataStore {
         }
         project.version = 7;
         project.time_resolution = "fractional_second".into();
-        store.set_selection(&project.selected)?;
+        store.write_selection(&project.selected)?;
         profile.lap("center_migration_and_selection");
         Ok((store, project))
     }
@@ -988,7 +991,7 @@ impl DataStore {
             .chain(project.groups.iter_mut().map(|g| &mut g.ids))
         {
             let mut failure = None;
-            ids.retain(|id| match query.exists([id.to_string()]) {
+            std::sync::Arc::make_mut(ids).retain(|id| match query.exists([id.to_string()]) {
                 Ok(exists) => exists,
                 Err(error) => {
                     failure = Some(err(error));
@@ -1005,19 +1008,19 @@ impl DataStore {
     pub fn validate_metadata(&self, p: &Project) -> Result<(), String> {
         let mut structural = p.clone();
         structural.dataset.events.clear();
-        structural.selected.clear();
+        structural.selected = EventIds::default();
         for v in &mut structural.views {
-            v.selected.clear()
+            v.selected = EventIds::default()
         }
         for g in &mut structural.groups {
-            g.ids.clear()
+            g.ids = EventIds::default()
         }
         structural.validate()?;
         for id in p
             .selected
             .iter()
-            .chain(p.views.iter().flat_map(|v| &v.selected))
-            .chain(p.groups.iter().flat_map(|g| &g.ids))
+            .chain(p.views.iter().flat_map(|v| v.selected.iter()))
+            .chain(p.groups.iter().flat_map(|g| g.ids.iter()))
         {
             if self.get(*id)?.is_none() {
                 return Err("Workspace context refers to a missing event".into());
@@ -1133,7 +1136,10 @@ impl DataStore {
         self.path.to_string_lossy().into()
     }
     pub fn history_bytes(&self) -> Result<usize, String> {
-        self.connection.query_row("SELECT coalesce(sum(length(before)+coalesce(length(after),0)),0) FROM history_rows",[],|r|r.get::<_,i64>(0)).map(|v|v as usize).map_err(err)
+        self.connection.query_row(
+            "SELECT coalesce(sum(coalesce(octet_length(before),0) + coalesce(octet_length(after),0)),0)
+             FROM history_rows", [], |row| row.get(0)
+        ).map_err(err)
     }
     pub fn payload_bytes(&self) -> Result<u64, String> {
         self.connection
@@ -1194,6 +1200,9 @@ impl DataStore {
         s.map_or(Ok(0), |s| s.parse().map_err(err))
     }
     pub fn set_selection(&self, ids: &std::collections::BTreeSet<u64>) -> Result<(), String> {
+        self.write_selection(&EventIds::new(ids.clone()))
+    }
+    pub(crate) fn write_selection(&self, ids: &EventIds) -> Result<(), String> {
         self.connection
             .execute_batch("SAVEPOINT selection_update; DELETE FROM selection")
             .map_err(err)?;
@@ -1202,7 +1211,7 @@ impl DataStore {
                 .connection
                 .prepare_cached("INSERT INTO selection VALUES(?)")
                 .map_err(err)?;
-            for id in ids {
+            for id in ids.iter() {
                 q.execute([id.to_string()]).map_err(err)?;
             }
             Ok(())
@@ -1232,9 +1241,19 @@ impl DataStore {
         &mut self,
         ids: &std::collections::BTreeSet<u64>,
     ) -> Result<(), String> {
-        if *self.previous_selection.borrow() != *ids {
-            self.set_selection(ids)?;
-            self.selection_revision += 1;
+        self.sync_selection(&EventIds::new(ids.clone()))
+    }
+    pub(crate) fn sync_selection(&mut self, ids: &EventIds) -> Result<(), String> {
+        // Snapshots normally share this allocation. A distinct, equal selection can
+        // also adopt the new allocation without invalidating the query cache.
+        let previous = self.previous_selection.get_mut();
+        if !std::sync::Arc::ptr_eq(previous, ids) {
+            if previous == ids {
+                *previous = ids.clone();
+            } else {
+                self.write_selection(ids)?;
+                self.selection_revision += 1;
+            }
         }
         Ok(())
     }
@@ -1817,41 +1836,78 @@ impl DataStore {
             .map_err(err)?;
         rows.map(|r| decode_event(&r.map_err(err)?)).collect()
     }
-    /// Inclusive range in the same cached, stable ordering as the attribute table.
-    /// Only IDs cross this boundary; row payloads are never decoded.
-    pub fn table_range_ids(
+    /// One-based inclusive positions in the same cached order as the attribute table.
+    pub(crate) fn selection_span(
         &self,
         table: &str,
-        anchor: u64,
-        target: u64,
-    ) -> Result<Vec<u64>, String> {
+        range: Option<(u64, u64)>,
+    ) -> Result<(usize, usize), String> {
+        let Some((anchor, target)) = range else {
+            return Ok((1, self.table_count(table)?));
+        };
         let a = self
             .table_offset(table, anchor)?
             .ok_or("CONFLICT: selection anchor is outside the table scope")?;
         let b = self
             .table_offset(table, target)?
             .ok_or("CONFLICT: selection target is outside the table scope")?;
+        Ok((a.min(b) + 1, a.max(b) + 1))
+    }
+
+    pub(crate) fn selection_overlap(
+        &self,
+        table: &str,
+        span: (usize, usize),
+    ) -> Result<usize, String> {
+        self.connection
+            .query_row(
+                &format!(
+                    "SELECT count(*) FROM {table} q JOIN events e ON e.r=q.r
+                      JOIN selection s ON s.id=e.id WHERE q.pos BETWEEN ? AND ?"
+                ),
+                params![span.0, span.1],
+                |row| row.get(0),
+            )
+            .map_err(err)
+    }
+
+    pub(crate) fn visit_ids(
+        &self,
+        table: &str,
+        span: (usize, usize),
+        mut visit: impl FnMut(u64),
+    ) -> Result<(), String> {
         let mut query = self.connection.prepare(&format!("SELECT e.id FROM {table} q JOIN events e ON e.r=q.r WHERE q.pos BETWEEN ? AND ? ORDER BY q.pos")).map_err(err)?;
-        let rows = query
-            .query_map(params![(a.min(b) + 1) as i64, (a.max(b) + 1) as i64], |r| {
-                r.get::<_, String>(0)
-            })
-            .map_err(err)?;
-        rows.map(|v| v.map_err(err)?.parse().map_err(err)).collect()
+        let mut rows = query.query(params![span.0, span.1]).map_err(err)?;
+        while let Some(row) = rows.next().map_err(err)? {
+            crate::operation::check()?;
+            visit(
+                row.get_ref(0)
+                    .map_err(err)?
+                    .as_str()
+                    .map_err(err)?
+                    .parse()
+                    .map_err(err)?,
+            );
+        }
+        Ok(())
+    }
+
+    pub fn table_range_ids(
+        &self,
+        table: &str,
+        anchor: u64,
+        target: u64,
+    ) -> Result<Vec<u64>, String> {
+        let span = self.selection_span(table, Some((anchor, target)))?;
+        let mut ids = Vec::new();
+        self.visit_ids(table, span, |id| ids.push(id))?;
+        Ok(ids)
     }
     pub fn ids(&self, table: &str) -> Result<Vec<u64>, String> {
-        let mut q = self
-            .connection
-            .prepare(&format!(
-                "SELECT e.id FROM {table} q JOIN events e ON e.r=q.r ORDER BY q.pos"
-            ))
-            .map_err(err)?;
-        let result = q
-            .query_map([], |r| r.get::<_, String>(0))
-            .map_err(err)?
-            .map(|v| v.map_err(err)?.parse().map_err(err))
-            .collect();
-        result
+        let mut ids = Vec::new();
+        self.visit_ids(table, self.selection_span(table, None)?, |id| ids.push(id))?;
+        Ok(ids)
     }
     pub fn checkpoint(&self) -> Result<(), String> {
         self.connection
@@ -1995,7 +2051,7 @@ impl DataStore {
         }
         crate::persistence::backup(&self.connection, &mut target.connection)?;
         target.clear_cache()?;
-        target.previous_selection.borrow_mut().clear();
+        *target.previous_selection.borrow_mut() = EventIds::default();
         target
             .connection
             .execute("DELETE FROM selection", [])

@@ -210,6 +210,8 @@ timescope --connect /path/to/agent-connection.json call snapshot --args '{"compa
 
 `call --args-file -` reads JSON from stdin; files/stdin are capped at 4 MiB. `--json` uses `{ok:true,result}` or `{ok:false,error:{code,message}}`. Error exit codes are 2 invalid arguments, 3 conflict, 4 scope denial, 5 cancellation, 6 resource budget, 7 not found, and 1 other failures. Help/version use normal CLI output. Unix shell examples use single-quoted JSON; Windows quoting differs.
 
+Import previews belong to the current workspace identity. After opening or recovering a workspace, committing an import (including append), or undoing or redoing a workspace replacement, preview the next file again. A commit that requests rejection review keeps its ticket valid.
+
 Single CLI invocations have independent sessions. `--project` loads one, and `call --output` saves changes. Pending imports **cannot** be carried between separate invocations. The dedicated `import` command handles preview/commit/save in one process. A persistent `session` accepts NDJSON `{id,command,args}` and returns one `{ok,id,result/error}` envelope per line, preserving import tickets, selections, undo and jobs. Bad requests do not kill the session. Its exit status reflects transport/session failure; individual operation failures are in the envelopes. Do not exit the session before a background job completes. Job handles require a persistent session, MCP, or an attached desktop.
 
 ## Safe mutations and atomic batches
@@ -269,6 +271,16 @@ timescope --attach call export_selected --args '{"kind":"gis","layer":"GIS_LAYER
 ```
 
 Use the exact Event source name from query results (empty for unattributed Events), or the reference layer ID from `gis_layers` after selecting its rows with `gis_set`. `export_selected` returns the new layer name and copied feature count. It preserves geometry and attributes, supports undo, and persists when you save the workspace. For a standalone CLI workflow, keep selection and export in the same session or batch and save the resulting workspace. The MCP tools `timescope_select_query` and `timescope_export_selected` accept the same arguments.
+
+### CSV export scope
+
+Use the same scope names as the desktop export dialog. Use `all` for every event, `filtered` for the current filters including the time range, or `selected` for every selected event including hidden ones. To guard a reviewed export, include `expected_workspace` and `expected_revision` from `snapshot`.
+
+```sh
+timescope --project study.timescope call export --args '{"path":"events.csv","scope":"all"}'
+```
+
+Omitting `scope` preserves the existing behavior. A selection narrows the export to visible selected rows. Otherwise all visible rows are exported. Legacy callers can still set `selected_only` explicitly. Use only one of `scope` and `selected_only` per request. The separate `export_selected` command creates a workspace layer.
 
 ## Long operations
 

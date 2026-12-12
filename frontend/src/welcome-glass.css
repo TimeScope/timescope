@@ -2,11 +2,6 @@
   .welcome {
     grid-area: 1 / 1 / 4 / 2;
     padding-block: var(--bar-height, 68px) 28px;
-    z-index: 2;
-    min-height: 0;
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
     --bg: #081420;
     --text: #f5f6f8;
     --muted: #c9d5e1;
@@ -16,27 +11,13 @@
     --hover: #314152;
     --art: url("./assets/crystal-meridian.webp");
     color: var(--text);
-    background: radial-gradient(ellipse at 12% 52%, #31587544, transparent 47%),
-      var(--art) right center / cover no-repeat var(--bg);
+    --shade: radial-gradient(ellipse at 12% 52%, #31587544, transparent 47%);
   }
-  .welcome[data-background="polar-observatory"] {
-    --art: url("./assets/polar-observatory.jpg");
-    --bg: #efece8;
-    --text: #282530;
-    --muted: #514b5a;
-    --accent: #5e4b70;
-    --accent-ink: white;
-    --line: #81768b;
-    --hover: #ded7e3;
+  @media (width > 720px) {
+    .welcome::before {
+      --shade: linear-gradient(90deg, #07192bce 0%, #0e233aab 42%, transparent 70%);
+    }
   }
-  .welcome[data-background="orbital-clock"] {
-    --art: url("./assets/orbital-clock.jpg");
-    --bg: #180e17;
-    --accent: #f1b89f;
-    --muted: #eed9db;
-    --hover: #503a43;
-  }
-  .welcome[hidden] { display: none; }
   .welcome-content {
     position: relative;
     isolation: isolate;
@@ -157,8 +138,8 @@
 
   @media (max-width: 720px) {
     .welcome {
-      background: linear-gradient(to bottom, transparent, var(--bg) 36vh),
-        var(--art) right top / auto 38vh no-repeat var(--bg);
+      --shade: linear-gradient(to bottom, transparent, var(--bg) 36vh);
+      --framing: right top / auto 38vh;
     }
     .welcome-content { width: auto; margin: 18vh 15px 12px; padding: clamp(22px, 5vw, 34px); }
     .welcome-actions { margin: 18px 0; }

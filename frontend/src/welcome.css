@@ -1,15 +1,64 @@
 /* Both presentations share the same workspace slot. */
 .workspace { grid-area: 2 / 1; }
 
+.welcome {
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+  --framing: right center / cover;
+}
+.welcome[hidden] { display: none; }
+.welcome-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.welcome, .welcome::before, .welcome::after {
+  background: var(--shade), var(--art) var(--framing) no-repeat var(--bg);
+}
+
+/* Each picture rests for 5s, then dissolves into the next over 1⅔s.
+   Keep the outgoing layer opaque until the incoming one fully covers it.
+   The Meridian base stays visible beneath both layers, including at the loop. */
+@media (prefers-reduced-motion: no-preference) {
+  .welcome::before, .welcome::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .welcome::before {
+    --art: url("./assets/polar-observatory.jpg");
+    animation: welcome-polar 20s ease-in-out infinite;
+  }
+  .welcome::after {
+    --art: url("./assets/orbital-clock.jpg");
+    animation: welcome-orbital 20s ease-in-out infinite;
+  }
+  .welcome[data-paused]::before, .welcome[data-paused]::after {
+    animation-play-state: paused;
+  }
+}
+@keyframes welcome-polar {
+  0%, 25%, 75%, 100% { opacity: 0; }
+  33.3333%, 66.6667% { opacity: 1; }
+}
+@keyframes welcome-orbital {
+  0%, 58.3333%, 100% { opacity: 0; }
+  66.6667%, 91.6667% { opacity: 1; }
+}
+
 :where(:root:not([data-liquid-glass])) {
   .view-switch { display: contents; }
   .welcome {
     grid-area: 2 / 1;
-    z-index: 2;
-    min-height: 0;
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
     --bg: #051121;
     --text: #f3f5fa;
     --muted: #c8d0dc;
@@ -21,37 +70,12 @@
     --panel: var(--bg);
     --art: url("./assets/meridian-dial.jpg");
     color: var(--text);
-    background:
-      linear-gradient(
-          90deg,
-          var(--bg) 0%,
-          color-mix(in srgb, var(--bg) 90%, transparent) 35%,
-          transparent 65%
-        )
-        center / cover,
-      var(--art) center right / cover no-repeat var(--bg);
+    --shade: linear-gradient(90deg, var(--bg), #051121e6 35%, transparent 65%);
   }
-  .welcome[data-background="polar-observatory"] {
-    --art: url("./assets/polar-observatory.jpg");
-    --bg: #efece8;
-    --text: #302e3b;
-    --muted: #55505d;
-    --line: #8d8690;
-    --accent: #554969;
-    --accent-ink: #fff;
-    --raised: #f8f5f2;
-    --hover: #dfdbe1;
-  }
-  .welcome[data-background="orbital-clock"] {
-    --art: url("./assets/orbital-clock.jpg");
-    --bg: #180e17;
-    --muted: #e0cbd2;
-    --accent: #f1b89f;
-    --raised: #30222d;
-    --hover: #473241;
-  }
-  .welcome[hidden] {
-    display: none;
+  @media (width > 600px) {
+    .welcome::before {
+      --shade: linear-gradient(90deg, var(--bg), #08192ded 29%, #10243ad6 47%, transparent 73%);
+    }
   }
   .welcome-content {
     flex: 1;
@@ -167,9 +191,13 @@
       display: none;
     }
     .welcome {
-      background:
-        linear-gradient(to top, var(--bg) 68%, transparent 90%) center / cover,
-        var(--art) right top / auto 36% no-repeat var(--bg);
+      --shade: linear-gradient(
+        to bottom,
+        transparent min(10%, 80px),
+        #051121c9 min(20%, 172px),
+        var(--bg) min(33%, 300px)
+      );
+      --framing: right top / auto 36%;
     }
     .welcome-content {
       width: 100%;

@@ -1,5 +1,6 @@
 import { gt, rcompare, valid } from "semver";
 import type { AppNotification } from "./notifications";
+import packages from "./release-packages.json";
 
 export const releasesPage = "https://github.com/TimeScope/timescope/releases";
 export const releasesApi =
@@ -7,6 +8,32 @@ export const releasesApi =
 const storageKey = "chronoscope-github-releases-v1";
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
+// scripts/package_tester.py produces these archives. Historical builds used
+// the Chronoscope prefix. Installer sources and build images are separate.
+function packageName(platform: string) {
+  if (/^Win/i.test(platform)) return packages["windows-x86_64"];
+  if (/^Mac/i.test(platform)) return packages["macos-arm64"];
+  if (/^Linux (x86_64|amd64)$/i.test(platform)) return packages["linux-x86_64"];
+  return null;
+}
+function hasPackage(entry: Record<string, unknown>, name: string | null) {
+  if (!name || !Array.isArray(entry.assets)) return false;
+  if (
+    typeof entry.body === "string" &&
+    /archived preview|app downloads[^.\n]*withdrawn/i.test(
+      entry.body.slice(0, 512),
+    )
+  )
+    return false;
+  return entry.assets.some(
+    (asset) =>
+      asset?.state === "uploaded" &&
+      Number.isSafeInteger(asset.size) &&
+      asset.size > 0 &&
+      (asset.name === name ||
+        asset.name === name.replace(/^timescope-/, "chronoscope-")),
+  );
+}
 
 export interface PublishedRelease {
   version: string;
@@ -21,6 +48,7 @@ export interface ReleaseCheck {
   error?: string;
 }
 interface Hooks {
+  platform?: string;
   fetch: typeof fetch;
   storage: Pick<Storage, "getItem" | "setItem">;
   notify(notices: AppNotification[]): void;
@@ -44,9 +72,13 @@ function releaseTag(tag: unknown, preview: boolean): PublishedRelease | null {
 
 /** GitHub's latest endpoint excludes previews. Our published app previews use
  * normal version tags, so inspect the published list and let semver order it. */
-export function newestRelease(payload: unknown): PublishedRelease | null {
+export function newestRelease(
+  payload: unknown,
+  platform: string,
+): PublishedRelease | null {
   if (!Array.isArray(payload))
     throw Error("GitHub returned an unexpected release response.");
+  const name = packageName(platform);
   return (
     payload
       .flatMap((entry) => {
@@ -54,7 +86,8 @@ export function newestRelease(payload: unknown): PublishedRelease | null {
           !entry ||
           entry.draft !== false ||
           typeof entry.published_at !== "string" ||
-          !Number.isFinite(Date.parse(entry.published_at))
+          !Number.isFinite(Date.parse(entry.published_at)) ||
+          !hasPackage(entry, name)
         )
           return [];
         const release = releaseTag(entry.tag_name, entry.prerelease === true);
@@ -73,15 +106,20 @@ export class ReleaseUpdates {
   private pending?: Promise<ReleaseCheck>;
   private timer?: ReturnType<typeof setInterval>;
   private readonly now: () => number;
+  private readonly platform: string;
   constructor(
     readonly currentVersion: string,
     private hooks: Hooks,
   ) {
     if (!valid(currentVersion)) throw Error("Invalid application version");
     this.now = hooks.now || Date.now;
+    this.platform = hooks.platform ?? navigator.platform;
     try {
       const saved = JSON.parse(hooks.storage.getItem(storageKey) || "{}");
       this.enabled = saved.automatic !== false;
+      // Retain opt-outs while invalidating older, tag-only results.
+      if (saved.package !== packageName(this.platform) || !saved.package)
+        return;
       const time = (value: unknown) =>
         typeof value === "number" && value > 0 && value <= this.now()
           ? value
@@ -146,6 +184,7 @@ export class ReleaseUpdates {
         storageKey,
         JSON.stringify({
           automatic: this.enabled,
+          package: packageName(this.platform),
           checkedAt: this.checkedAt,
           attemptedAt: this.attemptedAt,
           tag: this.latest?.tag || null,
@@ -180,7 +219,7 @@ export class ReleaseUpdates {
         throw Error(
           `GitHub releases are unavailable (HTTP ${response.status}).`,
         );
-      this.latest = newestRelease(await response.json());
+      this.latest = newestRelease(await response.json(), this.platform);
       this.checkedAt = this.now();
       this.save();
       return { ...this.cached(), cached: false };

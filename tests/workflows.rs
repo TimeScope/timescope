@@ -209,7 +209,7 @@ fn unsafe_saved_context_is_rejected_before_it_reaches_ui() {
         name: "Bad view".into(),
         mode: Default::default(),
         filter: Filter::default(),
-        selected: BTreeSet::new(),
+        selected: Default::default(),
         camera: project::Camera {
             zoom: 100_000.,
             ..Default::default()

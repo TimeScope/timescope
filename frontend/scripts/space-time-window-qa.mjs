@@ -1,4 +1,4 @@
-import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { blockExternalRequests, fitWildlifeStudy, prepareWildlifeStudy, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import {
   chromium,
   startLocalServer,
@@ -32,34 +32,7 @@ let browser;
 const check = (name, evidence) => recordCheck(report, { name, evidence });
 try {
   const { url, api } = await connect();
-  await api("demo_open", { id: "local-wildlife" });
-  const prefs = await api("preferences");
-  await api("preferences", {
-    preferences: {
-      ...prefs,
-      basemap: "none",
-      map: { ...prefs.map, enabled: false },
-      map_layers: [],
-      terrain_path: null,
-      // This fixed screen-projection oracle measures the ellipsoid plane.
-      // Real terrain changes ground height; its draping is tested separately.
-      terrain_builtin: false,
-      theme: "dark",
-    },
-  });
-  await api("wmts_access", { settings: { offline: true } });
-  await api("view_set", {
-    mode: "space-time",
-    inspector_tab: "views",
-    display: {
-      mode: "points",
-      bloom: false,
-      spatial_culling: false,
-      show_points: true,
-      show_tracks: true,
-      show_trails: true,
-    },
-  });
+  await prepareWildlifeStudy(api);
   const launchBrowser = () => chromium.launch();
   browser = await launchBrowser();
   const newPage = async () => {
@@ -72,31 +45,7 @@ try {
     return page;
   };
   let page = await newPage();
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.view.renderPoints.length === 3439 &&
-      !window.__chronoscope.busy,
-  );
-  // Initialization restores the saved camera after the first data packet.
-  await page.waitForTimeout(500);
-  await page.locator("#fit").click();
-  await page.waitForFunction(() => !document.querySelector("#fit").disabled);
-  await page.waitForFunction(() => window.__chronoscope.view.bounds[0] > -80);
-  await page.evaluate(async () => {
-    const app = window.__chronoscope,
-      v = app.view;
-    v.onViewportChange = () => {};
-    v.onSceneChange = () => {};
-    await app.filterIdle();
-    await app.displayIdle();
-    await app.setSmoothGraphicsForTesting(false);
-    // A button click starts asynchronous refresh; explicitly drain it before
-    // measuring a fixed source extent and camera over successive zoom frames.
-    await app.refresh(true, false);
-    v.fit();
-    await app.sceneIdle();
-  });
+  await fitWildlifeStudy(page, url, token, { smoothGraphics: false });
   const state = () =>
     page.evaluate(() => {
       const v = window.__chronoscope.view;

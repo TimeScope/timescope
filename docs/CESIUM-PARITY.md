@@ -10,7 +10,7 @@ This is a traceable inventory, not a declaration that a renderer migration has p
 
 | Capability | Existing implementation / visible entry point | Engine contract and existing evidence |
 | --- | --- | --- |
-| CSV and Excel import with editable detection | `frontend/src/main.ts` Import dialog; `#import`, `#import-sheet`, `[data-map]` | `import_preview`, `import_validate`, `import_commit`; `tests/import_workspace.rs`, `tests/performance_append.rs` |
+| CSV and Excel import with editable detection | `frontend/src/main.ts` Import dialog; `#import`, `#import-sheet`, `[data-map]` | `import_preview`, `import_validate`, `import_commit`; `tests/import_workspace.rs`, `tests/performance/append.rs` |
 | Combined/separate dates and clocks, fractional-second precision | Import mapping and date-order/timezone controls; original attributes retained | `src/import.rs`; `tests/import_workspace.rs`, `tests/event_terminology.rs` |
 | WGS84 DD, UTM/UPS and short/spaced MGRS | Import mapping; Preferences coordinate readout | `coordinates`; `tests/gis_accuracy.rs`, `tests/geospatial.rs` |
 | OGC WKT lines, polygons/holes, multipart and collections | Geometry mapping and inspector WKT editor | `render_geometries`, `edit`; `tests/wkt_wmts.rs`; raw Z/M are not display altitude/time |
@@ -20,10 +20,10 @@ This is a traceable inventory, not a declaration that a renderer migration has p
 | Click/toggle/range selection, table ↔ scene linking | Scene selection, table Ctrl/Cmd/Shift selection, `#select-all`, `#selected-only` | `select`, `select_query`, `selection_contains`; exact string IDs and server-side inclusive ranges |
 | Search, time/region/attribute/selection filters | `#search`, exact dates, range brackets, geographic bounds, attribute rules | `filter`, `query`, `render_data`, `render_geometries`, `display_data`; displayed samples do not redefine exact matches |
 | Edit, reassign, tags, delete and undo/redo | Inspector fields, selection actions, Undo/Redo | `edit`, `edit_many`, `reassign`, `tag`, `delete`, `undo`, `redo`; `tests/workflows.rs`, `tests/hardening.rs` |
-| Proximity, stationary, gaps, speed and clusters | Patterns inspector, finding-to-evidence selection | `analyze`; bounded input/candidate disclosures; `tests/performance_analysis.rs`, `tests/gis_accuracy.rs` |
+| Proximity, stationary, gaps, speed and clusters | Patterns inspector, finding-to-evidence selection | `analyze`; bounded input/candidate disclosures; `tests/performance/analysis.rs`, `tests/gis_accuracy.rs` |
 | Charts and grouped statistics | Charts inspector | `snapshot` statistics, `aggregate`; source data remains exact |
 | Lossy time/proximity aggregation | `#aggregate-events`, import aggregation option, preview before replacement | `space_time_aggregate`, `aggregate_apply`; `tests/assistant_aggregation.rs` |
-| Portable workspace and embedded DTED | Open/Save/Save copy; `.chronoscope` | `open`, `save`; `tests/import_workspace.rs`, `tests/performance_persistence.rs` |
+| Portable workspace and embedded DTED | Open/Save/Save copy; `.chronoscope` | `open`, `save`; `tests/import_workspace.rs`, `tests/performance/persistence.rs` |
 | Saved views, selection groups and display preferences | Views → Saved views; Preferences | `save_view`, `restore_view`, `save_group`, `restore_group`, `view_set`, `scene_sync`; camera conversion needs renderer-specific checks |
 | Automatic local saves and crash recovery | Preferences, local recovery controls | `workspace_status`, `autosave_unsaved`, `recovery_checkpoint`; `tests/autosave.rs`, `tests/event_terminology.rs` |
 | CSV export and source provenance | `#export`; original source attributes | `export`, `events`; `tests/workflows.rs` |
@@ -32,7 +32,7 @@ This is a traceable inventory, not a declaration that a renderer migration has p
 | Native/live screenshot access | `#screenshot`; attached `view_capture` | MCP/CLI default to the whole visible app WebView; `target:map` and the map export button retain the attributed Cesium canvas export |
 | Outbound MCP and SI chat | Preferences → Outbound MCP; SI chat setup/messages/tools | `client_*`, `si_*`; `tests/mcp_clients.rs`, `tests/assistant_aggregation.rs`; grants and credentials remain session scoped |
 | Disabled browser-extension WebMCP | No exposed extension controls or commands in normal builds | `tests/webmcp_disabled.rs`, `frontend/scripts/webmcp-disabled-qa.mjs`; experimental source remains archived |
-| Jobs, cancellation, schemas and mutation controls | Progress/cancel controls; agent schema discovery | `job_*`, `expected_revision`, `dry_run`, `idempotency_key`, atomic batches; `tests/performance_jobs.rs`, `tests/agents_scale.rs` |
+| Jobs, cancellation, schemas and mutation controls | Progress/cancel controls; agent schema discovery | `job_*`, `expected_revision`, `dry_run`, `idempotency_key`, atomic batches; `tests/performance/jobs.rs`, `tests/agents_scale.rs` |
 | Privacy and local logging | Preferences, diagnostics | Rust keeps credential and file-scope enforcement; bounded logs omit event values and secrets |
 
 ## Renderer obligations

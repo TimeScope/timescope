@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { bundleModule } from "./test-modules.mjs";
 const { runJob, isCancellation } = await bundleModule("operation-job", {
@@ -18,6 +18,7 @@ const { runJob, isCancellation } = await bundleModule("operation-job", {
     },
   ],
 });
+afterEach(() => { delete globalThis.__jobFixture; });
 function fixture(state, controller) {
   const calls = [];
   globalThis.__jobFixture = async (command) => {

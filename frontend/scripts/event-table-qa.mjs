@@ -132,6 +132,7 @@ try {
       });
     }
     await ready();
+    if (dataset === "synthetic") await checkColumnSizing(page);
     const full = await api("attribute_table", { limit: 1 });
     assert.equal(
       await page.locator("#table-head [data-table-sort]").count(),
@@ -394,4 +395,26 @@ try {
   save();
   await browser?.close();
   server.kill();
+}
+
+async function checkColumnSizing(page) {
+  const widths = await page
+    .locator("colgroup col")
+    .evaluateAll((cols) => cols.map((c) => parseFloat(c.style.width)));
+  assert(widths.some((w) => w < 150));
+  assert(widths.every((w) => w <= 300));
+  const handle = page.locator("[data-column-resize]").first(),
+    box = await handle.boundingBox();
+  const before = widths[0];
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 75, box.y + box.height / 2);
+  await page.mouse.up();
+  const width = () => page.locator("colgroup col").first().evaluate(col => parseFloat(col.style.width));
+  const after = await width();
+  assert(after >= before + 70);
+  await handle.dblclick();
+  const fit = await width();
+  assert(fit < after);
+  pass("Table columns fit content, resize by mouse and double-click to fit");
 }

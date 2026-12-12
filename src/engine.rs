@@ -130,7 +130,7 @@ struct PickRestore {
     selection_version: u64,
     data_version: u64,
     expires: std::time::Instant,
-    selected: BTreeSet<u64>,
+    selected: project::EventIds,
 }
 struct State {
     project: Project,
@@ -143,6 +143,57 @@ struct State {
     previous_store: Option<crate::store::DataStore>,
     pick_restore: Option<PickRestore>,
 }
+impl State {
+    /// Reject over-budget results before allocating IDs or rewriting SQLite membership.
+    fn select_table(
+        &mut self,
+        table: &str,
+        range: Option<(u64, u64)>,
+        mode: &str,
+    ) -> Result<Value, String> {
+        let span = self.store.selection_span(table, range)?;
+        let count = span.1 + 1 - span.0;
+        let capacity = selection_capacity(&self.project);
+        let current = self.project.selected.len();
+        let max_matches = match mode {
+            "replace" | "add" => capacity,
+            "toggle" => capacity + current,
+            "subtract" => usize::MAX,
+            _ => return Err("Unknown selection mode".into()),
+        };
+        if count > max_matches {
+            return Err(CONTEXT_LIMIT.into());
+        }
+        // Only pay for an overlap count when it can change the admission decision.
+        if matches!(mode, "add" | "toggle") && current + count > capacity {
+            let shared = self.store.selection_overlap(table, span)?;
+            let removed = if mode == "toggle" { 2 * shared } else { shared };
+            if current + count - removed > capacity {
+                return Err(CONTEXT_LIMIT.into());
+            }
+        }
+        if mode == "replace" {
+            self.project.selected = Default::default();
+        }
+        let selected = Arc::make_mut(&mut self.project.selected);
+        self.store.visit_ids(table, span, |id| match mode {
+            "subtract" => {
+                selected.remove(&id);
+            }
+            "toggle" if selected.remove(&id) => {}
+            _ => {
+                selected.insert(id);
+            }
+        })?;
+        self.pick_restore = None;
+        Ok(json!({"selected":selected.len()}))
+    }
+
+    fn sync_selection(&mut self) -> Result<(), String> {
+        self.store.sync_selection(&self.project.selected)
+    }
+}
+
 mod analytics;
 mod assist;
 mod charts;
@@ -165,6 +216,8 @@ pub use view_identity::CanonicalViewIdentity;
 mod read_snapshot_tests;
 mod workspace;
 
+// FIFO, bounded to the last 128 cacheable operations. A retry does not consume a slot.
+type RetryCache = std::collections::VecDeque<(String, String, Value)>;
 type Observer = Arc<dyn Fn(Value) + Send + Sync>;
 struct DesktopReply {
     command: String,
@@ -190,7 +243,7 @@ pub struct Engine {
     operation: Arc<Mutex<()>>,
     analytics_worker: Arc<Mutex<()>>,
     pattern_cache: Arc<Mutex<BTreeMap<String, patterns::CachedScan>>>,
-    retries: Arc<Mutex<BTreeMap<String, (String, Value)>>>,
+    retries: Arc<Mutex<RetryCache>>,
     terrain: Arc<Mutex<Option<TerrainCatalog>>>,
     pub maps: Arc<TileService>,
     capabilities: Arc<Mutex<BTreeMap<String, Arc<Capabilities>>>>,
@@ -268,13 +321,16 @@ fn preview_event(mut event: Event) -> Value {
     event.note = preview_text(&event.note);
     crate::store::event_json(&event)
 }
-fn context_cost(project: &Project) -> usize {
-    let ids = project.selected.len()
-        + project
-            .views
-            .iter()
-            .map(|v| v.selected.len())
-            .sum::<usize>()
+const CONTEXT_BYTES: usize = 64 * 1024 * 1024;
+const ID_BYTES: usize = 32;
+const CONTEXT_LIMIT: &str = "RESOURCE_LIMIT: workspace selection/saved context exceeds 64 MiB budget; narrow selections or remove saved context";
+
+fn saved_context_cost(project: &Project) -> usize {
+    let ids = project
+        .views
+        .iter()
+        .map(|v| v.selected.len())
+        .sum::<usize>()
         + project.groups.iter().map(|g| g.ids.len()).sum::<usize>();
     let texts = serde_json::to_string(&project.filter)
         .map(|v| v.len())
@@ -290,15 +346,23 @@ fn context_cost(project: &Project) -> usize {
             })
             .sum::<usize>()
         + project.groups.iter().map(|g| g.name.len()).sum::<usize>();
-    ids.saturating_mul(32)
+    ids.saturating_mul(ID_BYTES)
         + texts
         + serde_json::to_string(&project.field_roles)
             .map(|v| v.len())
             .unwrap_or(0)
 }
+fn context_cost(project: &Project) -> usize {
+    saved_context_cost(project) + project.selected.len() * ID_BYTES
+}
+
+fn selection_capacity(project: &Project) -> usize {
+    CONTEXT_BYTES.saturating_sub(saved_context_cost(project)) / ID_BYTES
+}
+
 fn validate_context_budget(project: &Project) -> Result<(), String> {
-    if context_cost(project) > 64 * 1024 * 1024 {
-        return Err("RESOURCE_LIMIT: workspace selection/saved context exceeds 64 MiB budget; narrow selections or remove saved context".into());
+    if context_cost(project) > CONTEXT_BYTES {
+        return Err(CONTEXT_LIMIT.into());
     }
     Ok(())
 }
@@ -413,7 +477,7 @@ impl Engine {
         std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
         let mut store = crate::store::DataStore::new(&data_dir)?;
         store.load_events(std::mem::take(&mut project.dataset.events))?;
-        store.set_selection(&project.selected)?;
+        store.write_selection(&project.selected)?;
         let profile = read_preferences(&data_dir);
         let mut preferences = project
             .workspace
@@ -452,7 +516,7 @@ impl Engine {
             operation: Arc::new(Mutex::new(())),
             analytics_worker: Arc::new(Mutex::new(())),
             pattern_cache: Arc::new(Mutex::new(BTreeMap::new())),
-            retries: Arc::new(Mutex::new(BTreeMap::new())),
+            retries: Default::default(),
             terrain: Arc::new(Mutex::new(terrain)),
             maps: Arc::new(TileService::new(data_dir.join("wmts-cache"))?),
             capabilities: Arc::new(Mutex::new(BTreeMap::new())),
@@ -531,9 +595,9 @@ impl Engine {
     fn cached_retry(&self, key: Option<&str>, fingerprint: &str) -> Result<Option<Value>, String> {
         let Some(key) = key else { return Ok(None) };
         let retries = self.retries.lock().map_err(|_| "Retry cache unavailable")?;
-        match retries.get(key) {
+        match retries.iter().find(|(k, _, _)| k == key) {
             None => Ok(None),
-            Some((original, result)) if original == fingerprint => Ok(Some(result.clone())),
+            Some((_, original, result)) if original == fingerprint => Ok(Some(result.clone())),
             Some(_) => {
                 Err("CONFLICT: idempotency key was already used with different arguments".into())
             }
@@ -804,14 +868,19 @@ impl Engine {
                 json!({"dry_run":true,"executed":false,"revision":revision,"command":command,"plan":args,"note":"External I/O, import, history and terrain operations are planned without execution."}),
             );
         }
-        let seq = if mutation && transactional(command) {
+        let in_transaction = mutation && transactional(command);
+        let seq = if in_transaction {
             let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
             s.store
                 .connection
                 .execute_batch("SAVEPOINT operation")
                 .map_err(|e| e.to_string())?;
-            match s.store.begin_history() {
-                Ok(seq) => Some(seq),
+            // Keep rollback for every transaction. Only persistent undo entries need row journaling.
+            match (undoable(command) && !dry)
+                .then(|| s.store.begin_history())
+                .transpose()
+            {
+                Ok(seq) => seq,
                 Err(e) => {
                     let _ = s
                         .store
@@ -835,7 +904,7 @@ impl Engine {
             ))
         .then(crate::operation::track_file_commit);
         let lifecycle_path = args["path"].as_str().map(str::to_owned);
-        let previous_source = if mutation && seq.is_none() {
+        let previous_source = if mutation && !in_transaction {
             self.workspace_source()?
         } else {
             None
@@ -867,10 +936,11 @@ impl Engine {
             if mutation && command != "open" {
                 validate_context_budget(&s.project)?;
             }
-            if let Some(seq) = seq {
-                s.store.end_history(seq)?;
-                let selected = s.project.selected.clone();
-                s.store.selection_changed(&selected)?;
+            if in_transaction {
+                if let Some(seq) = seq {
+                    s.store.end_history(seq)?;
+                }
+                s.sync_selection()?;
                 crate::operation::check()?;
                 s.store
                     .connection
@@ -885,18 +955,17 @@ impl Engine {
         });
         let mut result = match result {
             Ok(mut value) => {
-                if let Some(seq) = seq {
+                if in_transaction {
                     if dry {
                         s.project = before;
                         s.preferences = prefs;
-                        let selected = s.project.selected.clone();
-                        s.store.selection_changed(&selected)?;
+                        s.sync_selection()?;
                         s.store.changed()?;
                         if let Some(v) = value.as_object_mut() {
                             v.insert("dry_run".into(), json!(true));
                             v.insert("executed".into(), json!(false));
                         }
-                    } else {
+                    } else if let Some(seq) = seq {
                         let history = History {
                             before,
                             after: s.project.clone(),
@@ -907,12 +976,8 @@ impl Engine {
                             replacement: None,
                             replacement_source: None,
                         };
-                        if undoable(command) {
-                            s.undo.push(history);
-                            forget_redo(&mut s);
-                        } else {
-                            let _ = s.store.prune_history(seq);
-                        }
+                        s.undo.push(history);
+                        forget_redo(&mut s);
                         trim_history(&mut s);
                         while s.store.history_bytes().unwrap_or(0) > 128 * 1024 * 1024
                             && s.undo.len() > 1
@@ -924,8 +989,7 @@ impl Engine {
                         }
                     }
                 } else if let Some(old) = s.previous_store.take() {
-                    self.document_epoch
-                        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                    self.advance_document_epoch(&mut s);
                     let history = History {
                         before,
                         after: s.project.clone(),
@@ -946,9 +1010,8 @@ impl Engine {
                     s.revision += 1;
                     self.revision_counter
                         .store(s.revision, std::sync::atomic::Ordering::Release);
-                    let selected = s.project.selected.clone();
-                    if command != "open" {
-                        s.store.selection_changed(&selected)?;
+                    if !in_transaction && command != "open" {
+                        s.sync_selection()?;
                     }
                 }
                 if command != "preferences" {
@@ -971,15 +1034,14 @@ impl Engine {
                 if let Some(old) = s.previous_store.take() {
                     s.store = old;
                 }
-                if seq.is_some() {
+                if in_transaction {
                     let _ = s
                         .store
                         .connection
                         .execute_batch("ROLLBACK TO operation; RELEASE operation");
                     s.project = before.clone();
                     s.preferences = prefs.clone();
-                    let selected = s.project.selected.clone();
-                    let _ = s.store.selection_changed(&selected);
+                    let _ = s.sync_selection();
                     let _ = s.store.changed();
                 }
                 // Read failures have no metadata snapshot to restore. In particular,
@@ -1035,11 +1097,11 @@ impl Engine {
         );
         if let (Some(key), Ok(value)) = (key, &result) {
             let mut cache = self.retries.lock().map_err(|_| "Retry cache unavailable")?;
-            if cache.len() >= 128 {
-                cache.clear()
-            }
             if value.to_string().len() < 1024 * 1024 {
-                cache.insert(key, (fingerprint, value.clone()));
+                if cache.len() >= 128 {
+                    cache.pop_front();
+                }
+                cache.push_back((key, fingerprint, value.clone()));
             }
         }
         result
@@ -1896,6 +1958,7 @@ impl Engine {
                     .clone();
                 let mut result = self.invoke_raw("select", args)?;
                 let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;
+                s.sync_selection()?;
                 let revision = s.revision + 1;
                 s.pick_restore = Some(PickRestore {
                     revision,
@@ -1913,12 +1976,11 @@ impl Engine {
                 let revision: u64 = arg(&args, "pick_revision")?;
                 self.validate_pick_restore(&s, revision)?;
                 s.project.selected = s.pick_restore.take().unwrap().selected;
-                let selected = s.project.selected.clone();
-                s.store.selection_changed(&selected)?;
-                Ok(json!({"selected":selected.len()}))
+                Ok(json!({"selected":s.project.selected.len()}))
             }
             "select" | "select_visible" | "select_query" => {
                 let mut s = self.state.lock().map_err(|_| "Workspace unavailable")?;
+                let mode = args["mode"].as_str().unwrap_or("replace");
                 let ids: BTreeSet<u64> = if command == "select" {
                     let ids: Vec<String> = arg(&args, "ids")?;
                     let ids = ids
@@ -1986,10 +2048,8 @@ impl Engine {
                             .parse::<u64>()
                             .map_err(|_| "Invalid range ID")
                     };
-                    s.store
-                        .table_range_ids(&table, parse("anchor")?, parse("target")?)?
-                        .into_iter()
-                        .collect()
+                    let range = (parse("anchor")?, parse("target")?);
+                    return s.select_table(&table, Some(range), mode);
                 } else if let Some(cells) = args.get("display_cells") {
                     if args.get("display_cell").is_some() {
                         return Err("INVALID_ARGUMENT: choose display_cell or display_cells".into());
@@ -2029,24 +2089,25 @@ impl Engine {
                         };
                         s.store.histogram_members(&table, lo, hi, bin)?
                     } else {
-                        s.store.ids(&table)?.into_iter().collect()
+                        return s.select_table(&table, None, mode);
                     }
                 };
-                match args["mode"].as_str().unwrap_or("replace") {
-                    "replace" => s.project.selected = ids,
-                    "add" => s.project.selected.extend(ids),
-                    "subtract" => s.project.selected.retain(|id| !ids.contains(id)),
+                match mode {
+                    "replace" => s.project.selected = Arc::new(ids),
+                    "add" => Arc::make_mut(&mut s.project.selected).extend(ids),
+                    "subtract" => {
+                        Arc::make_mut(&mut s.project.selected).retain(|id| !ids.contains(id))
+                    }
                     "toggle" => {
+                        let selection = Arc::make_mut(&mut s.project.selected);
                         for id in ids {
-                            if !s.project.selected.insert(id) {
-                                s.project.selected.remove(&id);
+                            if !selection.insert(id) {
+                                selection.remove(&id);
                             }
                         }
                     }
                     _ => return Err("Unknown selection mode".into()),
                 }
-                let selected = s.project.selected.clone();
-                s.store.selection_changed(&selected)?;
                 s.pick_restore = None;
                 Ok(json!({"selected":s.project.selected.len()}))
             }
@@ -2093,7 +2154,6 @@ impl Engine {
                 let old = std::mem::replace(&mut s.store, store);
                 s.previous_store = Some(old);
                 s.project = project;
-                s.pending.clear();
                 Ok(json!({"ok":true,"scene":s.project.scene,"missing_resources":loaded.missing}))
             }
             "demo" => {
@@ -2238,12 +2298,12 @@ impl Engine {
                 }
                 if command == "delete" {
                     let deleted: BTreeSet<_> = ids.iter().copied().collect();
-                    s.project.selected.retain(|id| !deleted.contains(id));
+                    s.project.selected = Default::default();
                     for v in &mut s.project.views {
-                        v.selected.retain(|id| !deleted.contains(id));
+                        Arc::make_mut(&mut v.selected).retain(|id| !deleted.contains(id));
                     }
                     for g in &mut s.project.groups {
-                        g.ids.retain(|id| !deleted.contains(id));
+                        Arc::make_mut(&mut g.ids).retain(|id| !deleted.contains(id));
                     }
                 }
                 s.store.changed()?;
@@ -2265,8 +2325,7 @@ impl Engine {
                     }
                     let store = history.replacement.take().unwrap();
                     history.replacement = Some(std::mem::replace(&mut s.store, store));
-                    self.document_epoch
-                        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                    self.advance_document_epoch(&mut s);
                 } else if let Err(e) = if history.store_id == s.store.identity() {
                     s.store.replay_history(history.seq, undo)
                 } else {
@@ -2503,6 +2562,10 @@ impl Engine {
                         return Err("Batch accepts workspace operations without nested controls; file I/O and history are excluded".into());
                     }
                     results.push(self.invoke_raw(command, args)?);
+                    // A following operation may read SQLite membership (e.g. export_selected).
+                    let mut state = self.state.lock().map_err(|_| "Workspace unavailable")?;
+                    validate_context_budget(&state.project)?;
+                    state.sync_selection()?;
                 }
                 Ok(json!({"results":results,"atomic":true}))
             }
@@ -2592,10 +2655,23 @@ impl Engine {
                     return Err("Output exists; use overwrite:true".into());
                 }
                 let s = self.state.lock().map_err(|_| "Workspace unavailable")?;
-                let mut f = s.project.filter.clone();
-                f.selected_only |= args["selected_only"]
-                    .as_bool()
-                    .unwrap_or(!s.project.selected.is_empty());
+                let f = match args["scope"].as_str() {
+                    Some("all") => Filter::default(),
+                    Some("filtered") => s.project.filter.clone(),
+                    Some("selected") => Filter {
+                        selected_only: true,
+                        ..Filter::default()
+                    },
+                    Some(_) => return Err("INVALID_ARGUMENT: unknown CSV scope".into()),
+                    None => {
+                        // Keep existing CLI and automation requests scoped to visible rows.
+                        let mut filter = s.project.filter.clone();
+                        filter.selected_only |= args["selected_only"]
+                            .as_bool()
+                            .unwrap_or(!s.project.selected.is_empty());
+                        filter
+                    }
+                };
                 let table = s.store.ordered(&f, None, "id", false)?;
                 let mut q = s
                     .store

@@ -67,6 +67,14 @@ pub(super) struct LoadedPresentation {
 }
 
 impl Engine {
+    pub(super) fn advance_document_epoch(&self, state: &mut State) {
+        // Tickets may be used without an expected_workspace by session clients.
+        // Expire them at the same commit boundary as the workspace identity.
+        state.pending.clear();
+        self.document_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    }
+
     pub(crate) fn workspace_identity(&self) -> Result<String, String> {
         let state = self.state.lock().map_err(|_| "Workspace unavailable")?;
         Ok(self.workspace_identity_locked(&state))
@@ -176,7 +184,7 @@ impl Engine {
         let loaded = self.loaded_preferences(&project, inherited)?;
         project.dataset.events.clear();
         validate_context_budget(&project)?;
-        store.selection_changed(&project.selected)?;
+        store.sync_selection(&project.selected)?;
         crate::operation::report(
             crate::operation::Phase::Committing,
             crate::operation::Unit::Items,
@@ -195,7 +203,6 @@ impl Engine {
             state.preferences = preferences;
         }
         *live_terrain = loaded.terrain;
-        state.pending.clear();
         let result =
             json!({"ok":true,"scene":state.project.scene,"missing_resources":loaded.missing});
         drop(live_terrain);

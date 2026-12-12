@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import path from "node:path";
 
@@ -78,6 +79,27 @@ export async function openHurricanePoints(api, root, { bloom = false } = {}) {
   });
 }
 
+/** Start a fresh page for the full hurricane study in each independent browser. */
+export async function openHurricanePage(browser, url, token, errors, options) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  page.setDefaultTimeout(30000);
+  page.on("pageerror", error => errors.push(error.message));
+  recordRendererErrors(page, errors, options);
+  await blockExternalRequests(page, url);
+  await openWorkspacePage(page, url, token, { count: 3568, renderedPoints: 3568 });
+  await page.evaluate(() => window.__chronoscope.ready);
+  return page;
+}
+
+// Isolate manual scene changes from automatic viewport refreshes.
+export function freezeHurricaneView(page) {
+  return page.evaluate(() => {
+    const view = window.__chronoscope.view;
+    view.onViewportChange = () => {};
+    view.onSceneChange = () => {};
+  });
+}
+
 /** Wait for the requested dataset and, where required, its visible Cesium points. */
 export async function openWorkspacePage(page, url, token, { count, renderedPoints } = {}) {
   await page.goto(url + "/#token=" + token);
@@ -116,4 +138,89 @@ export async function holdFullGraphicsProfile(page) {
     view.applyResourceGraphics();
     await app.refresh(false, false);
   });
+}
+
+/** Fit the same flat wildlife study for the time rail and geographic window checks. */
+export async function prepareWildlifeStudy(api) {
+  await api("demo_open", { id: "local-wildlife" });
+  await useOfflineMaps(api, { flatTerrain: true, theme: "dark" });
+  await api("wmts_access", { settings: { offline: true } });
+  await api("view_set", {
+    mode: "space-time",
+    inspector_tab: "views",
+    display: {
+      mode: "points",
+      bloom: false,
+      spatial_culling: false,
+      show_points: true,
+      show_tracks: true,
+      show_trails: true,
+    },
+  });
+}
+
+export async function fitWildlifeStudy(page, url, token, { expandPane = false, smoothGraphics = true } = {}) {
+  await openWorkspacePage(page, url, token, { renderedPoints: 3439 });
+  if (expandPane) await expandRightPane(page);
+  await page.evaluate(() => window.__chronoscope.ready);
+  await page.locator("#fit").click();
+  await page.waitForFunction(() => !document.querySelector("#fit").disabled);
+  await page.waitForFunction(() => window.__chronoscope.view.bounds[0] > -80);
+  await page.evaluate(async (smooth) => {
+    const app = window.__chronoscope;
+    // Keep the geographic extent fixed while the tests move the camera.
+    app.view.onViewportChange = () => {};
+    app.view.onSceneChange = () => {};
+    await app.filterIdle();
+    await app.displayIdle();
+    if (!smooth) await app.setSmoothGraphicsForTesting(false);
+    await app.refresh(true, false);
+    app.view.fit();
+    await app.sceneIdle();
+  }, smoothGraphics);
+}
+
+/** Run GIS loaders under the packaged desktop policy and record all blocked requests. */
+export async function configureGisPage(page, url, root, externalRequests) {
+  const desktopCsp = JSON.parse(
+    fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"),
+  ).app.security.csp;
+  await page.addInitScript(() => {
+    window.__gisCsp = [];
+    document.addEventListener("securitypolicyviolation", (event) =>
+      window.__gisCsp.push({
+        directive: event.effectiveDirective,
+        blocked: event.blockedURI,
+      }),
+    );
+  });
+  await page.route("**/*", async (route) => {
+    if (
+      /^https?:/.test(route.request().url()) &&
+      !route
+        .request()
+        .url()
+        .startsWith(url + "/")
+    ) {
+      externalRequests.push(route.request().url());
+      await route.abort();
+    } else if (
+      route.request().isNavigationRequest() &&
+      route.request().resourceType() === "document"
+    ) {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          "content-security-policy": desktopCsp,
+        },
+      });
+    } else await route.continue();
+  });
+}
+
+export async function refreshGis(page) {
+  await page.evaluate(() => window.__chronoscope.refresh(true, false));
+  await page.waitForFunction(() => !window.__chronoscope.busy);
 }

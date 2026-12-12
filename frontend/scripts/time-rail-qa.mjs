@@ -1,4 +1,4 @@
-import { blockExternalRequests, expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { blockExternalRequests, fitWildlifeStudy, prepareWildlifeStudy } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, recordCheck, writeJsonReport, root } from "./qa-runtime.mjs";
 
 import fs from "node:fs";
@@ -24,21 +24,7 @@ let browser;
 const check = (name, evidence) => recordCheck(report, { name, evidence });
 try {
   const { url, api } = await connect();
-  await api("demo_open", { id: "local-wildlife" });
-  await useOfflineMaps(api, { flatTerrain: true, theme: "dark" });
-  await api("wmts_access", { settings: { offline: true } });
-  await api("view_set", {
-    mode: "space-time",
-    inspector_tab: "views",
-    display: {
-      mode: "points",
-      bloom: false,
-      spatial_culling: false,
-      show_points: true,
-      show_tracks: true,
-      show_trails: true,
-    },
-  });
+  await prepareWildlifeStudy(api);
   browser = await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1720, height: 1080 },
@@ -46,30 +32,7 @@ try {
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => report.errors.push(e.message));
   await blockExternalRequests(page, url);
-  await page.goto(url + "/#token=" + token);
-  await page.waitForFunction(
-    () =>
-      window.__chronoscope?.view.renderPoints.length === 3439 &&
-      !window.__chronoscope.busy,
-  );
-  await expandRightPane(page);
-  // Initialization restores the saved camera after the first data packet.
-  await page.waitForTimeout(500);
-  await page.locator("#fit").click();
-  await page.waitForFunction(() => !document.querySelector("#fit").disabled);
-  await page.waitForFunction(() => window.__chronoscope.view.bounds[0] > -80);
-  await page.evaluate(async () => {
-    const app = window.__chronoscope,
-      v = app.view;
-    v.onViewportChange = () => {};
-    v.onSceneChange = () => {};
-    await app.filterIdle();
-    await app.displayIdle();
-    // A button click starts asynchronous refresh; explicitly drain it before
-    // measuring a fixed source extent and camera over successive zoom frames.
-    await app.refresh(true, false);
-    v.fit();
-  });
+  await fitWildlifeStudy(page, url, token, { expandPane: true });
   const idle = () =>
     page.evaluate(async () => {
       await window.__chronoscope.filterIdle();

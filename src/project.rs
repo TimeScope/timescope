@@ -351,6 +351,10 @@ pub struct WorkspaceSettings {
     pub terrain_files: Vec<PathBuf>,
 }
 
+/// Share immutable selection snapshots across transactions, history and saved context.
+/// Serde keeps the workspace representation as a sorted array of IDs.
+pub type EventIds = std::sync::Arc<BTreeSet<u64>>;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedView {
     #[serde(default, deserialize_with = "deserialize_saved_scene")]
@@ -359,13 +363,13 @@ pub struct SavedView {
     #[serde(default)]
     pub mode: ViewMode,
     pub filter: Filter,
-    pub selected: BTreeSet<u64>,
+    pub selected: EventIds,
     pub camera: Camera,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Group {
     pub name: String,
-    pub ids: BTreeSet<u64>,
+    pub ids: EventIds,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DatasetProvenance {
@@ -405,7 +409,7 @@ pub struct Project {
     pub mode: ViewMode,
     pub dataset: Dataset,
     pub filter: Filter,
-    pub selected: BTreeSet<u64>,
+    pub selected: EventIds,
     pub camera: Camera,
     pub views: Vec<SavedView>,
     pub groups: Vec<Group>,
@@ -440,7 +444,7 @@ impl Project {
             mode: ViewMode::default(),
             dataset,
             filter: Filter::default(),
-            selected: BTreeSet::new(),
+            selected: EventIds::default(),
             camera: Camera::default(),
             views: Vec::new(),
             groups: Vec::new(),

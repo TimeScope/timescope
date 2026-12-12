@@ -2,10 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { bundleModule } from "./test-modules.mjs";
 
-const { ReleaseUpdates, newestRelease } = await bundleModule("release-updates", {
+const { ReleaseUpdates, newestRelease: latest } = await bundleModule("release-updates", {
   platform: "browser",
 });
+const newestRelease = (data) => latest(data, "Win32");
+const asset = (name) => ({ name, size: 12345, state: "uploaded" });
+const windows = asset("timescope-windows-x86_64.zip");
 const published = (tag, extra = {}) => ({
+  assets: [windows],
   tag_name: tag,
   draft: false,
   prerelease: true,
@@ -23,6 +27,7 @@ function fixture({
     notices = [],
     opened = [];
   const hooks = {
+    platform: "Win32",
     storage: {
       getItem: (key) => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
@@ -61,6 +66,30 @@ test("published previews use semantic ordering; drafts, unpublished and tester t
   assert(r.preview);
   assert.equal(newestRelease([]), null);
   assert.throws(() => newestRelease({ message: "bad" }), /unexpected/);
+});
+test("only downloadable packages for the current platform qualify, even with a stale cache", async () => {
+  const archive = [
+    published("v26.12.100", { assets: [asset("timescope-windows-gnu-build-image.tar.xz")] }),
+    published("v26.12.99", { assets: [asset("chronoscope-source.zip"), asset("SHA256SUMS.txt")] }),
+    published("v26.12.98", { body: "> **Archived preview.** The app downloads were withdrawn." }),
+    published("v26.12.97", { assets: [{ ...windows, size: 0 }, { ...windows, state: "starter" }] }),
+    published("v26.12.96", { assets: null }),
+    published("v26.12.70", { assets: [asset("chronoscope-macos-arm64.tar.xz")] }),
+    published("v26.12.60", { assets: [asset("timescope-linux-x86_64.zip")] }),
+  ];
+  assert.equal(newestRelease(archive), null);
+  assert.equal(latest(archive, "MacIntel").version, "26.12.70");
+  assert.equal(latest(archive, "Linux x86_64").version, "26.12.60");
+  assert.equal(latest(archive, "Linux aarch64"), null);
+  const legacy = { tag: "v26.12.98", automatic: false, checkedAt: Date.parse("2026-10-31T14:00:00Z") };
+  const storage = new Map([["chronoscope-github-releases-v1", JSON.stringify(legacy)]]);
+  const f = fixture({ storage, data: archive });
+  assert(!f.updates.automatic);
+  assert.equal((await f.updates.check()).release, null);
+  assert.equal(f.requests.length, 0);
+  assert.equal((await f.updates.check(true)).release, null);
+  assert.deepEqual(f.notices.at(-1), []);
+  assert.equal(newestRelease([...archive, published("v26.12.50")]).version, "26.12.50");
 });
 test("calendar versions sort by date and daily revision", async () => {
   const data = [published("v26.12.51"), published("v0.16.18"), published("v26.12.59")];

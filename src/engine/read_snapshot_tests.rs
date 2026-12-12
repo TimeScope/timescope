@@ -116,3 +116,78 @@ fn detached_analysis_waits_for_atomic_operation_boundary() {
         assert!(rx.recv_timeout(COORDINATION_WAIT).unwrap().is_ok());
     }
 }
+
+#[test]
+fn metadata_only_mutations_share_selection_and_leave_membership_unchanged() {
+    let (_dir, engine) = setup();
+    engine.invoke("select_visible", json!({})).unwrap();
+    let selection = || {
+        let s = engine.state.lock().unwrap();
+        (s.project.selected.clone(), s.store.selection_version())
+    };
+    let (original, version) = selection();
+    for (cmd, args) in [
+        ("filter", json!({"filter":{}})),
+        ("view_set", json!({"time_height":2})),
+    ] {
+        engine.invoke(cmd, args).unwrap();
+        let (current, stamp) = selection();
+        assert!(Arc::ptr_eq(&original, &current));
+        assert_eq!(stamp, version);
+    }
+    engine
+        .invoke("select", json!({"ids":["1"],"mode":"subtract"}))
+        .unwrap();
+    assert!(original.contains(&1));
+    assert!(!selection().0.contains(&1));
+}
+
+#[test]
+fn select_all_respects_remaining_context_before_changing_membership() {
+    let (_dir, engine) = setup();
+    engine.invoke("select", json!({"ids":["1"]})).unwrap();
+    let mut state = engine.state.lock().unwrap();
+    // Model a nearly full saved context without loading millions of rows.
+    let block: project::EventIds = Arc::new((1..=32768).collect());
+    state.project.groups = vec![
+        Group {
+            name: "group".into(),
+            ids: block
+        };
+        63
+    ];
+    let remaining = selection_capacity(&state.project);
+    state.project.groups.push(Group {
+        name: String::new(),
+        ids: Arc::new((1..=(remaining - 2) as u64).collect()),
+    });
+    assert_eq!(selection_capacity(&state.project), 2);
+    let table = state
+        .store
+        .ordered(&Filter::default(), None, "id", false)
+        .unwrap();
+    let original = state.project.selected.clone();
+    assert_eq!(
+        state.select_table(&table, None, "replace").unwrap_err(),
+        CONTEXT_LIMIT
+    );
+    assert!(Arc::ptr_eq(&original, &state.project.selected));
+    assert_eq!(
+        state.select_table(&table, Some((2, 3)), "add").unwrap_err(),
+        CONTEXT_LIMIT
+    );
+    assert_eq!(
+        state.select_table(&table, Some((2, 1)), "add").unwrap()["selected"],
+        2
+    );
+    state.sync_selection().unwrap();
+    assert_eq!(
+        state.select_table(&table, Some((1, 3)), "toggle").unwrap()["selected"],
+        1
+    );
+    assert!(state.project.selected.contains(&3));
+    assert_eq!(
+        state.select_table(&table, None, "subtract").unwrap()["selected"],
+        0
+    );
+}

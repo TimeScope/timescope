@@ -1,3 +1,4 @@
+import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { withLocalApp } from "./local-browser.mjs";
@@ -168,9 +169,17 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
   assert(await card.locator(".demo-source").isVisible());
   assert((await card.textContent()).includes(demo.license));
 
-  for (const [id, count, mode] of [["local-wildlife", 3439, "map"], ["hurricanes", 3568, "globe"], ["earthquakes", 8500, "globe"]]) {
+  for (const [id, count, mode] of [
+    ["local-wildlife", 3439, "map"],
+    ["hurricanes", 3568, "globe"],
+    ["earthquakes", 8500, "globe"],
+    ["ancient-y-dna", 1708, "space-time"],
+  ]) {
+    if (id === "ancient-y-dna") await page.setViewportSize({ width: 1680, height: 1050 });
     if (id !== demo.id) await openPicker();
-    await (await revealDemo(page, id)).click();
+    const hero = await revealDemo(page, id);
+    if (id === "ancient-y-dna") await page.screenshot({ path: path.join(out, "official-demo-picker.png") });
+    await hero.click();
     const waitForDemo = allowDiscard => page.waitForFunction(
       ({ count, mode, allowDiscard }) => {
         const app = window.__chronoscope;
@@ -198,6 +207,7 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
     const snapshot = await api("snapshot", { compact: true });
     assert.equal(snapshot.scene.mode, mode);
     assert.equal(snapshot.count, count);
+    if (id === "ancient-y-dna") await checkAncientDates({ page, api, pass }, snapshot);
     if (id === "hurricanes") {
       assert.equal(snapshot.scene.globe_time, false);
       assert.equal(snapshot.scene.display.show_tracks, true);
@@ -210,3 +220,38 @@ await withLocalApp("demo-picker", async ({ page, api, out, pass }) => {
   }
   pass("Hero buttons open their saved Map and Globe views, and source details remain accessible");
 });
+
+async function checkAncientDates({ page, api, pass }, time) {
+  assert.equal(time.visible, 964);
+  assert.equal((await api("workspace_status")).source, null);
+  pass(
+    "Official picker opens the credited Eurasian demo in its saved regional Time view",
+  );
+
+  await page.evaluate(async () => {
+    const c = window.__chronoscope;
+    const r = await c.call("restore_view", { index: 9 });
+    await c.restoreScene(r.scene);
+  });
+  assert.equal((await api("snapshot", { compact: true })).visible, 1031);
+  const records = (await api("events", { limit: 20 })).events;
+  assert(records.every((e) => e.attrs.y_assignment_tree === "AADR v66.p1 / ISOGG v15.73"));
+  pass("The full demo retains its consistent AADR nomenclature subset");
+
+  const bce = records.find((record) => new Date(record.time * 1000).toISOString().startsWith("-"));
+  assert(bce, "The selected fixture includes a BCE date");
+  await api("select", { ids: [bce.id] });
+  await page.evaluate(() => window.__chronoscope.refresh());
+  await expandRightPane(page);
+  await page.locator('[data-tab="inspect"]').click();
+  assert.match(await page.inputValue("#edit-time"), /^-\d{6}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  const note = "QA note on a BCE record";
+  await page.fill("#edit-note", note);
+  await page.click("#apply-edit");
+  await page.waitForFunction(async ({ id, note }) =>
+    (await window.__chronoscope.call("events", { id })).events[0]?.note === note,
+    { id: bce.id, note },
+  );
+  assert.equal((await api("events", { id: bce.id })).events[0].time, bce.time);
+  pass("Editing a BCE event note preserves the exact original time");
+}

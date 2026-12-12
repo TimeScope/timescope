@@ -21,6 +21,15 @@ struct Status {
     autosave_revision: Option<u64>,
     document: u64,
 }
+impl Status {
+    fn start_document(&mut self) {
+        self.checkpoint = None;
+        self.error = None;
+        self.autosave_path = None;
+        self.autosave_revision = None;
+        self.document += 1;
+    }
+}
 pub(super) struct Lifecycle {
     session: String,
     status: Mutex<Status>,
@@ -124,10 +133,7 @@ impl Engine {
             .lock()
             .map_err(|_| "Lifecycle unavailable")?;
         std::mem::swap(&mut status.source, source);
-        status.checkpoint = None;
-        status.autosave_path = None;
-        status.autosave_revision = None;
-        status.document += 1;
+        status.start_document();
         Ok(())
     }
     pub fn workspace_dirty(&self) -> bool {
@@ -169,9 +175,11 @@ impl Engine {
                 .map_err(|_| "Lifecycle unavailable")?;
             if new_document {
                 status.source = None;
-                status.autosave_path = None;
-                status.autosave_revision = None;
-                status.document += 1;
+            }
+            // Restore supplies its own source, but cannot inherit the outgoing
+            // document's automatic copy, even within the same second.
+            if new_document || command == "recovery_restore" {
+                status.start_document();
             }
             status.dirty = true;
             status.revision = revision;
@@ -222,11 +230,7 @@ impl Engine {
             .lock()
             .map_err(|_| "Lifecycle unavailable")?;
         status.dirty = false;
-        status.checkpoint = None;
-        status.error = None;
-        status.autosave_path = None;
-        status.autosave_revision = None;
-        status.document += 1;
+        status.start_document();
         Ok(())
     }
     pub fn recovery_list(&self) -> Result<Value, String> {

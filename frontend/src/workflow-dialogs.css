@@ -12,6 +12,34 @@
 .workflow-dialog::backdrop {
   background: #0008;
 }
+#export-dialog {
+  width: min(510px, 94vw);
+}
+#export-dialog label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+#export-dialog .description {
+  display: block;
+}
+#export-dialog label:has(:checked) {
+  border-color: var(--accent);
+}
+#export-dialog label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+#export-dialog footer {
+  justify-content: flex-end;
+}
 .workflow-dialog header,
 .workflow-dialog footer {
   display: flex;
@@ -321,6 +349,22 @@
   gap: 8px;
   flex-wrap: wrap;
   margin: 18px 0 12px;
+}
+#import-memory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#import-memory :is(strong, label) {
+  width: 100%;
+}
+#import-memory button {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .import-dialog h3 {
   margin: 0;

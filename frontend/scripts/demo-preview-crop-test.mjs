@@ -85,6 +85,7 @@ test("bundled previews crop without canvas access in native WebViews", () => {
     assert(Number(frame.style["--demo-preview-ratio"]) > 1);
     assert.equal(frame.dataset.previewReady, "true");
   } finally {
-    globalThis.document = before;
+    if (before === undefined) delete globalThis.document;
+    else globalThis.document = before;
   }
 });

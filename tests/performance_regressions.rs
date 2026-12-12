@@ -1,3 +1,4 @@
+mod performance;
 mod support;
 use serde_json::json;
 use timescope::{engine::Engine, project::Project};

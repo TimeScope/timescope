@@ -57,6 +57,59 @@ fn automatic_copies_preserve_rows_context_and_reuse_one_document_path() {
     );
 }
 #[test]
+fn recovery_preserves_the_source_but_isolates_autosaves_and_pending_imports() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("recovered.timescope");
+    recovery::crash_demo_session(
+        dir.path(),
+        &[
+            ("save", json!({"path":source})),
+            ("edit", json!({"id":"1","changes":{"note":"recovered"}})),
+            ("recovery_checkpoint", json!({})),
+        ],
+    );
+    let e = support::demo_engine(dir.path());
+    let records = e.recovery_list().unwrap();
+    e.invoke("edit", json!({"id":"1","changes":{"note":"active"}}))
+        .unwrap();
+    let original = e.invoke("autosave_unsaved", json!({})).unwrap();
+    let first = PathBuf::from(original["autosave_path"].as_str().unwrap());
+    let bytes = std::fs::read(&first).unwrap();
+    let path = dir.path().join("old.csv");
+    std::fs::write(&path, "entity,timestamp\nA,2026-01-01\n").unwrap();
+    let preview = e.invoke("import_preview", json!({"path":path})).unwrap();
+    e.invoke(
+        "recovery_restore",
+        json!({"id":records["checkpoints"][0]["id"]}),
+    )
+    .unwrap();
+    // A session client may submit the old ticket without an expected workspace.
+    let before = e.invoke("snapshot", json!({"compact":true})).unwrap();
+    let error = e
+        .invoke(
+            "import_commit",
+            json!({"import_id":preview["import_id"],"append":true}),
+        )
+        .unwrap_err();
+    assert!(error.contains("expired"), "{error}");
+    assert_eq!(
+        e.invoke("snapshot", json!({"compact":true})).unwrap(),
+        before
+    );
+
+    let restored = e.invoke("autosave_unsaved", json!({})).unwrap();
+    assert_eq!(restored["source"], json!(source));
+    assert_ne!(restored["autosave_path"], original["autosave_path"]);
+    assert_eq!(std::fs::read(first).unwrap(), bytes);
+    let second = PathBuf::from(restored["autosave_path"].as_str().unwrap());
+    let copy = Engine::from_path(&second, dir.path().join("reopen"), None).unwrap();
+    assert_eq!(
+        copy.invoke("events", json!({"id":"1"})).unwrap()["events"][0]["note"],
+        "recovered"
+    );
+}
+
+#[test]
 fn disabled_preference_is_global_and_original_documents_are_never_overwritten() {
     let dir = tempfile::tempdir().unwrap();
     let e = support::demo_engine(dir.path());

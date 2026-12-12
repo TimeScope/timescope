@@ -71,12 +71,16 @@ try {
     await c.view.ready;
     c.view.onViewportChange = () => {};
   });
-  const restore = () =>
-    page.evaluate(async () => {
-      const c = window.__chronoscope;
-      await c.refresh();
-      await c.restoreScene(c.snapshot.scene);
-    });
+  // A background refresh can supersede refresh() and leave the previous scene
+  // in the UI snapshot. Restore the scene committed by this command directly.
+  const restore = async (command, args) => {
+    const { scene, revision } = await api(command, args);
+    await page.evaluate(async ({ scene, revision }) => {
+      const app = window.__chronoscope;
+      await app.restoreScene(scene, revision);
+      await app.sceneIdle();
+    }, { scene, revision });
+  };
   const state = () =>
     page.evaluate(() => {
       const v = window.__chronoscope.view;
@@ -227,30 +231,26 @@ try {
   await toggle(false);
   verifyECEF(await state(), false);
   assert(await page.locator("#globe-time-height").isEnabled());
-  await api("restore_view", { index: 0 });
-  await restore();
+  await restore("restore_view", { index: 0 });
   assert((await state()).enabled);
   verifyECEF(await state(), true);
-  await api("open", { path: saved });
-  await restore();
+  await restore("open", { path: saved });
   assert((await state()).enabled);
   assert.equal(await page.inputValue("#globe-time-height"), "100");
   assert.equal((await api("snapshot")).scene.globe_time_scale, 20);
   assert.deepEqual((await api("events", { limit: 100 })).events, sourceEvents);
-  await api("view_set", { globe_time_scale: 1 });
-  await restore();
+  await restore("view_set", { globe_time_scale: 1 });
   assert((await state()).height <= 50000);
   verifyECEF(await state(), true);
-  await api("view_set", { globe_time_scale: 20 });
-  await restore();
+  await restore("view_set", { globe_time_scale: 20 });
   assert(Math.abs((await state()).height / raised.height - 20) < 1e-9);
   verifyECEF(await state(), true);
   report.checks.push(
     "Slider updates height, named views and portable documents restore the elevation/scale, switching off restores surface positions, source events stay unchanged",
   );
   for (const mode of ["map", "space-time", "globe"]) {
-    await api("view_set", { mode });
-    await restore();
+    await restore("view_set", { mode });
+    assert.equal(await page.evaluate(() => window.__chronoscope.view.mode), mode);
     if (mode !== "map") {
       await page.mouse.move(50, 30);
       await page.locator("#time-elevation").hover();
@@ -296,7 +296,7 @@ try {
   await api("filter", {
     filter: { start: Date.parse("2021-01-01T00:00Z") / 1000 },
   });
-  await api("view_set", {
+  await restore("view_set", {
     mode: "globe",
     globe_time: true,
     time_height: 2.8,
@@ -310,10 +310,8 @@ try {
       trail_gap_minutes: 0,
     },
   });
-  await restore();
   await page.evaluate(async () => {
     const app = window.__chronoscope;
-    await app.sceneIdle();
     app.view.fit();
     await app.view.screenshot();
   });

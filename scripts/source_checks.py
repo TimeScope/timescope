@@ -47,7 +47,7 @@ def quick_plan(inventory):
     plan = check_plan(inventory)
     return [*plan['unit'], next(c for c in plan['prebuild'] if c['name'] == 'repository-asset-budget'),
             {'name': 'frontend-types', 'command': ['npm', '--prefix', 'frontend', 'run', 'check:types'], 'timeout': 420},
-            *plan['frontend']]
+            {'name': 'frontend-unit-tests', 'command': ['npm', '--prefix', 'frontend', 'run', 'test:quick'], 'timeout': 420}]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

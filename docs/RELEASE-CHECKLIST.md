@@ -45,3 +45,10 @@ packages, native acceptance, rights or publication authorization.
 - Use **Pre-release** for experimental builds. Keep the release title, source SHA, platform, signing/trust status and unresolved limitations visible near the download links.
 - Update [installation](INSTALLATION.md) and [changelog](../CHANGELOG.md) together. Never transfer test evidence from one binary to a newer build merely because its app version is the same.
 - Recheck repository visibility and private-reporting availability separately. A release-label edit is not publication approval.
+
+## Check platform downloads
+
+- Stage from a single frozen source revision on each target. Confirm that the resulting name matches [the app package list](../frontend/src/release-packages.json). Windows x64 and Linux x64 use separate ZIP files. Apple Silicon macOS uses a tar.xz archive.
+- Run local metadata, installer-input, notice, staging and native checks from [Local releases](LOCAL-RELEASES.md). Keep a blocked or unreadable installer dependency out of the package. Stop and investigate its provenance and the system protection report. Record untested platforms separately.
+- Exercise the update client locally with `node --test frontend/scripts/release-updates-test.mjs` and the `release-updates` browser suite. Include an archived preview, a source-only release, a package for another OS and a valid newer package.
+- When publication is authorized, verify the exact uploaded files, lengths and checksums, and the native validation receipts. Verify the release page from each supported system. Update the README, installation guide and changelog together. For a withdrawal, remove app assets and mark the release as an archived preview. Preserve the historical notes and source records.

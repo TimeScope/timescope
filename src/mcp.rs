@@ -127,7 +127,7 @@ fn build_tools() -> Vec<Value> {
  "save"=>"Atomically save a portable .timescope workspace, including resources; indexed database for large datasets. overwrite defaults false for agent calls.",
  "demo_catalog"=>"List bundled, offline real-world demo datasets and their sources/licenses. Does not change the current workspace.",
  "demo_open"=>"Replace the current workspace with an editable copy of a bundled real-world demo, including its saved views. Use demo_catalog for IDs. Does not overwrite the bundled original; save your copy separately.",
- "export"=>"Stream exact filtered events as formula-protected CSV. Dataset credit is written to a companion path returned as attribution; share both files. overwrite defaults false for agent calls and covers the sidecar too.",
+ "export"=>"Stream formula-protected CSV. Choose all, filtered or selected (including hidden selections). Default exports visible selected rows or all visible rows if no selection. Share any attribution sidecar too. Agent overwrite defaults false for both files.",
  "capabilities"=>"Discover engine limits, version, storage and supported agent workflows.",
  "system_resources"=>"Read cached OS RAM availability and swap use for automatic rendering pressure control. Bytes, not process or GPU allocation estimates. Refreshed at most once per five seconds; no process names, provider calls or settings changes. Live adaptive limits are in view_status diagnostics.resourceGovernor.",
  "diagnostics"=>"Bounded, privacy-conscious runtime health and indexed query cache statistics.",

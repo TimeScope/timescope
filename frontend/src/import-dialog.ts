@@ -1,5 +1,6 @@
 import { call, chooseFile } from "./bridge";
 import { runJob, isCancellation } from "./operation-job";
+import { mappingMemory } from "./import-mappings";
 import type { EngineContracts } from "./contracts";
 import { escape as esc, displayTime as time } from "./types";
 import "./workflow-dialogs.css";
@@ -54,6 +55,7 @@ interface Preview {
 }
 interface Hooks {
   workspace: () => string;
+  notice: (message: string) => void;
   layers: () => { source: string; count: number }[];
   committed: (append: boolean, result: Commit) => Promise<void>;
 }
@@ -237,6 +239,13 @@ export class ImportDialog {
         : preview.sheets.map((s) => structuredClone(s.mapping));
       let targetSource = compatible ? saved.targetSource : "";
       const existingLayers = this.hooks.layers();
+      const columns = [...coreFields, ...extraFields].map(([key]) => key);
+      const layerNames = existingLayers.map((layer) => layer.source);
+      const lookup = mappingMemory(columns, layerNames);
+      const memories = await Promise.all(preview.sheets.map((s) => lookup(s.headers)));
+      if (!alive()) return;
+      const remember = compatible && saved.remember
+        ? [...saved.remember] : preview.sheets.map(() => false);
       let append = compatible ? saved.append : appendInitial,
         aggregate = compatible ? saved.aggregate : false,
         windowMinutes = compatible ? saved.windowMinutes : 15,
@@ -283,6 +292,7 @@ export class ImportDialog {
         $<HTMLButtonElement>("#review-import").disabled =
           running || mapping().time == null;
         $<HTMLButtonElement>("#preview-mapping").disabled = running;
+        $<HTMLInputElement>("#append-import").disabled = running || !!targetSource;
       };
       const work = async <T>(
         command: Parameters<typeof runJob>[0],
@@ -369,6 +379,7 @@ export class ImportDialog {
         navigation.draft = {
           headers: preview.sheets.map((s) => s.headers),
           mappings: structuredClone(drafts),
+          remember: [...remember],
           sheet,
           targetSource,
           append,
@@ -553,6 +564,49 @@ export class ImportDialog {
         status("");
         timer = setTimeout(() => void validate(), 250);
       };
+      const drawMemory = () => {
+        const memory = memories[sheet];
+        const panel = $("#import-memory");
+        if (!memory) {
+          panel.textContent = "Saving a mapping requires unique, nonempty column names and local storage.";
+          return;
+        }
+        const match = memory.suggestion;
+        panel.innerHTML = `${match ? `<strong>These columns match a saved mapping</strong>
+          <button id="use-mapping">Use saved mapping</button>
+          ${match.layer ? `<button id="reuse-layer">Use mapping and append to ${esc(match.layer)}</button>` : ""}
+          <button id="forget-mapping">Forget</button>` : ""}
+          <label class="check-row"><input type="checkbox" id="remember-mapping" ${remember[sheet] ? "checked" : ""}>
+          ${match ? "Update" : "Remember"} column mapping and conversion settings on this device after import</label>`;
+        $<HTMLInputElement>("#remember-mapping").onchange = () => {
+          remember[sheet] = check("#remember-mapping");
+        };
+        if (!match) return;
+        bind("#forget-mapping", () => {
+          memory.forget();
+          remember[sheet] = false;
+          drawMemory();
+          status("Saved mapping removed. The current draft is unchanged.");
+        });
+        const apply = (layer?: string) => {
+          clearTimeout(timer);
+          saveMapping();
+          Object.assign(mapping(), match.mapping);
+          if (layer) {
+            targetSource = layer;
+            append = true;
+          }
+          review = undefined;
+          acceptedRejections = false;
+          fields = {};
+          checking = true;
+          draw();
+          status("Saved mapping applied. Verify the sample and check all rows.");
+          void validate(false);
+        };
+        bind("#use-mapping", () => apply());
+        bind("#reuse-layer", () => apply(match.layer));
+      };
       const draw = () => {
         const s = preview.sheets[sheet],
           m = mapping();
@@ -586,7 +640,7 @@ export class ImportDialog {
                     `<option value="${v}" ${v === delimiter ? "selected" : ""}>${title}</option>`,
                 )
                 .join("")}</select></label>`
-        }</div><div class="import-section-heading"><h3>Match source columns</h3><span>Required fields are marked *</span></div><div class="modal-grid import-field-grid">${coreFields
+        }</div><div id="import-memory"></div><div class="import-section-heading"><h3>Match source columns</h3><span>Required fields are marked *</span></div><div class="modal-grid import-field-grid">${coreFields
           .filter(([key]) => key === "time" || m[key] != null)
           .map(field)
           .join(
@@ -620,6 +674,7 @@ export class ImportDialog {
           .join(
             "",
           )}</select></label></div><p class="description">Altitude is optional. Verify the source unit and vertical reference. Pressure altitude and unknown sea-level datums can be shown approximately using Reported height; they are not converted to precise physical height.</p><details id="import-advanced"><summary>Coordinate, date and additional fields</summary><label class="field">Input coordinates<select id="import-crs">${["dd", "dms", "utm", "mgrs"].map((v) => `<option ${m.coordinate_system === v ? "selected" : ""}>${v}</option>`).join("")}</select></label><p class="description">Locations are optional. Map both latitude/longitude columns (DD or DMS), or leave both unmapped to keep records without a location. Input must already use WGS84.</p><div class="modal-grid import-field-grid">${extraFields.map(field).join("")}</div><div class="modal-grid import-options"><label class="field">Default entity<input id="default-entity" value="${esc(m.default_entity || "")}"></label><label class="field">Default UTM zone<input id="default-zone" type="number" min="1" max="60" value="${m.default_zone || ""}"></label><label class="field">Default hemisphere<select id="default-hemisphere">${["", "N", "S"].map((v) => `<option value="${v}" ${m.default_hemisphere === v ? "selected" : ""}>${v || "Choose…"}</option>`).join("")}</select></label><label class="field">Numeric time encoding<select id="time-encoding">${["auto", "unix_seconds", "unix_milliseconds", "unix_microseconds", "unix_nanoseconds", "excel_serial", "excel1904", "time_of_day"].map((v) => `<option value="${v}" ${m.time_encoding === v ? "selected" : ""}>${v.replaceAll("_", " ")}</option>`).join("")}</select></label><label class="field">Default date<input id="default-date" value="${esc(m.default_date || "")}" placeholder="YYYY-MM-DD"></label><label class="field">Custom timestamp format<input id="date-format" value="${esc(m.custom_format || "")}" placeholder="%d/%m/%Y %H:%M:%S"></label><label class="field">Naive UTC offset / minutes<input id="time-offset" type="number" value="${m.offset_minutes || 0}"></label><label class="check-row"><input id="decimal-comma" type="checkbox" ${m.decimal_comma ? "checked" : ""}>Decimal comma numbers</label></div><p class="description">Explicit timestamp offsets take priority over the default offset.</p></details><section aria-label="Source data preview"><h3>Source preview</h3><div class="preview-scroll"><table><thead><tr>${s.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${s.preview.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section><div class="notice import-detection-notes"><p>Original timestamps and fractional seconds are retained.</p><details><summary>Detection and precision details</summary>${(s.notes || []).map((v) => `<p>${esc(v)}</p>`).join("")}</details></div><button id="preview-mapping">Refresh sample validation</button><div id="normalized-preview" class="notice" aria-live="polite"></div><details><summary>Aggregate during import (optional)</summary><label class="check-row"><input id="import-aggregate" type="checkbox" ${aggregate ? "checked" : ""}>Keep time/proximity summaries instead of individual rows</label><div class="modal-grid"><label class="field">Time window / minutes<input id="import-aggregate-window" type="number" value="${windowMinutes}"></label><label class="field">Radius / metres<input id="import-aggregate-radius" type="number" value="${radius}"></label></div><p class="description">Lossy. Keep the original source for individual records. The full-file check reviews source rows before aggregation.</p></details><section id="import-review" aria-live="polite"></section></div><footer><div class="import-destination"><label class="field">Destination layer<select id="import-target-layer"><option value="">Create a layer for this file / worksheet</option>${existingLayers.map((layer) => `<option value="${esc(layer.source)}" ${targetSource === layer.source ? "selected" : ""}>Add to ${esc(layer.source || "Unattributed data")} · ${layer.count.toLocaleString()} records</option>`).join("")}</select></label><p class="description">Add matching files to an existing layer to keep one entry in Layers. Original file, worksheet, source rows and imported attributes are retained.</p><label class="check-row"><input id="append-import" type="checkbox" ${append ? "checked" : ""}>Append to the current workspace</label><p class="description" id="import-replace-note">${append ? "Existing Events will be retained." : "Import will replace the Event dataset. The change can be undone during this session."} Original source columns and row numbers are retained.</p></div><div><p id="import-destination-summary" role="status"></p><p id="import-validation-summary" role="status" aria-live="polite"></p><p id="import-status" role="status" aria-live="polite"></p></div><div class="import-actions"><button data-close-footer>Cancel</button><button id="review-import">Check all rows</button><button id="commit-import" class="primary" disabled>Import Events</button></div></footer>`;
+        drawMemory();
         mountImportNavigation(dialog, navigation, rememberDraft);
         $<HTMLButtonElement>("[data-close]").onclick = close;
         $<HTMLDetailsElement>("#import-advanced").open =
@@ -661,7 +716,7 @@ export class ImportDialog {
             "#import-body input, #import-body select, .import-destination input, .import-destination select",
           )
           .forEach((el) => {
-            if (el.id === "import-sheet" || el.id === "import-delimiter")
+            if (el.id === "import-sheet" || el.id === "import-delimiter" || el.id === "remember-mapping")
               return;
             el.addEventListener(
               el instanceof HTMLInputElement && el.type !== "checkbox"
@@ -731,7 +786,14 @@ export class ImportDialog {
           completed = true;
           dialog.close();
           try {
+            const memory = memories[sheet];
+            let saveFailed = false;
+            if (remember[sheet] && memory) {
+              const layer = targetSource || `${preview.source} / ${preview.sheets[sheet].sheet}`;
+              await memory.save(mapping(), layer).catch(() => { saveFailed = true; });
+            }
             await this.hooks.committed(append, result);
+            if (saveFailed) this.hooks.notice("Imported events, but local storage could not save the mapping.");
           } finally {
             await navigation?.imported(
               typeof result.workspace_id === "string"

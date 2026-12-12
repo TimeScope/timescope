@@ -16,6 +16,13 @@ from source_checks import check_plan, quick_plan
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Keep existing focused commands usable after consolidating Cargo test binaries.
+RUST_TEST_ALIASES = {
+    'import_queue_identity': 'import_layers',
+    **{f'performance_{module}': 'performance_regressions' for module in
+       ('analysis', 'append', 'display', 'jobs', 'persistence', 'projection', 'sql', 'terrain')},
+}
+
 
 def cli_build_config(target, release=False):
     profile = 'release' if release else 'debug'
@@ -30,17 +37,23 @@ def source_digest():
     digest = hashlib.sha256()
     inputs = [ROOT/'Cargo.toml', ROOT/'Cargo.lock', ROOT/'build.rs',
               ROOT/'frontend/package-lock.json', ROOT/'frontend/package.json', ROOT/'frontend/vite.config.ts',
-              ROOT/'frontend/tsconfig.json', ROOT/'frontend/index.html', ROOT/'frontend/scripts/prepare-cesium.mjs',
-              ROOT/'assets/terrain/balanced.json']
-    for folder in ['src', 'native', 'frontend/src', 'frontend/public/demos', 'frontend/scripts/patches']:
+              ROOT/'frontend/tsconfig.json', ROOT/'frontend/scripts/prepare-cesium.mjs',
+              ROOT/'assets/terrain/balanced.json', ROOT/'assets/coastlines.json']
+    inputs.extend((ROOT/'frontend').glob('*.html'))
+    # Path-patched crates and include_bytes!/include_str! inputs can change
+    # without a lockfile edit. Exclude optional source tables and stress data.
+    for pattern in ['*.chronoscope', '*.timescope', '*.timescope.zip']:
+        inputs.extend((ROOT/'samples').glob(pattern))
+    for folder in ['src', 'native', 'vendor', 'browser/webmcp-extension',
+                   'frontend/src', 'frontend/public/demos', 'frontend/scripts/patches']:
         inputs.extend(p for p in (ROOT/folder).rglob('*') if p.is_file())
     # Generated vendor assets follow package-lock.json; include other public
     # assets so edits to icons/licenses also invalidate the copied frontend.
     inputs.extend(p for p in (ROOT/'frontend/public').rglob('*')
                   if p.is_file() and p.relative_to(ROOT/'frontend/public').parts[0] not in {'cesium', 'third-party', 'demos'})
     for p in sorted(inputs):
-        digest.update(str(p.relative_to(ROOT)).encode())
-        digest.update(p.read_bytes())
+        digest.update(p.relative_to(ROOT).as_posix().encode() + b'\0')
+        digest.update(sha256(p).encode())
     return digest.hexdigest()
 
 
@@ -85,7 +98,7 @@ def main():
         browsers = select_browser(inventory, args.tier, args.browser, args.suite, args.feature)
     except ValueError as error:
         parser.error(str(error))
-    rust_targets = set(args.rust_test)
+    rust_targets = {RUST_TEST_ALIASES.get(name, name) for name in args.rust_test}
     for feature in args.feature:
         rust_targets.update(inventory['features'][feature]['rust'])
     if any(not (ROOT/'tests'/f'{name}.rs').is_file() or Path(name).name != name for name in rust_targets):

@@ -15,6 +15,7 @@ import package_linux_deb as deb
 from package_notices import verify_notices
 from windows_release import installer_inventory, frontend_inventory, download_inventory
 ROOT = Path(__file__).resolve().parent.parent
+APP_PACKAGES = json.loads((ROOT / 'frontend/src/release-packages.json').read_text(encoding='utf8'))
 
 def architecture(path):
     data = path.read_bytes()[:4096]
@@ -138,6 +139,12 @@ def mac_archive_inventory(package, app_name):
 def stage(target, output, max_bytes):
     if target == deb.TARGET:
         deb.ubuntu_guard()
+    # The desktop update checker reads the same archive names. Check the
+    # target and file type before staging or launching any desktop smoke test.
+    suffix = '.tar.xz' if target == 'macos-arm64' else '.zip'
+    archive_name = f'timescope-{target}.zip' if target == deb.TARGET else APP_PACKAGES.get(target)
+    if archive_name != f'timescope-{target}{suffix}':
+        raise ValueError('Update package name does not match release target: ' + target)
     output = output.resolve()
     if output.is_relative_to(ROOT):
         raise ValueError('Output must be outside checkout')
@@ -263,7 +270,7 @@ def stage(target, output, max_bytes):
         if target == 'macos-arm64':
             # Write privately; compare actual archived bytes/types/modes/links
             # with the sealed pre-smoke inventory before exposing any output.
-            staged_package = Path(temporary) / f'timescope-{target}.tar.xz'
+            staged_package = Path(temporary) / archive_name
             if mac_app_inventory(packaged_app) != sealed_inventory:
                 raise ValueError('Sealed Mac app changed before archive')
             with tarfile.open(staged_package, 'w:xz') as archive:
@@ -280,7 +287,7 @@ def stage(target, output, max_bytes):
             package = output / staged_package.name
             staged_package.replace(package)
         else:
-            package = Path(shutil.make_archive(str(output / f'timescope-{target}'), 'zip', root.parent, root.name))
+            package = Path(shutil.make_archive(str(output / archive_name.removesuffix('.zip')), 'zip', root.parent, root.name))
     evidence.update(package=package.name, package_sha256=hashlib.sha256(package.read_bytes()).hexdigest(), package_bytes=package.stat().st_size)
     (output / f'VALIDATION-{target}.json').write_text(json.dumps(evidence, indent=2) + '\n')
     (output / f'SHA256SUMS-{target}.txt').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in sorted(output.iterdir())))

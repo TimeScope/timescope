@@ -274,6 +274,57 @@ fn rejected_aggregation_credit_budget_does_not_replace_workspace() {
 }
 
 #[test]
+fn csv_scopes_distinguish_hidden_selections_and_reject_stale_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = timescope::demo::dataset();
+    data.events.retain(|row| row.id <= 4);
+    for row in &mut data.events {
+        row.source = if row.id == 1 { "hidden" } else { "visible" }.into();
+        row.entity = format!("entity-{}", row.id);
+    }
+    let e = Engine::new(Project::new(data), dir.path().join("profile")).unwrap();
+    e.invoke("select", json!({"ids":["1","2"]})).unwrap();
+    e.invoke("filter", json!({"filter":{"hidden_sources":["hidden"]}}))
+        .unwrap();
+    let before = e.invoke("snapshot", json!({"compact":true})).unwrap();
+    for (scope, expected) in [
+        ("all", vec![1, 2, 3, 4]),
+        ("filtered", vec![2, 3, 4]),
+        ("selected", vec![1, 2]),
+        ("legacy", vec![2]),
+    ] {
+        let file = dir.path().join(format!("{scope}.csv"));
+        let mut args = json!({"path":file,"expected_revision":e.invoke("revision",json!({})).unwrap()["revision"]});
+        if scope != "legacy" {
+            args["scope"] = json!(scope);
+        }
+        let result = e.invoke("export", args).unwrap();
+        assert_eq!(result["exported"], expected.len());
+        let mut csv = csv::Reader::from_path(file).unwrap();
+        let rows: Vec<_> = csv.records().map(|r| r.unwrap()).collect();
+        for (row, id) in rows.iter().zip(expected) {
+            assert!(row.iter().any(|v| v == format!("entity-{id}")));
+        }
+    }
+    e.invoke("select", json!({"ids":[]})).unwrap();
+    let path = dir.path().join("stale.csv");
+    assert!(e
+        .invoke(
+            "export",
+            json!({"path":path,"scope":"all","selected_only":true})
+        )
+        .is_err());
+    assert!(e
+        .invoke(
+            "export",
+            json!({"path":path,"scope":"selected","expected_revision":before["revision"]})
+        )
+        .unwrap_err()
+        .starts_with("CONFLICT:"));
+    assert!(!path.exists());
+}
+
+#[test]
 fn csv_export_keeps_attributes_beyond_the_table_discovery_limit() {
     let d = tempfile::tempdir().unwrap();
     let mut data = timescope::demo::dataset();

@@ -177,8 +177,7 @@ impl Engine {
                     mapping,
                 });
                 s.project.filter = Filter::default();
-                s.project.selected.clear();
-                s.pending.retain(|p| p.id != pending.id);
+                s.project.selected = Default::default();
                 Ok(
                     json!({"accepted":accepted,"retained":retained,"aggregated":accepted-retained,"aggregation":args.get("aggregation"),"rejected":rejected,"reasons":reasons,"storage":"sqlite"}),
                 )

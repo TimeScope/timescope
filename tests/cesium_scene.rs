@@ -12,7 +12,7 @@ fn camera() -> Value {
 fn calendar_is_removed_from_commands_but_saved_workspaces_migrate() {
     let dir = tempfile::tempdir().unwrap();
     let mut project = Project::new(timescope::demo::dataset());
-    project.selected.insert(project.dataset.events[0].id);
+    std::sync::Arc::make_mut(&mut project.selected).insert(project.dataset.events[0].id);
     let mut legacy = serde_json::to_value(&project).unwrap();
     let mut scene = camera();
     scene["mode"] = json!("calendar");

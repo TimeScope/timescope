@@ -1,20 +1,17 @@
-import { useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
-import { chromium, startLocalServer, localServerUrl, writeJsonReport, root } from "./qa-runtime.mjs";
+import { configureGisPage, refreshGis, useOfflineMaps, openWorkspacePage } from "./workspace-qa-helpers.mjs";
+import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Open dialog, Rust readers, Cesium reference layers and Events conversion.
 
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 
-const desktopCsp = JSON.parse(
-  fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"),
-).app.security.csp;
 fs.mkdirSync(path.join(root, ".qa"), { recursive: true });
 const directory =
   process.env.CHRONOSCOPE_QA_OUT ||
   fs.mkdtempSync(path.join(root, ".qa/vector-gis-"));
 fs.mkdirSync(directory, { recursive: true });
-const { server, token } = startLocalServer(directory, { cwd: root });
+const { server, connect, token } = startLocalServer(directory, { cwd: root });
 const report = {
   passed: false,
   checks: [],
@@ -28,20 +25,7 @@ function check(name) {
   console.log("PASS", name);
 }
 try {
-  const url = await localServerUrl(server);
-  async function api(command, args = {}) {
-    const response = await fetch(url + "/api/invoke", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ command, args }),
-    });
-    const body = await response.json();
-    assert(response.ok, JSON.stringify(body));
-    return body.result;
-  }
+  const { url, api } = await connect();
   await useOfflineMaps(api, { flatTerrain: true });
   browser = await chromium.launch();
   const page = await browser.newPage({
@@ -49,47 +33,12 @@ try {
   });
   page.setDefaultTimeout(45000);
   page.on("pageerror", (error) => report.errors.push(error.message));
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      window.__vectorCspErrors ||= [];
-      window.__vectorCspErrors.push(
-        `${event.effectiveDirective}: ${event.blockedURI}`,
-      );
-    });
-  });
-  await page.route("**/*", async (route) => {
-    if (
-      /^https?:/.test(route.request().url()) &&
-      !route
-        .request()
-        .url()
-        .startsWith(url + "/")
-    ) {
-      report.externalRequests.push(route.request().url());
-      await route.abort();
-    } else if (
-      route.request().isNavigationRequest() &&
-      route.request().resourceType() === "document"
-    ) {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        headers: {
-          ...response.headers(),
-          "content-security-policy": desktopCsp,
-        },
-      });
-    } else await route.continue();
-  });
+  await configureGisPage(page, url, root, report.externalRequests);
   await openWorkspacePage(page, url, token);
   const beforeScreenshot = path.join(directory, "before-vector-import.png");
   await page.screenshot({ path: beforeScreenshot });
   report.screenshots.push(beforeScreenshot);
   const sample = (name) => path.join(root, "tests/fixtures/gis/vector", name);
-  async function refresh() {
-    await page.evaluate(async () => window.__chronoscope.refresh(true, false));
-    await page.waitForFunction(() => !window.__chronoscope.busy);
-  }
   async function open(name, format, count) {
     const before = (await api("gis_layers")).layers.length;
     page.once("dialog", (dialog) => dialog.accept(sample(name)));
@@ -143,7 +92,7 @@ try {
       (value) => window.__chronoscope.view.mode === value,
       mode,
     );
-    await refresh();
+    await refreshGis(page);
     assert(
       await page.evaluate(
         (id) => window.__chronoscope.view.gis.loaded.get(id)?.object.show,
@@ -162,7 +111,7 @@ try {
     append: false,
   });
   assert.equal(imported.accepted, 5);
-  await refresh();
+  await refreshGis(page);
   assert.equal(
     await page.evaluate(() => window.__chronoscope.snapshot.count),
     5,
@@ -177,7 +126,7 @@ try {
   });
   await api("gis_remove", { id: shp.id });
   await api("open", { path: saved });
-  await refresh();
+  await refreshGis(page);
   assert.equal((await api("gis_layers")).layers.length, 3);
   assert.equal((await api("gis_table", { id: gpkg.id })).count, 5);
   check(
@@ -185,7 +134,7 @@ try {
   );
   assert.deepEqual(report.errors, []);
   assert.deepEqual(
-    await page.evaluate(() => window.__vectorCspErrors || []),
+    await page.evaluate(() => window.__gisCsp),
     [],
   );
   assert.deepEqual(report.externalRequests, []);

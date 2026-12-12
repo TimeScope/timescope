@@ -48,6 +48,12 @@ await withLocalApp(
     await page.locator("#preferences-tab-general").click();
     await page.locator("#pref-ai-wording").selectOption("si");
     await page.locator("#preferences-tab-maps").click();
+    const options = await page
+      .locator("#map-quick-pick option")
+      .allTextContents();
+    assert(options.length >= 6);
+    assert(options.some((x) => x.includes("Streets")));
+    assert.equal(await page.locator("#streets-enabled").isVisible(), false);
     await page.locator("#map-quick-pick").selectOption("streets");
     await page.locator("#basemap-cache").click();
     await page.locator(".modal footer [data-close]").click();
@@ -94,6 +100,9 @@ await withLocalApp(
     await page.locator("#save-preferences").click();
     await page.locator(".preferences-dialog").waitFor({ state: "detached" });
     assert.equal((await api("preferences")).basemap, "none");
+    pass(
+      "Maps is also accessible from Preferences; saving Advanced cache settings returns there and saved preferences retain the configured map state",
+    );
     await page.locator("#settings").click();
     await page.locator("#preferences-tab-ai").click();
     await page.locator("#pref-ai-wording-ai").selectOption("si");
@@ -108,9 +117,15 @@ await withLocalApp(
     assert.equal(await page.locator("#pref-ai-wording-ai").inputValue(), "si");
     assert.equal(await page.locator("#si-service-heading").textContent(), "SI service");
     pass("Saved SI wording reaches the Settings category and service headings; keyboard navigation mounts Terrain and assistant controls");
-    pass(
-      "Maps is also accessible from Preferences; saving Advanced cache settings returns there and saved preferences retain the configured map state",
-    );
+    // The same quick pick that was discarded above must persist on Save.
+    await page.locator("#preferences-tab-maps").click();
+    await page.locator("#map-quick-pick").selectOption("streets");
+    await page.screenshot({ path: path.join(out, "maps-settings.png") });
+    await page.route("https://tiles.openfreemap.org/**", route => route.abort());
+    await page.locator("#save-preferences").click();
+    await page.locator(".preferences-dialog").waitFor({ state: "detached" });
+    assert.equal((await api("preferences")).basemap, "streets");
+    pass("Maps groups Streets and built-in services in a working quick picker");
   },
   { demo: true },
 );

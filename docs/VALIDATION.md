@@ -172,6 +172,10 @@ A real stdio MCP client attached to the packaged Linux desktop, discovered 51 to
 
 The final browser runner exercises imports, tables, selection/edit/undo, save/open, terrain, themes, map/globe modes and rendered pixels using software WebGPU and WebGL2. Forced WebGPU device loss recovers to WebGL2. This Linux environment exposes no physical GPU. Native Mac/Windows UI execution and physical Metal/D3D/Vulkan performance remain unverified even if platform CI builds succeed.
 
+## Million-event playback and workspace reopening
+
+The opt-in [Cesium scale benchmark](performance/MILLION-EVENT-PLAYBACK.md) measures import, rendered frame intervals, changes to the time filter, portable save, engine reopen and the return of the clustered display. Windows runs can sample dedicated and shared memory for Chromium’s GPU process. The report identifies the actual WebGL renderer. The benchmark uses synthetic input and offline maps.
+
 ## Million-row storage benchmark
 
 `CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo run --release --example scale -- 1000000` reproduces the no-network test. It generates a 151,677,947-byte CSV with seven columns, 100 tracks and long labels; verifies one million accepted events, exact filtered counts, indexed cursor paging, a 20,000-point render packet, aggregates, portable save/close/reopen, exact selection, dry-run rollback and full CSV export. Final measurements are recorded in [the benchmark JSON](benchmarks/scale-1m-0.5.json).

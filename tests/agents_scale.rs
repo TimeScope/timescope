@@ -58,6 +58,47 @@ fn cas_and_retry_keys_prevent_duplicate_mutations() {
         .is_err());
 }
 #[test]
+fn retry_cache_evicts_only_the_oldest_success() {
+    let (_d, e) = engine();
+    let toggle = |key: usize| {
+        e.invoke(
+            "select",
+            json!({"ids":["1"], "mode":"toggle","idempotency_key":key.to_string()}),
+        )
+        .unwrap()
+    };
+    for key in 0..127 {
+        toggle(key);
+    }
+    let recent = toggle(127);
+    toggle(128);
+    let full = revision(&e);
+    assert_eq!(toggle(127), recent);
+    assert_eq!(revision(&e), full);
+    toggle(0);
+    assert_eq!(revision(&e), full + 1);
+}
+
+#[test]
+fn history_counts_insertions_and_deletions_in_utf8_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = DataStore::new(dir.path()).unwrap();
+    let mut event = timescope::demo::dataset().events.remove(0);
+    event.label = "Montréal".into();
+    let inserted = store.begin_history().unwrap();
+    store.insert(&event).unwrap();
+    store.end_history(inserted).unwrap();
+    let bytes = serde_json::to_vec(&event).unwrap().len();
+    assert_eq!(store.history_bytes().unwrap(), bytes);
+    let deleted = store.begin_history().unwrap();
+    store.delete(event.id).unwrap();
+    store.end_history(deleted).unwrap();
+    assert_eq!(store.history_bytes().unwrap(), bytes * 2);
+    store.prune_history(inserted).unwrap();
+    assert_eq!(store.history_bytes().unwrap(), bytes);
+}
+
+#[test]
 fn atomic_batch_rolls_back_partial_edits_and_has_one_undo() {
     let (_d, e) = engine();
     let original = e.invoke("events", json!({"id":"1"})).unwrap();
@@ -163,7 +204,7 @@ fn portable_database_roundtrip_preserves_high_ids_and_rejects_wrong_format() {
         name: "disk study".into(),
         events: vec![],
     });
-    metadata.selected.insert(u64::MAX);
+    std::sync::Arc::make_mut(&mut metadata.selected).insert(u64::MAX);
     store.set_selection(&metadata.selected).unwrap();
     let path = dir.path().join("study.chronoscope");
     store.save_as(&path, &metadata).unwrap();

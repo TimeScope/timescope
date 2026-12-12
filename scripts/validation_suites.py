@@ -19,15 +19,20 @@ def load_suites():
     if len(serial) != len(set(serial)) or not set(serial) <= set(groups['browser']):
         raise ValueError('Serial browser suites must each name one active browser suite')
     known = set(classified)
+    for alias, targets in manifest.get('browser_aliases', {}).items():
+        if (alias in known or not isinstance(targets, list) or not targets
+                or not set(targets) <= set(groups['browser'])):
+            raise ValueError(f'Invalid browser suite alias: {alias} -> {targets}')
     for name in known:
         if Path(name).name != name or not (ROOT/'frontend/scripts'/name).is_file():
             raise ValueError(f'Invalid or missing suite: {name}')
     package = json.loads((ROOT/'frontend/package.json').read_text())
     advertised = set()
     for key, command in package['scripts'].items():
-        if key == 'test':
-            if command != 'node ../scripts/guarded-node.mjs -- node --test --test-concurrency=1 scripts/*-test.mjs':
-                raise ValueError('npm test must discover the maintained frontend unit suites')
+        if key in ('test', 'test:quick'):
+            isolation = ' --test-isolation=none' if key == 'test:quick' else ''
+            if command != f'node ../scripts/guarded-node.mjs -- node --test --test-concurrency=1{isolation} scripts/*-test.mjs':
+                raise ValueError(f'{key} must discover the maintained frontend unit suites')
             targets = {p.name for p in (ROOT/'frontend/scripts').glob('*-test.mjs')}
             if targets != set(groups['unit']):
                 raise ValueError('npm test discovery must match the unit suite inventory')
@@ -38,8 +43,8 @@ def load_suites():
             if not targets or remainder:
                 raise ValueError(f'Unrecognized npm test runner {key}: classify its command explicitly')
             advertised.update(targets)
-    if 'test' not in package['scripts']:
-        raise ValueError('npm test must run the frontend unit suites')
+    if not {'test', 'test:quick'} <= package['scripts'].keys():
+        raise ValueError('Both test and test:quick must run the frontend unit suites')
     discovered = {p.name for p in (ROOT/'frontend/scripts').glob('*.mjs')
                   if p.name.endswith(('-qa.mjs', '-test.mjs')) or p.name == 'qa.mjs'}
     missing = (advertised | discovered) - known
@@ -51,6 +56,8 @@ def load_suites():
     if not set(manifest['smoke']) <= set(groups['browser']):
         raise ValueError('Smoke must reference active browser suites')
     for feature in manifest['features'].values():
+        if not set(feature.get('include_browser', [])) <= set(groups['browser']):
+            raise ValueError('Included checks must reference active browser suites')
         for target in feature['rust']:
             if Path(target).name != target or not (ROOT/'tests'/f'{target}.rs').is_file():
                 raise ValueError(f'Unknown Rust target {target}')
@@ -72,13 +79,18 @@ def select_browser(manifest, tier, browser, suites=(), features=()):
         selected.update(manifest['smoke'])
     for suite in suites:
         normalized = suite if suite.endswith('.mjs') else suite.removesuffix('-qa') + '-qa.mjs'
-        if normalized not in known:
+        targets = manifest.get('browser_aliases', {}).get(normalized)
+        if targets:
+            selected.update(targets)
+        elif normalized in known:
+            selected.add(normalized)
+        else:
             raise ValueError(f'Unknown browser suite: {suite}')
-        selected.add(normalized)
     for feature in features:
         if feature not in manifest['features']:
             raise ValueError(f'Unknown feature: {feature}')
         selected.update(manifest['features'][feature]['browser'])
+        selected.update(manifest['features'][feature].get('include_browser', []))
     return [suite for suite in known if suite in selected]
 
 

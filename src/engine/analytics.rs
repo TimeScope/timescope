@@ -204,7 +204,7 @@ impl Engine {
             let selected = if filter.selected_only {
                 s.project.selected.clone()
             } else {
-                BTreeSet::new()
+                Default::default()
             };
             let id = analytics::hash(
                 &json!({"generation":gen,"algorithm_version":analytics::ALGORITHM_VERSION,"plan":plan,"filter":filter,"source":args["source"],"selection":selected}),

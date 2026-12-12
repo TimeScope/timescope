@@ -114,7 +114,7 @@ pub struct Chronoscope {
     scene: Scene,
     visible: Vec<usize>,
     last_filter: Filter,
-    last_selected: BTreeSet<u64>,
+    last_selected: crate::project::EventIds,
     dirty: bool,
     revision: u64,
     mode: ViewMode,
@@ -199,7 +199,7 @@ impl Chronoscope {
             scene,
             visible: Vec::new(),
             last_filter: Filter::default(),
-            last_selected: BTreeSet::new(),
+            last_selected: Default::default(),
             dirty: true,
             revision: 0,
             mode: ViewMode::SpaceTime,
@@ -288,13 +288,13 @@ impl Chronoscope {
     }
     fn select(&mut self, ids: Vec<u64>, additive: bool) {
         if !additive {
-            self.project.selected.clear();
+            self.project.selected = Default::default();
         }
         for id in ids.into_iter().collect::<BTreeSet<_>>() {
-            if additive && !self.project.selected.insert(id) {
-                self.project.selected.remove(&id);
+            if additive && !std::sync::Arc::make_mut(&mut self.project.selected).insert(id) {
+                std::sync::Arc::make_mut(&mut self.project.selected).remove(&id);
             } else {
-                self.project.selected.insert(id);
+                std::sync::Arc::make_mut(&mut self.project.selected).insert(id);
             }
         }
         self.draft = None;
@@ -449,7 +449,7 @@ impl Chronoscope {
         }
         self.scene.frame = scene::GeoFrame::fit(self.project.dataset.events.iter());
         self.project.filter = Filter::default();
-        self.project.selected.clear();
+        self.project.selected = Default::default();
         self.sync_controls();
         self.changed();
         self.results = AnalysisResult::default();
@@ -684,7 +684,7 @@ impl Chronoscope {
                                     }
                                 }
 
-                                if ui.small_button("select").clicked(){self.project.selected=self.project.dataset.events.iter().filter(|e|e.entity==entity).map(|e|e.id).collect();self.draft=None;}});
+                                if ui.small_button("select").clicked(){self.project.selected=self.project.dataset.events.iter().filter(|e|e.entity==entity).map(|e|e.id).collect::<BTreeSet<_>>().into();self.draft=None;}});
                     }});
                 });
                 egui::CollapsingHeader::new("Categories").default_open(true).show(ui,|ui|{
@@ -773,14 +773,14 @@ impl Chronoscope {
                 ui.separator();ui.label(RichText::new("SELECTION").size(11.).color(MUTED));ui.label(format!("{} events selected",self.project.selected.len()));
                 ui.horizontal(|ui|{
                     if ui.small_button("All visible").clicked(){
-                        self.project.selected=self.visible.iter().map(|&i|self.project.dataset.events[i].id).collect();
+                        self.project.selected=self.visible.iter().map(|&i|self.project.dataset.events[i].id).collect::<BTreeSet<_>>().into();
                         self.draft=None;
                     }
 
-                    if ui.small_button("Clear").clicked(){self.project.selected.clear();self.draft=None;}
+                    if ui.small_button("Clear").clicked(){self.project.selected = Default::default();self.draft=None;}
                     if ui.small_button("Invert").clicked(){
                         let ids=self.visible.iter().map(|&i|self.project.dataset.events[i].id).filter(|id|!self.project.selected.contains(id)).collect();
-                        self.project.selected=ids;
+                        self.project.selected=std::sync::Arc::new(ids);
                         self.draft=None;
                     }
                 }
@@ -859,7 +859,7 @@ impl Chronoscope {
                         source: "Manually entered".into(),
                         source_row: 0,
                     });
-                    self.project.selected = BTreeSet::from([id]);
+                    self.project.selected = BTreeSet::from([id]).into();
                     self.changed();
                 } else {
                     self.error = Some("Event ID capacity exhausted".into());
@@ -880,12 +880,12 @@ impl Chronoscope {
                     .events
                     .retain(|e| !removed.contains(&e.id));
                 for g in &mut self.project.groups {
-                    g.ids.retain(|id| !removed.contains(id));
+                    std::sync::Arc::make_mut(&mut g.ids).retain(|id| !removed.contains(id));
                 }
                 for v in &mut self.project.views {
-                    v.selected.retain(|id| !removed.contains(id));
+                    std::sync::Arc::make_mut(&mut v.selected).retain(|id| !removed.contains(id));
                 }
-                self.project.selected.clear();
+                self.project.selected = Default::default();
                 self.changed();
                 self.status = "Selected events removed · Undo is available".into();
             }
@@ -1062,7 +1062,7 @@ impl Chronoscope {
                 .filter(|e| self.project.selected.contains(&e.id))
                 .map(|e| e.entity.clone())
                 .collect();
-            self.project.selected = analysis::expand_links(&events, &seeds, self.link_depth);
+            self.project.selected = analysis::expand_links(&events, &seeds, self.link_depth).into();
             self.draft = None;
         }
         ui.add(egui::TextEdit::singleline(&mut self.path_from).hint_text("From entity"));
@@ -1074,7 +1074,7 @@ impl Chronoscope {
                 .map(|&i| self.project.dataset.events[i].clone())
                 .collect();
             self.project.selected =
-                analysis::connecting_path(&events, &self.path_from, &self.path_to);
+                analysis::connecting_path(&events, &self.path_from, &self.path_to).into();
             self.draft = None;
             self.status = if self.project.selected.is_empty() {
                 "No connection path in visible data"

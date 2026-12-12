@@ -1,13 +1,10 @@
-import { expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
+import { configureGisPage, refreshGis, expandRightPane, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root } from "./qa-runtime.mjs";
 // Real Rust engine and Cesium loaders; local packaged assets, no public tile traffic.
 
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-const desktopCsp = JSON.parse(
-  fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"),
-).app.security.csp;
 fs.mkdirSync(path.join(root, ".qa"), { recursive: true });
 const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
@@ -51,15 +48,6 @@ try {
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   page.setDefaultTimeout(45000);
-  await page.addInitScript(() => {
-    window.__gisCsp = [];
-    document.addEventListener("securitypolicyviolation", (event) =>
-      window.__gisCsp.push({
-        directive: event.effectiveDirective,
-        blocked: event.blockedURI,
-      }),
-    );
-  });
   page.on("pageerror", (e) => report.errors.push(e.message));
   page.on("console", (message) => {
     if (
@@ -68,30 +56,7 @@ try {
     )
       report.errors.push(message.text());
   });
-  await page.route("**/*", async (route) => {
-    if (
-      /^https?:/.test(route.request().url()) &&
-      !route
-        .request()
-        .url()
-        .startsWith(url + "/")
-    ) {
-      report.requests.push(route.request().url());
-      await route.abort();
-    } else if (
-      route.request().isNavigationRequest() &&
-      route.request().resourceType() === "document"
-    ) {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        headers: {
-          ...response.headers(),
-          "content-security-policy": desktopCsp,
-        },
-      });
-    } else await route.continue();
-  });
+  await configureGisPage(page, url, root, report.requests);
   await page.goto(url + "/#token=" + token);
   await page.waitForFunction(
     () =>
@@ -101,13 +66,6 @@ try {
     const c = window.__chronoscope;
     await c.restoreScene(c.snapshot.scene);
   });
-  async function refresh() {
-    await page.evaluate(async () => {
-      const c = window.__chronoscope;
-      await c.refresh(true, false);
-    });
-    await page.waitForFunction(() => !window.__chronoscope.busy);
-  }
   async function shot(name) {
     const file = path.join(out, name + ".png");
     await page.waitForTimeout(200);
@@ -203,7 +161,7 @@ try {
     const layer = await load(file, format, position);
     layers.push(layer);
     await api("gis_set", { id: layer.id, enabled: false });
-    await refresh();
+    await refreshGis(page);
   }
   // JSON content detection must also enter the native GIS workflow.
   const json = path.join(dir, "zones.json");
@@ -219,7 +177,7 @@ try {
     '{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740993,"properties":{"name":"Exact identifier"},"geometry":{"type":"Point","coordinates":[-79,25]}}]}',
   );
   const exactLayer = (await api("gis_load", { path: exactId })).layer;
-  await refresh();
+  await refreshGis(page);
   assert(
     await page.evaluate(
       (id) =>
@@ -230,7 +188,7 @@ try {
     ),
   );
   await api("gis_remove", { id: exactLayer.id });
-  await refresh();
+  await refreshGis(page);
   check(
     "Native rendering preserves source feature IDs beyond JavaScript safe integers",
     {},
@@ -264,7 +222,7 @@ try {
   );
   const multipartLayer = (await api("gis_load", { path: multipartFile })).layer;
   await api("gis_set", { id: multipartLayer.id, selected: ["foo"] });
-  await refresh();
+  await refreshGis(page);
   const multipartEvidence = await page.evaluate((id) => {
     const gis = window.__chronoscope.view.gis,
       entry = gis.loaded.get(id),
@@ -281,7 +239,7 @@ try {
   assert.equal(multipartEvidence.pick.id, "foo");
   assert.equal(multipartEvidence.separate, 1);
   await api("gis_remove", { id: multipartLayer.id });
-  await refresh();
+  await refreshGis(page);
   check(
     "Multipart native objects retain exact source IDs and highlight every part without suffix collisions",
     multipartEvidence,
@@ -297,7 +255,7 @@ try {
         : `<gpx version="1.1" creator="QA" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="25" lon="-79"><name>Safe rendering</name><desc><![CDATA[${attack}]]></desc><src><![CDATA[${attack}]]></src></wpt></gpx>`,
     );
     const layer = (await api("gis_load", { path: file })).layer;
-    await refresh();
+    await refreshGis(page);
     assert(
       await page.evaluate(
         (id) => window.__chronoscope.view.gis.loaded.has(id),
@@ -309,7 +267,7 @@ try {
       false,
     );
     await api("gis_remove", { id: layer.id });
-    await refresh();
+    await refreshGis(page);
   }
   check(
     "Source XML descriptions retain attributes without executing markup or contacting external URLs",
@@ -317,7 +275,7 @@ try {
   );
   const geo = layers[0];
   await api("gis_set", { id: geo.id, enabled: true });
-  await refresh();
+  await refreshGis(page);
   // Dblclick opens the same continuous attribute table; ctrl/shift selection is linked.
   await page.locator(`[data-gis-id="${geo.id}"] strong`).dblclick();
   await page.waitForSelector("[data-gis-row]");
@@ -369,7 +327,7 @@ try {
       (m) => window.__chronoscope.view.mode === m,
       mode,
     );
-    await refresh();
+    await refreshGis(page);
     assert(
       await page.evaluate(
         (id) => window.__chronoscope.view.gis.loaded.get(id).object.show,
@@ -384,7 +342,7 @@ try {
   // Native CZML position changes with the shared time focus.
   const czml = layers.find((l) => l.format === "czml");
   await api("gis_set", { id: czml.id, enabled: true });
-  await refresh();
+  await refreshGis(page);
   const animation = await page.evaluate((id) => {
     const v = window.__chronoscope.view,
       entity = v.gis.loaded.get(id).object.entities.getById("flight");
@@ -403,7 +361,7 @@ try {
     scene: await page.evaluate(() => window.__chronoscope.captureScene()),
   });
   await api("gis_remove", { id: geo.id });
-  await refresh();
+  await refreshGis(page);
   page.once("dialog", (d) => d.accept(portable));
   await page.click("#open");
   await page.waitForFunction(
@@ -411,7 +369,7 @@ try {
       window.__chronoscope.snapshot.gis_layers?.length === 9 &&
       !window.__chronoscope.busy,
   );
-  await refresh();
+  await refreshGis(page);
   assert.equal((await api("gis_layers")).layers.length, 9);
   check(
     "Portable GIS workspace reopens all formats and packaged model/tile assets",
@@ -431,7 +389,7 @@ try {
       trail_gap_minutes: 0,
     },
   });
-  await refresh();
+  await refreshGis(page);
   await page.evaluate(async () => {
     const c = window.__chronoscope;
     await c.restoreScene(c.snapshot.scene);
@@ -462,7 +420,7 @@ try {
   await page.waitForFunction(
     () => !window.__chronoscope.captureScene().display.show_shape_centers,
   );
-  await refresh();
+  await refreshGis(page);
   assert.equal(
     await page.evaluate(
       () =>
@@ -481,7 +439,7 @@ try {
   await page.waitForFunction(
     () => window.__chronoscope.captureScene().display.show_shape_centers,
   );
-  await refresh();
+  await refreshGis(page);
   await page.keyboard.press("F1");
   await page.getByRole("textbox", { name: "Search help topics" }).fill("shape centers");
   await page.getByText("GIS files and shape centers", { exact: true }).waitFor();

@@ -92,9 +92,9 @@ Time heights, tracks and density colors describe recorded samples, not physical 
 
 Open a bundled demo from **Help → Demo datasets**, or import CSV, TSV, Excel or GIS files. Filter, select, chart and save a portable `.timescope` workspace. Existing `.chronoscope` workspaces still open. Optional SI chat and CLI/MCP tools use the same analysis engine. [Features and guides](docs/USER-GUIDE.md) · [Privacy](PRIVACY.md).
 
-The older preview installers and app bundles have been withdrawn. [Archived release notes and source archives](https://github.com/TimeScope/timescope/releases) · [Changes](CHANGELOG.md).
+**Build TimeScope from source.** The previous Windows, macOS and Linux app downloads have been withdrawn. The [release archive](https://github.com/TimeScope/timescope/releases) retains notes, source files and verification records. See [installation and platform status](docs/INSTALLATION.md) and [changes](CHANGELOG.md).
 
-Build with Rust 1.96+, Node 26 and [platform prerequisites](docs/INSTALLATION.md):
+For desktop builds, install Rust 1.96+, Node 26, Python 3 and the [platform prerequisites](docs/INSTALLATION.md). The first frontend build fetches and verifies the offline terrain pack. Run these commands from the repository root.
 
 ```sh
 npm --prefix frontend ci

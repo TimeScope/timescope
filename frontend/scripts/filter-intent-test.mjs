@@ -2,45 +2,54 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deferred, loadModule } from "./test-modules.mjs";
 const { FilterIntent } = await loadModule("filter-intent");
-for (let burst = 0; burst < 30; burst++) {
-  let state = { filter: { start: 0, end: 100, search: "" }, revision: 1 },
-    writes = [],
-    blocked = deferred(),
-    entered = deferred(),
-    refreshes = 0;
-  const c = new FilterIntent(
-    async () => structuredClone(state),
-    async (filter, revision) => {
-      writes.push(filter.start);
-      if (writes.length === 1) {
-        entered.resolve();
-        await blocked.promise;
-      }
-      assert.equal(revision, state.revision);
-      state = { filter, revision: revision + 1 };
-    },
-    async () => {
-      refreshes++;
-    },
-  );
-  const first = c.enqueue({ start: 20 });
-  await entered.promise;
-  let finished = false;
-  const second = c.enqueue({ start: 40 });
-  assert.equal(second, first);
-  const third = c.enqueue({ start: 60 });
-  third.then(() => (finished = true));
-  await Promise.resolve();
-  assert.equal(finished, false);
-  assert.equal(c.protects("start"), true);
-  assert.equal(c.desired({ start: 0 }).start, 60);
-  blocked.resolve();
-  await c.idle();
-  assert.deepEqual(writes, [20, 60]);
-  assert.equal(state.filter.start, 60);
-  assert.equal(refreshes, 1);
-  assert.equal(finished, true);
+// Hold real writes at known points. Both modes should coalesce inputs, but
+// only continuous scrubbing should publish frames while more input is pending.
+for (const progressive of [false, true]) {
+  const mode = progressive ? "continuous scrub" : "range edit";
+  test(`${mode} joins pending writes and publishes the right frames`, { timeout: 2000 }, async () => {
+    let state = { filter: { start: 0, end: 100, search: "" }, revision: 1 };
+    const writes = [], frames = [];
+    const gates = Array.from({ length: progressive ? 2 : 1 }, () => ({
+      entered: deferred(), resume: deferred(),
+    }));
+    const c = new FilterIntent(
+      async () => structuredClone(state),
+      async (filter, revision) => {
+        const gate = gates[writes.length];
+        writes.push(filter.start);
+        if (gate) {
+          gate.entered.resolve();
+          await gate.resume.promise;
+        }
+        assert.equal(revision, state.revision);
+        state = { filter, revision: revision + 1 };
+      },
+      async () => frames.push(state.filter.start),
+    );
+    const work = c.enqueue({ start: 20 }, 0, progressive);
+    await gates[0].entered.promise;
+    let finished = false;
+    assert.equal(c.enqueue({ start: 40 }), work);
+    c.enqueue({ start: 60 }).then(() => (finished = true));
+    await Promise.resolve();
+    assert.equal(finished, false);
+    assert(c.protects("start"));
+    assert.equal(c.desired({ start: 0 }).start, 60);
+    gates[0].resume.resolve();
+    if (progressive) {
+      await gates[1].entered.promise;
+      assert.deepEqual(frames, [20]);
+      assert.equal(c.enqueue({ start: 80 }), work);
+      gates[1].resume.resolve();
+    }
+    await c.idle();
+    assert.deepEqual(writes, progressive ? [20, 60, 80] : [20, 60]);
+    assert.deepEqual(frames, progressive ? [20, 60, 80] : [60]);
+    assert.equal(state.filter.start, writes.at(-1));
+    assert(finished);
+  });
 }
+
 {
   let state = { filter: { start: 0, search: "" }, revision: 1 },
     conflict = true;
@@ -111,61 +120,6 @@ for (let burst = 0; burst < 30; burst++) {
   await c.flush();
   assert.deepEqual(state.filter, { start: 20, search: "captured input" });
 }
-// A continuous scrub publishes intermediate frames while keeping pending writes bounded.
-{
-  let state = { filter: { start: 0, search: "" }, revision: 1 },
-    writes = [],
-    frames = [];
-  const entered = deferred(),
-    unblock = deferred(),
-    secondEntered = deferred(),
-    unblockSecond = deferred(),
-    firstFrame = deferred();
-  const c = new FilterIntent(
-    async () => structuredClone(state),
-    async (filter, revision) => {
-      writes.push(filter.start);
-      if (writes.length === 1) {
-        entered.resolve();
-        await unblock.promise;
-      }
-      if (writes.length === 2) {
-        secondEntered.resolve();
-        await unblockSecond.promise;
-      }
-      state = { filter, revision: revision + 1 };
-    },
-    async () => {
-      frames.push(state.filter.start);
-      firstFrame.resolve();
-    },
-  );
-  const work = c.enqueue({ start: 20 }, 0, true);
-  await entered.promise;
-  c.enqueue({ start: 40 });
-  c.enqueue({ start: 60 });
-  unblock.resolve();
-  await Promise.race([
-    firstFrame.promise,
-    new Promise((_, reject) =>
-      setTimeout(
-        () => reject(Error("Scrub did not publish an intermediate frame")),
-        1000,
-      ),
-    ),
-  ]);
-  await secondEntered.promise;
-  assert.deepEqual(frames, [20]);
-  c.enqueue({ start: 80 });
-  unblockSecond.resolve();
-  await work;
-  assert.deepEqual(writes, [20, 60, 80]);
-  assert.deepEqual(frames, [20, 60, 80]);
-}
-console.log(
-  "Passed: 30 deterministic range bursts, joined drains, external CAS rebasing, failed-write retry and captured debounced deltas.",
-);
-
 test("a delayed filter is dropped after a workspace switch", async () => {
   let workspace = "first";
   const writes = [];

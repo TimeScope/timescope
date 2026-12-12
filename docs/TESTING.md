@@ -19,10 +19,12 @@ with Rust, Node/npm, Python and frontend dependencies available.
 | Explicit resource-intensive benchmarks | `python3 scripts/validate_local.py --performance` |
 | Inventory or planned selection, without running tests | `python3 scripts/validate_local.py --list --feature charts` |
 
-The default quick pass runs six checks: the three small Python unit suites,
-tracked-asset limits, TypeScript type checking, and frontend unit tests. It does
-not compile Rust, build the frontend/app, fetch data, start a browser, or validate
-release packaging. Its report records that narrower scope explicitly.
+The quick pass checks Python units, tracked assets, TypeScript types and all
+frontend units. It runs the frontend files serially in one Node process so they
+can share the compiler and Cesium startup cost. Use `npm --prefix frontend run test:quick`
+for that step alone. Keep test fixtures local and restore changed globals.
+`npm --prefix frontend test` and the integration and release tiers still run
+each file in its own process. Both modes discover the same files.
 
 For Rust or data-integrity changes, choose the owning `--feature` or `--rust-test`.
 These flags, `--browser`, packaging, platform and performance requests
@@ -41,8 +43,40 @@ an unresolved failure.
 the requested suites rather than silently expanding to every browser test.
 Without an explicit selection, `--tier full` runs every registered browser suite.
 `--browser` runs just the small integration journey and Welcome.
+
+Related browser checks share one offline app session. Each former `--suite`
+name selects its entire group. Selecting several names in a row of this
+table runs the group once.
+
+| Suite | Former names | Shared workflow |
+| --- | --- | --- |
+| `import-layers` | `dms` | Import DMS coordinates as the first layer, then merge and export layers |
+| `playback-recovery` | `track-wrap-fallback`, `terrain-preparation-recovery` | Recover graphics across view changes, track fallback and terrain installation |
+| `view-sync` | `radius-navigation`, `globe-framing` | Select by radius, sync cameras and recover globe framing |
+| `demo-picker` | `ancient-y-dna` | Open saved demos and edit a BCE record |
+| `altitude-demos` | `flight-week`, `space-demos` | Check flight layers and playback, then compare satellite views |
+| `toolbar-dialogs` | `presentation-ui` | Check Help, themes and analysis layouts before testing toolbar and dialog sizes |
+| `navigation` | `context-radius` | Test pointer navigation, radius selection and keyboard controls across views |
+| `si-settings` | `si-toolbar-label` | Save and reload chat labels, then open service settings from chat |
+| `table-playback` | `empty-workspace` | Verify empty views, load hurricanes and exercise docked and detached tables |
+| `cluster-identity` | `spectrum` | Compare cluster colors and tracks, then check entity selection with normal camera updates |
+
+Use `--suite` for former names, since the old standalone scripts were removed.
+`--suite settings-rework` selects both `maps-preferences` for the Streets
+picker and `event-table` for column sizing. Both also run under
+`--feature workspace`. The manifest uses `include_browser` to include
+checks owned by another feature without scheduling them twice.
+The flight demo's single-layer check now runs in `altitude-demos`.
+`priority-demos` also shares one session across all selected datasets.
+
 The explicit `--tier fast` Rust run retains correctness, resource-bound, data-integrity and
-security regressions, including the tests named `performance_*`.
+security regressions. The `performance_regressions` target compiles the cases
+in `tests/performance/` together. To run only the append cases, use
+`cargo test --locked -p timescope --test performance_regressions -- performance::append::`.
+The two-file import in `import_layers` also checks queue identity. The local
+runner accepts the old `--rust-test performance_append` and other merged target
+names, including `import_queue_identity`, and runs each owning target once.
+Use the new names with Cargo directly.
 
 The full demo round-trip matrix is an explicitly ignored Rust test in routine
 Cargo runs. The full tier uses `--include-ignored`, and also enables the browser

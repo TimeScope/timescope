@@ -11,6 +11,8 @@ await withLocalApp("release-updates", async ({ page, out, pass }) => {
   const newVersion = inc(currentVersion, "patch");
   assert(newVersion);
   const release = (tag, extra = {}) => ({
+    assets: ["windows-x86_64.zip", "macos-arm64.tar.xz", "linux-x86_64.zip"].map((suffix) =>
+      ({ name: `timescope-${suffix}`, size: 12345, state: "uploaded" })),
     tag_name: tag,
     draft: false,
     prerelease: true,
@@ -43,7 +45,7 @@ await withLocalApp("release-updates", async ({ page, out, pass }) => {
       headers,
       contentType: "application/json",
       body: JSON.stringify(
-        mode === "old"
+        mode === "archive" ? [release("v99.0.1", { assets: [] })] : mode === "old"
           ? [release("v0.16.9")]
           : [
               release(`v${newVersion}`, { html_url: "https://evil.invalid" }),
@@ -107,12 +109,17 @@ await withLocalApp("release-updates", async ({ page, out, pass }) => {
     .waitFor();
   assert.match(
     await page.locator('.modal [role="status"]').innerText(),
-    /Latest published release: 0\.16\.9/,
+    /Latest app download for this platform: 0\.16\.9/,
   );
   assert(await page.locator(".notification-badge").isHidden());
   pass(
     "A development build ahead of Public never advertises an older release as an update",
   );
+  mode = "archive";
+  await page.locator("#updates-retry").click();
+  await page.getByText("No app download for this platform", { exact: false }).waitFor();
+  assert(await page.locator(".notification-badge").isHidden());
+  pass("Source-only releases show an archive explanation without an update notification");
   mode = "error";
   await page.locator("#updates-retry").click();
   await page

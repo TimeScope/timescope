@@ -452,15 +452,20 @@ pub fn parse(s: &str, options: &Options<'_>) -> Result<f64, String> {
     if let Ok(t) = DateTime::parse_from_rfc2822(&s) {
         return epoch(t);
     }
-    if s.bytes().all(|b| b.is_ascii_digit()) && [12, 14].contains(&s.len()) {
-        let format = if s.len() == 12 {
-            "%Y%m%d%H%M"
+    // Calendar-width integers must not silently switch units on a bad row.
+    // Explicit Unix encodings are handled above, before automatic detection.
+    if matches!(s.len(), 8 | 12 | 14) && s.bytes().all(|b| b.is_ascii_digit()) {
+        let parsed = if s.len() == 8 {
+            NaiveDate::parse_from_str(&s, "%Y%m%d").map(|d| d.and_time(NaiveTime::MIN))
+        } else if s.len() == 12 {
+            NaiveDateTime::parse_from_str(&s, "%Y%m%d%H%M")
         } else {
-            "%Y%m%d%H%M%S"
+            NaiveDateTime::parse_from_str(&s, "%Y%m%d%H%M%S")
         };
-        if let Ok(t) = NaiveDateTime::parse_from_str(&s, format) {
-            return valid(epoch(t.and_utc())? - f64::from(options.offset_minutes) * 60.);
-        }
+        let t = parsed.map_err(|_| format!(
+            "Invalid compact calendar timestamp {s}. For Unix timestamps choose an explicit Unix encoding."
+        ))?;
+        return valid(epoch(t.and_utc())? - f64::from(options.offset_minutes) * 60.);
     }
     if let Ok(d) = date(&s, options.order) {
         return valid(

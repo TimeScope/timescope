@@ -8,6 +8,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { PNG } from "pngjs";
 const dir = qaPaths.data;
 const out = qaPaths.screenshots;
@@ -19,17 +20,18 @@ const free = () => {
   const s = fs.statfsSync(dir);
   return s.bavail * s.bsize;
 };
-assert(
-  free() > 2 * 1024 ** 3,
-  "At least 2 GiB free space required for this opt-in run",
-);
+// A million-event portable copy, live databases and staging files consume
+// over 4 GiB together. Keep reserve space for the largest write in progress.
+const requiredGiB = Math.max(2, Math.ceil(6 * count / 1000000));
+assert(free() > requiredGiB * 1024 ** 3,
+  `At least ${requiredGiB} GiB free space required for this opt-in run`);
 const report = {
   passed: false,
   rows: count,
   synthetic: true,
   rustBuildProfile: process.env.CHRONOSCOPE_QA_RUST_PROFILE || "unspecified",
   renderer: "CesiumJS WebGL2",
-  softwareRenderer: true,
+  softwareRenderer: null,
   publicRequests: 0,
   githubRunnersUsed: false,
   started: new Date().toISOString(),
@@ -40,12 +42,13 @@ const report = {
   disk: { initialFreeBytes: free() },
   limitations: [
     "Caller-selected Rust build; ingestion wall times include validation and persistence.",
-    "SwiftShader software rendering is not dedicated-GPU FPS or native macOS/Windows validation.",
-    "RSS sums can double-count shared pages; Chromium renderer RSS is reported separately.",
-    "No map downloads, portable million-row copy, or arbitrary budget increases.",
+    "Browser measurements use offline maps. Reopen uses the same engine and warm OS file cache.",
+    "RSS from /proc is Linux only. Summed RSS may count shared pages more than once.",
+    "GPU memory samples cover the Chromium GPU process, including browser overhead. Short peaks may be missed.",
   ],
 };
-let server, browser, page, monitor, forcedStop;
+let server, browser, page, monitor, forcedStop, gpuMonitor;
+let stage = "initial";
 const save = () =>
   writeJsonReport(path.join(out, "report.json"), report);
 const check = (name, evidence) => {
@@ -79,6 +82,73 @@ function processMemory(pid) {
   } catch {
     return null;
   }
+}
+// Sample out of process so counter reads do not pause the animation loop.
+async function monitorGpu(cdp) {
+  const gpu = (await cdp.send("SystemInfo.getProcessInfo")).processInfo
+    .find((p) => p.type.toLowerCase() === "gpu");
+  const pid = Number(gpu?.id);
+  assert(Number.isSafeInteger(pid) && pid > 0, "Missing browser GPU process");
+  const samples = [];
+  report.memory.gpu = { pid, samples };
+  const script = `
+    # Unrelated processes can exit mid-sample. Only accept valid counters for this PID.
+    Get-Counter -Counter '\\GPU Process Memory(*)\\Dedicated Usage','\\GPU Process Memory(*)\\Shared Usage' -SampleInterval 1 -Continuous -ErrorAction SilentlyContinue |
+      ForEach-Object {
+        $values = $_.CounterSamples | Where-Object { $_.InstanceName -like 'pid_${pid}_*' -and $_.Status -in 0,1 }
+        if (($values | Where-Object Path -Like '*dedicated usage') -and ($values | Where-Object Path -Like '*shared usage')) {
+          $dedicated = ($values | Where-Object Path -Like '*dedicated usage' | Measure-Object CookedValue -Sum).Sum
+          $shared = ($values | Where-Object Path -Like '*shared usage' | Measure-Object CookedValue -Sum).Sum
+          Write-Output "$([long]$dedicated),$([long]$shared)"
+        }
+      }`;
+  gpuMonitor = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
+    { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
+  createInterface({ input: gpuMonitor.stdout }).on("line", (line) => {
+    const [dedicatedBytes, sharedBytes] = line.split(",").map(Number);
+    if (Number.isFinite(dedicatedBytes) && Number.isFinite(sharedBytes))
+      samples.push({ stage, time: Date.now(), dedicatedBytes, sharedBytes });
+  });
+}
+
+async function measurePlayback() {
+  return page.evaluate(async () => {
+    const app = window.__chronoscope;
+    const command = (action, args = {}) => app.liveViewRequest("view_playback", { action, ...args });
+    await app.refresh(true, false);
+    await app.sceneIdle();
+    await command("configure", { increment_seconds: 86400, speed: 1, fade_amount: 50 });
+    const launch = performance.now();
+    await command("play");
+    const startLatencyMs = performance.now() - launch;
+    await new Promise(requestAnimationFrame);
+    const startedAt = Date.now();
+    const start = performance.now();
+    const initial = await command("status");
+    const frames = [];
+    const windows = new Set();
+    const remove = app.view.viewer.scene.postRender.addEventListener(() => {
+      frames.push(performance.now());
+      windows.add(app.snapshot.filter.start);
+    });
+    const graphics = app.graphicsStatus;
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+    remove();
+    const elapsedMs = performance.now() - start;
+    const endedAt = Date.now();
+    const final = await command("status");
+    await command("pause");
+    await app.filterIdle();
+    await app.sceneIdle();
+    const deltas = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
+    const percentile = (p) => deltas[Math.ceil(deltas.length * p) - 1];
+    return {
+      startLatencyMs, startedAt, endedAt, elapsedMs, graphics, initial, final,
+      frames: frames.length, framesPerSecond: frames.length * 1000 / elapsedMs,
+      medianMs: percentile(0.5), p95Ms: percentile(0.95), maxMs: deltas.at(-1),
+      distinctRenderedWindows: windows.size, visibleAfterPause: app.snapshot.visible,
+    };
+  });
 }
 try {
   save();
@@ -116,7 +186,7 @@ try {
     { stdio: ["ignore", "ignore", "pipe"] },
   );
   const url = await localServerUrl(server);
-  report.memory.rustPeakObservedRssBytes = 0;
+  report.memory.rustPeakObservedRssBytes = null;
   report.disk.minimumFreeBytes = free();
   monitor = setInterval(() => {
     const m = processMemory(server.pid);
@@ -158,8 +228,7 @@ try {
     api("import_commit", { import_id: preview.import_id }),
   );
   report.import = {
-    count: imported.count,
-    imported: imported.imported,
+    accepted: imported.accepted,
     rejected: imported.rejected,
   };
   const snapshot = await timed("exactSnapshot", () =>
@@ -253,6 +322,11 @@ try {
   report.memory.rustAfterImportAndQueries = processMemory(server.pid);
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1800, height: 1100 } });
+  const cdp = await browser.newBrowserCDPSession();
+  if (process.env.CHRONOSCOPE_SCALE_GPU_MEMORY === "1") {
+    assert.equal(process.platform, "win32", "GPU Process Memory counters require Windows");
+    await monitorGpu(cdp);
+  }
   page.setDefaultTimeout(120000);
   page.on("pageerror", (e) => report.errors.push(e.message));
   page.on("console", (m) => {
@@ -272,9 +346,9 @@ try {
     await page.evaluate(async () => {
       const c = window.__chronoscope;
       await c.view.ready;
-      c.view.onViewportChange = () => {};
       await c.refresh(true, false);
       c.view.fit();
+      await c.sceneIdle();
     });
     await page.waitForFunction(
       () =>
@@ -286,7 +360,10 @@ try {
       p = v.displayLayer.packet,
       scene = v.viewer.scene;
     scene.requestRender();
+    const gl = scene.canvas.getContext("webgl2");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
     return {
+      device: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null,
       count: window.__chronoscope.snapshot.count,
       visible: window.__chronoscope.snapshot.visible,
       defaultMode: v.display.mode,
@@ -312,6 +389,10 @@ try {
   assert(native.cesiumEntities < 4000);
   assert(native.representativeEvents <= 20000);
   assert(native.webgl2);
+  report.device = native.device;
+  report.softwareRenderer = native.device ? /swiftshader|llvmpipe|software|basic render|warp/i.test(native.device) : null;
+  if (process.env.CHRONOSCOPE_QA_HARDWARE === "1")
+    assert.equal(report.softwareRenderer, false, `Hardware rendering unconfirmed: ${native.device}`);
   check(
     "Actual default Cesium display uses bounded native collections, not a million Entities",
     native,
@@ -361,15 +442,60 @@ try {
     clusterChangedPixels: changed,
     coloredPixels: colored,
   });
-  const cdp = await browser.newBrowserCDPSession(),
-    processes = await cdp.send("SystemInfo.getProcessInfo");
+  stage = "save";
+  const workspace = path.join(dir, "scale.timescope");
+  const selectedIds = ["1", String(count)];
+  await api("select", { ids: selectedIds });
+  await timed("saveWorkspace", () => api("save", { path: workspace }));
+  report.disk.workspaceBytes = fs.statSync(workspace).size;
+  await api("select", { ids: [] });
+  const [lo, hi] = snapshot.time_bounds;
+  await api("filter", { filter: { start: lo, end: lo + (hi - lo) * 0.1 } });
+  stage = "playback";
+  report.playback = await timed("playbackWithSetupAndPause", measurePlayback);
+  const play = report.playback;
+  assert(play.initial.playing && play.final.playing && play.initial.time !== play.final.time);
+  assert(play.frames > 1 && play.distinctRenderedWindows > 1);
+  assert(play.visibleAfterPause > 0 && play.visibleAfterPause < count);
+  check("Cesium renders advancing playback windows over the imported dataset", play);
+
+  stage = "reopen";
+  await page.goto("about:blank");
+  await timed("reopenWorkspace", () => api("open", { path: workspace }));
+  const restored = await api("snapshot", { compact: true, selection_limit: 2 });
+  assert.equal(restored.count, count);
+  assert.equal(restored.visible, count);
+  assert.deepEqual(restored.selected, selectedIds);
+  await timed("reopenedDisplay", async () => {
+    await page.goto(url + "/#token=" + token);
+    await page.waitForFunction((rows) => {
+      const app = window.__chronoscope;
+      return app?.snapshot?.count === rows && !app.busy &&
+        app.view.displayLayer.packet?.count === rows && app.view.displayLayer.diagnostics.clusterPoints > 0;
+    }, count);
+    await page.evaluate(() => window.__chronoscope.sceneIdle());
+  });
+  check("Reopen restores all rows, original selection and clustered display", {
+    count: restored.count, selected: restored.selected, bytes: report.disk.workspaceBytes,
+  });
+  const processes = await cdp.send("SystemInfo.getProcessInfo");
+  if (gpuMonitor) {
+    const { pid, samples } = report.memory.gpu;
+    assert(processes.processInfo.some((p) => Number(p.id) === pid), "GPU process restarted");
+    const active = samples.filter((s) => s.time >= play.startedAt && s.time <= play.endedAt);
+    report.memory.gpu.playbackSamples = active.length;
+    assert(active.length >= 2 && active.some((s) => s.dedicatedBytes || s.sharedBytes),
+      "Playback GPU memory counters unavailable");
+    report.memory.gpu.peakPlaybackDedicatedBytes = Math.max(...active.map((s) => s.dedicatedBytes));
+    report.memory.gpu.peakPlaybackSharedBytes = Math.max(...active.map((s) => s.sharedBytes));
+  }
   report.memory.chromiumProcesses = processes.processInfo.map((p) => ({
     type: p.type,
     pid: Number(p.id),
     ...processMemory(Number(p.id)),
     cpuTimeSeconds: p.cpuTime,
   }));
-  report.memory.chromiumSummedRssBytes = report.memory.chromiumProcesses.reduce(
+  report.memory.chromiumSummedRssBytes = process.platform !== "linux" ? null : report.memory.chromiumProcesses.reduce(
     (n, p) => n + (p.rssBytes || 0),
     0,
   );
@@ -386,6 +512,7 @@ try {
     } catch {}
 } finally {
   clearInterval(monitor);
+  gpuMonitor?.kill();
   await browser?.close();
   if (server && server.exitCode === null) {
     server.kill("SIGTERM");
