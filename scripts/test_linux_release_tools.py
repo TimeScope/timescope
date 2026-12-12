@@ -86,6 +86,8 @@ class LinuxReleaseToolsTest(unittest.TestCase):
         cargo_home = Path(os.environ.get('CARGO_HOME', str(Path.home() / '.cargo')))
         crates = list((cargo_home / 'registry/src').glob('*/pkg-config-0.3.34/Cargo.toml'))
         if not cargo or not Path('/usr/bin/pkgconf').is_file() or not crates:
+            if os.environ.get('GITLAB_CI') and os.environ.get('TIMESCOPE_OFFLINE') == '1':
+                self.fail('The offline verification image must provide Cargo, pkgconf and the unpacked pkg-config crate')
             self.skipTest('Cargo, pkgconf and the locked pkg-config crate are required')
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); checkout = root / 'checkout'; checkout.mkdir()

@@ -122,6 +122,9 @@ def check(run, identity):
     SHARED.mkdir(exist_ok=True, parents=True)
     (SHARED / 'receipt.json').unlink(missing_ok=True)
     install_frontend(run)
+    # The Linux SDK test needs the unpacked pkg-config crate. A clean image
+    # contains only archives. Resolve the core graph offline before the tests.
+    run('cargo-inputs', ['cargo', 'tree', '--frozen', '-p', 'timescope', '--depth', '0'])
     checks = [*PYTHON, 'scripts/source_checks.py']
     run('source', [*checks, '--ci-profile', '--packaging', '--report', SHARED / 'source.json'])
     run('cli', ['cargo', 'build', '--profile', 'ci', '--frozen', '--timings',

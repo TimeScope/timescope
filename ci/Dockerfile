@@ -67,7 +67,7 @@ RUN npm --prefix /tmp/ui ci --offline --no-audit --no-fund && \
     rm -rf /tmp/ui /var/lib/apt/lists/*
 COPY --from=inputs /opt/timescope/inputs/chronoscope-dependency-sources.tar.xz /opt/timescope/inputs/
 ENV TIMESCOPE_OFFLINE=1
-ARG PRIME_AT
+ARG PRIME_AT=""
 RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
     if [ -n "$PRIME_AT" ]; then python3 -B /recipe/ci/prime.py check "$PRIME_AT"; fi
 
@@ -77,7 +77,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     libgl1 libegl1 libgles2 libdbus-1-dev dpkg-dev binutils && \
     pkg-config --modversion gtk+-3.0 webkit2gtk-4.1 && rm -rf /var/lib/apt/lists/*
 ENV TIMESCOPE_OFFLINE=1
-ARG PRIME_AT
+ARG PRIME_AT=""
 RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
     if [ -n "$PRIME_AT" ]; then python3 -B /recipe/ci/prime.py linux "$PRIME_AT"; fi
 
@@ -99,7 +99,7 @@ COPY --from=inputs /opt/timescope/inputs/common.json /opt/timescope/inputs/balan
 COPY --from=installer-sources /opt/timescope/inputs/windows.json /opt/timescope/inputs/chronoscope-windows-installer-sources.tar.xz /opt/timescope/inputs/
 RUN cargo clippy --version && makensis -VERSION && (command -v 7z || command -v 7zz)
 ENV TIMESCOPE_OFFLINE=1
-ARG PRIME_AT
+ARG PRIME_AT=""
 RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
     if [ -n "$PRIME_AT" ]; then python3 -B /recipe/ci/prime.py windows "$PRIME_AT"; fi
 WORKDIR /work
