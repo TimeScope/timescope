@@ -26,7 +26,7 @@ export function browserOptions(
     env.CHRONOSCOPE_CHROMIUM ||
     (platform === "darwin"
       ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-      : platform === "win32"
+      : platform === "win32" || env.PLAYWRIGHT_BROWSERS_PATH
         ? undefined
         : "/usr/bin/chromium");
   return {

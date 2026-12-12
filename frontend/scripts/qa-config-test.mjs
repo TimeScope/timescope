@@ -4,6 +4,14 @@ import path from "node:path";
 import { browserOptions, runPaths } from "./qa-config.mjs";
 import { blockExternalRequests, useOfflineMaps } from "./workspace-qa-helpers.mjs";
 
+test("Linux can use the image's Playwright browser or an explicit executable", () => {
+  const env = { PLAYWRIGHT_BROWSERS_PATH: "/opt/timescope/browsers" };
+  assert.equal(browserOptions(env, "linux").executablePath, undefined);
+  assert.equal(browserOptions({}, "linux").executablePath, "/usr/bin/chromium");
+  env.CHRONOSCOPE_CHROMIUM = "/custom/chrome";
+  assert.equal(browserOptions(env, "linux").executablePath, "/custom/chrome");
+});
+
 test("One platform policy chooses Metal on Mac and explicit software rendering elsewhere", () => {
   assert(browserOptions({}, "darwin").args.includes("--use-angle=metal"));
   assert.equal(browserOptions({}, "darwin").headless, true);
