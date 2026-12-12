@@ -86,10 +86,12 @@ build when the path remapping flags no longer match.
 3. Allow GitLab checkout, local artifact/cache transfer and private registry
    pulls. Deny external egress. Keep loopback available for the local application
    and test fixtures. No Docker daemon or privileged container is needed inside a job.
-4. Size GitLab's artifact limit for the source and package archives. Start with
-   512 MiB per job and review actual sizes. The bounded dependency cache uses
-   at most 2 GiB per job. It is disposable. The pinned images contain the required
-   inputs even when the runner has no cache.
+4. Start with a GitLab artifact limit of 1 GiB per job. The sources job alone
+   produced about 733 MiB of dependency archives and 85 MiB of application
+   source with these lockfiles. Recheck the combined size when updating them.
+   The separate compiled dependency cache uses at most 2 GiB per job. It is
+   disposable. The pinned images contain the required inputs even when the
+   runner has no cache.
 
 ## Verification and timing
 
