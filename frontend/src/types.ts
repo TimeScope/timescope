@@ -140,6 +140,12 @@ function packetBytes(encoded: string): Uint8Array {
 }
 
 export function decode(p: Packed): Point[] {
+  return decodePacket(p).points;
+}
+
+// Build the playback lookup while checking uniqueness. The caller only
+// receives it once all rows, symbols and marker references are valid.
+export function decodePacket(p: Packed) {
   const invalid = () => {
     throw new Error("Invalid render packet; previous scene retained");
   };
@@ -155,17 +161,6 @@ export function decode(p: Packed): Point[] {
     typeof p.data !== "string"
   )
     return invalid();
-  const ids = new Set<string>();
-  for (const id of p.ids) {
-    if (
-      typeof id !== "string" ||
-      !/^(0|[1-9][0-9]{0,19})$/.test(id) ||
-      (id.length === 20 && id > "18446744073709551615") ||
-      ids.has(id)
-    )
-      return invalid();
-    ids.add(id);
-  }
   const expected = p.ids.length * p.stride,
     padding = p.data.endsWith("==") ? 2 : p.data.endsWith("=") ? 1 : 0;
   if (
@@ -185,9 +180,8 @@ export function decode(p: Packed): Point[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     inferred = new Set(p.inferred_ids || []),
     centers = new Set(p.shape_center_ids || []);
-  for (const id of centers) if (!ids.has(id)) return invalid();
-  for (const id of inferred) if (!ids.has(id)) return invalid();
-  const result: Point[] = [];
+  const byId = new Map<string, Point>();
+  const points = new Array<Point>(p.ids.length);
   let symbols: Uint8Array | undefined;
   if (p.symbols != null) {
     try {
@@ -199,6 +193,14 @@ export function decode(p: Packed): Point[] {
     if (symbols.length !== p.ids.length * 4) return invalid();
   }
   for (let i = 0; i < p.ids.length; i++) {
+    const id = p.ids[i];
+    if (
+      typeof id !== "string" ||
+      !/^(0|[1-9][0-9]{0,19})$/.test(id) ||
+      (id.length === 20 && id > "18446744073709551615") ||
+      byId.has(id)
+    )
+      return invalid();
     const o = i * p.stride,
       lon = view.getFloat64(o, true),
       lat = view.getFloat64(o + 8, true),
@@ -248,20 +250,24 @@ export function decode(p: Packed): Point[] {
         (symbols[i * 4 + 3] << 24)) >>> 0
       : 0;
     if (symbol && ((symbol >>> 24) < 1 || (symbol >>> 24) > 3)) return invalid();
-    result.push({
-      ...(symbol ? { symbol } : {}),
-      ...(altitude ? { altitude } : {}),
-      id: p.ids[i],
-      inferred: inferred.has(p.ids[i]),
-      shapeCenter: centers.has(p.ids[i]),
+    const point: Point = {
+      id,
+      inferred: inferred.size > 0 && inferred.has(id),
+      shapeCenter: centers.size > 0 && centers.has(id),
       lon,
       lat,
       time: epoch,
       entity,
       value,
-    });
+    };
+    if (symbol) point.symbol = symbol;
+    if (altitude) point.altitude = altitude;
+    points[i] = point;
+    byId.set(id, point);
   }
-  return result;
+  for (const id of centers) if (!byId.has(id)) return invalid();
+  for (const id of inferred) if (!byId.has(id)) return invalid();
+  return { points, byId };
 }
 export function time(t: number) {
   if (!Number.isFinite(t)) return "Invalid time";

@@ -33,15 +33,20 @@ function pickRadius(g: PointPrimitive, pixelRatio: number) {
 // First ring of Cesium's center-out pick in drawing-buffer coordinates, Y down.
 const ring = [[0, 0], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 
+// Time and distant globe use logarithmic depth. Guard the absolute
+// position error as well as depth precision at planetary distances.
+const depthGuard = (depth: number) => Math.max(40, depth * 0.000012);
+const wideMargin = 0.03;
+
 function mayCover(stem: Stem, x: number, y: number, depth: number) {
   const limit = depth * 1.00005;
   if (stem.depth > limit) return false;
   const { dx, dy } = stem;
   const u = x - stem.x, v = y - stem.y;
   const length2 = dx * dx + dy * dy;
-  // Include the endpoints and allow extra space around a one-pixel line.
+  // Half a pixel diagonal plus the projection guard, including endpoints.
   const t = length2 ? Math.max(0, Math.min(1, (u * dx + v * dy) / length2)) : 0;
-  if ((u - t * dx) ** 2 + (v - t * dy) ** 2 > 0.8 ** 2) return false;
+  if ((u - t * dx) ** 2 + (v - t * dy) ** 2 > 0.75 ** 2) return false;
   // Depth along a projected line is perspective-correct. Use the nearest
   // possible fragment over a full pixel toward the top of the stem.
   if (t === 0) return true;
@@ -76,7 +81,7 @@ function timeEvent(
       if (g.color.alpha !== 1 || g.outlineColor.alpha !== 1 || circles.length >= 128) return;
       circles.push({ id: p.id, x, y, depth, radius });
     }
-    if (!time.stems) continue;
+    if (!time.stems || p.inferred) continue;
     const ground = w + m[3] * time.base;
     const gx = (1 + (u + m[0] * time.base) / ground) * width * 0.5 - cx;
     const gy = (1 - (v + m[1] * time.base) / ground) * height * 0.5 - cy;
@@ -91,13 +96,10 @@ function timeEvent(
   for (const [x, y] of ring) {
     let front: Circle | undefined;
     for (const c of circles) {
+      if (front && c.depth - front.depth > depthGuard(front.depth)) break;
       const d2 = (c.x - x) ** 2 + (c.y - y) ** 2;
-      if (d2 > (c.radius + 0.08) ** 2) continue;
-      if (front) {
-        if (c.depth <= front.depth * 1.00005) return;
-        break;
-      }
-      if (d2 >= (c.radius - 0.08) ** 2) return;
+      if (d2 > (c.radius + wideMargin) ** 2) continue;
+      if (front || d2 >= (c.radius - wideMargin) ** 2) return;
       front = c;
     }
     // Stems have no ID, but they can mask the pixel. Only accept an ID
@@ -124,7 +126,7 @@ export function centerEvent(
   if (projection.time) return timeEvent(cx, cy, glyphs, points, projection, projection.time);
   // In distant views meters of world-space rounding project to less than
   // a few hundredths of a pixel. Keep the wider guard for close zooms.
-  const margin = projection.wide ? 0.03 : 0.15;
+  const margin = projection.wide ? wideMargin : 0.15;
   let winner: string | undefined, rim: string | undefined;
   let nearest = Infinity, second = Infinity;
   let uncertain = false;
@@ -177,6 +179,6 @@ export function centerEvent(
     } else second = Math.min(second, depth);
   }
   if (map) return uncertain ? undefined : rim ?? winner;
-  const separation = projection.wide ? Math.max(40, nearest * 0.000012) : nearest * 0.00025;
+  const separation = projection.wide ? depthGuard(nearest) : nearest * 0.00025;
   if (second - nearest > separation) return winner;
 }

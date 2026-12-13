@@ -74,6 +74,7 @@ import { mapLayers, layerVisible, MapStack } from "./map-stack";
 import { nativeWmtsLevel, nativeWmtsTileLimit } from "./wmts-native-tiles";
 import {
   decode,
+  decodePacket,
   escape as esc,
   time,
   displayTime,
@@ -925,7 +926,8 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   });
   if (!model || !current()) return;
   // Validate the complete point payload before publishing any new UI state.
-  const decoded = model.render ? decode(model.render) : null;
+  const packet = model.render ? decodePacket(model.render) : null;
+  const decoded = packet?.points ?? null;
   const s = model.snapshot as Snapshot;
   const stamp=JSON.stringify([model.stamp?.store_id,model.stamp?.data_revision]);
   if (
@@ -936,8 +938,8 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   if (view.smoothPlaybackActive && !canonical && (residentIdentity !== playbackIdentity(s) || residentDataIdentity!==stamp || s.selection_limited || (residentPurpose==="navigation" && (mode==="space-time" || (mode==="globe" && view.globeTime && !timeScrubbing && !view.playback)) && residentTimeFilter!==JSON.stringify([s.filter.start,s.filter.end])) || (view.smoothHeatmapActive && s.selected_count>0))) {
     return runRefresh(true, resources,true);
   }
-  if (view.playback && decoded && model.display?.aggregated && !canonical) {
-    await view.prepareClusterTrails(decoded, current);
+  if (view.playback && packet && model.display?.aggregated && !canonical) {
+    await view.prepareClusterTrails(packet, current);
     if (!current()) return;
   }
   // The store's unselected sidebar counts are keyed by data revision and

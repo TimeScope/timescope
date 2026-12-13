@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { loadModule } from "./test-modules.mjs";
-const { decode, time } = await loadModule("types");
+const { decode, decodePacket, time } = await loadModule("types");
 function packet(n) {
   const bytes = Buffer.alloc(n * 32),
     view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -30,6 +30,18 @@ for (const n of [0, 100, 20000, 100000]) {
     assert.equal(rows[0].time, -60);
     assert.equal(rows[n - 1].lat, 43);
   }
+}
+{
+  const p = packet(3);
+  p.ids[1] = "18446744073709551615";
+  p.inferred_ids = [p.ids[1]];
+  p.shape_center_ids = [p.ids[2]];
+  const { points, byId } = decodePacket(p);
+  assert.equal(byId.size, points.length);
+  for (const point of points) assert.equal(byId.get(point.id), point);
+  assert.equal(byId.get(p.ids[1]).inferred, true);
+  assert.equal(byId.get(p.ids[2]).shapeCenter, true);
+  assert.throws(() => decodePacket({ ...p, shape_center_ids: ["42"] }), /Invalid render packet/);
 }
 // Compare both paths even on Node versions that lack the native decoder.
 {

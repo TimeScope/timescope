@@ -64,9 +64,9 @@ function harness(readyAfter = Infinity, pages = 1, frameMs = 16) {
   };
   return {
     draw,
-    stageWork() {
-      target.preparationMs = 4;
-      target.pending = (function* () { now += 2; yield; })();
+    stageWork(constructorMs = 4, chunkMs = 2) {
+      target.preparationMs = constructorMs;
+      target.pending = (function* () { now += chunkMs; yield; })();
     },
     run: (accept = () => true) =>
       target.prepare(accept, () => {
@@ -98,6 +98,17 @@ test("the constructor shares the first slice and cancellation stops uploads at t
   assert.equal(h.pending(), 0);
   assert.deepEqual(h.submitted, []);
   assert.equal(h.elapsed(), 2 + 16);
+});
+
+test("the first paint can interrupt a short first slice before uploads begin", async () => {
+  const h = harness(1);
+  h.stageWork(0.75, 0.5);
+  const pending = h.run();
+  assert.deepEqual(h.submitted, []);
+  h.draw();
+  assert.equal(await pending, true);
+  assert.deepEqual(h.submitted, [0]);
+  assert.equal(h.pending(), 0);
 });
 
 test("a missing initial draw yields for at most 40 ms before preparing the uploads", async () => {

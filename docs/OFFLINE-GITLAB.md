@@ -13,9 +13,9 @@ connected environment.
 From a clean checkout with Docker BuildKit, prepare and export one image.
 Skip this step if you already have a matching full `windows` image.
 Both Windows image targets require the pinned renderer package. Build
-[Cesium-Renderer-WebGPU](https://github.com/dev1837457/Cesium-Renderer-WebGPU/tree/0bb9b870cd4d7da789bc94382342b3bb51ebd57a)
+[Cesium-Renderer-WebGPU](https://github.com/dev1837457/Cesium-Renderer-WebGPU/tree/f89ec4b7f02762d47b839926f051c3f1e1be538c)
 at that revision with `npm ci` and `npm run pack-webgpu`. Place the
-`1.148.1-webgpu.b78da0a1dfd88` tarball from `Build/WebGPU` at
+`1.148.1-webgpu.ba1f7b99bf70d` tarball from `Build/WebGPU` at
 `.qa/cesium-renderer-webgpu.tgz` in the TimeScope checkout. Keep the approved
 archive for rebuilds. The quick image recipe and job verify the SHA-256 in
 `scripts/ci_inputs.py`. A different digest requires a reviewed package update.

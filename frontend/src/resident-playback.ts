@@ -90,12 +90,16 @@ export class ResidentPlayback {
     if (
       !options.curvedTracks &&
       (east - west > 120 || west < -170 || east > 170)
-    )
-      throw Error("Resident preview currently requires a regional dataset");
+    ) {
+      // The staged player can split global tracks. A synchronous preview
+      // must stay small. Reuse the same scan that bounded the time span.
+      if (!incremental) throw Error("Resident preview currently requires a regional dataset");
+      this.options = { ...options, curvedTracks: true };
+    }
     this.epoch = first;
     this.span = Math.max(1, last - first);
     this.pointCount = points.length;
-    this.pending = this.construct(points, position, color, options);
+    this.pending = this.construct(points, position, color, this.options);
     if (!incremental) {
       try {
         for (const _ of this.pending) { /* small synchronous overlays */ }
@@ -233,8 +237,9 @@ export class ResidentPlayback {
       const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
       if (!alive()) return false;
       let firstSlice = true;
-      // The constructor and the first CPU slice share the same input budget.
-      let deadline = started + Math.max(0, 6 - this.preparationMs);
+      // Leave room for the first paint after Play, including time already
+      // spent scanning the pool. Subsequent slices use the full CPU budget.
+      let deadline = started + Math.max(0, 1 - this.preparationMs);
       while (!this.pending.next().done) {
         if (performance.now() < deadline) continue;
         // Priority continuations can starve rendering. Give the frame already

@@ -65,7 +65,7 @@ import {
   type DisplayBin,
   type DisplayCell,
 } from "./display-options";
-import { trailEdges } from "./display-math";
+import { orderedTrails, trailEdges } from "./display-math";
 import { timeElevationFraction } from "./time-axis";
 import { groundWindow, spaceTimePadding } from "./space-time-frame";
 import { flatLineGeometry } from "./flat-lines";
@@ -186,10 +186,6 @@ interface ClusterTrails {
   edges: [number, number][];
   byId: Map<string, Point>;
   current: () => boolean;
-}
-
-function byTrack(a: Point, b: Point) {
-  return a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id);
 }
 
 // Give the current frame a chance to reach the screen between CPU stages.
@@ -431,8 +427,14 @@ export class SpaceTimeView {
     const preparation = ++this.residentPreparation;
     const valid = () =>
       preparation === this.residentPreparation && !this.disposed && accept();
-    await this.resources.prepareAltitude(points);
-    const drawable = points.filter((p) => this.altitudeVisible(p));
+    // The playback pool is read-only. Plain Time and map views can use it
+    // directly, including when the source contains unused EGM96 heights.
+    let drawable = points;
+    if (this.physicalAltitude) {
+      await this.resources.prepareAltitude(points);
+      if (!valid()) return false;
+      drawable = points.filter((p) => this.altitudeVisible(p));
+    }
     if (!drawable.length) return false;
     const samples =
       this.terrain && this.mode !== "map"
@@ -481,8 +483,6 @@ export class SpaceTimeView {
                 ? timeElevationFraction(p.time, frame[0], frame[1]) * timeHeight
                 : 0),
           );
-    const west = drawable.reduce((n, p) => Math.min(n, p.lon), Infinity),
-      east = drawable.reduce((n, p) => Math.max(n, p.lon), -Infinity);
     // Compute prepared positions in the target Time frame without publishing
     // that frame while the old drawing is still visible or preparation cancels.
     const candidate = new ResidentPlayback(
@@ -508,12 +508,7 @@ export class SpaceTimeView {
           (this.theme === "light" ? 0.4 : 0.15) * this.display.trail_opacity,
         groundTracks: this.display.show_trails ? ground : undefined,
         trailOpacity: this.display.trail_opacity,
-        curvedTracks:
-          !!this.terrain ||
-          this.physicalAltitude ||
-          east - west > 120 ||
-          west < -170 ||
-          east > 170,
+        curvedTracks: !!this.terrain || this.physicalAltitude,
         maximumStep: this.terrain ? 1000 : 200000,
       },
       true,
@@ -1334,7 +1329,10 @@ export class SpaceTimeView {
   // Stage an aggregate packet without changing the visible scene or filter.
   // The array itself is the key so obsolete packets cannot install a plan for
   // another sample. All other views keep the ordinary synchronous path.
-  async prepareClusterTrails(points: Point[], accept: () => boolean) {
+  async prepareClusterTrails(
+    { points, byId }: { points: Point[]; byId: Map<string, Point> },
+    accept: () => boolean,
+  ) {
     if (this.mode !== "map" || !this.displayLayer.replacesEvents || this.physicalAltitude ||
         points.length < 10000 || points.length > 100000 || this.selected.size ||
         !(this.display.show_tracks || this.display.show_trails) ||
@@ -1342,9 +1340,7 @@ export class SpaceTimeView {
     await nextPlaybackFrame();
     if (!accept() || this.disposed || !this.playback || this.mode !== "map") return;
     const started = performance.now();
-    const byId = new Map<string, Point>();
-    for (const p of points) byId.set(p.id, p);
-    const sorted = points.slice().sort(byTrack);
+    const sorted = orderedTrails(points);
     // A quick sort at the default marker budget leaves time for geometry.
     // Keep a separate frame for larger packets and slower devices.
     if (points.length > 20000 || performance.now() - started >= 4)
@@ -1646,7 +1642,7 @@ export class SpaceTimeView {
     // if a pick needs individual evidence or the next packet leaves clusters.
     this.markersDeferred = this.mode === "map" &&
       this.displayLayer.replacesEvents && !this.selected.size &&
-      !renderPoints.some(p => p.inferred);
+      (!!prepared || !renderPoints.some(p => p.inferred));
     if (previous && this.playbackFade && !this.markersDeferred)
       for (const p of renderPoints)
         if (!previous.has(p.id)) this.incomingAt.set(p.id, now);
@@ -2008,9 +2004,14 @@ export class SpaceTimeView {
     }
     // Engine refreshes often publish the same selection. Preserve native GPU
     // resources unless their evidence, style or summary representation changed.
+    // A highlighted hex already conveys selection. Outlines for its hidden
+    // members can intercept the next cell pick, even after a time filter.
+    const cellOnly = !this.display.show_points && this.mode === "map" &&
+      this.displayLayer.replacesEvents && !!this.displayLayer.packet?.bins[0]?.cell.hex_id;
     const renderKey = JSON.stringify([
       this.generation,
       ids,
+      cellOnly,
       this.display.show_points,
       this.display.point_scale,
       this.display.show_trails,
@@ -2069,7 +2070,7 @@ export class SpaceTimeView {
     }
     // Preserve the former packet-order overlay/pick ties while looking up only
     // selected glyphs. Selection request order must not change coincident picks.
-    const selectedIds = [...this.selected].filter((id) =>
+    const selectedIds = cellOnly ? [] : [...this.selected].filter((id) =>
       this.glyphById.has(id),
     );
     selectedIds.sort(
@@ -2327,8 +2328,7 @@ export class SpaceTimeView {
     if (!streams.length) return;
     const ordered = priorOrder?.length === previous.size && priorOrder.every(p => previous.get(p.id) === p)
       ? priorOrder
-      : [...previous.values()].sort((a, b) =>
-          a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id));
+      : orderedTrails([...previous.values()]);
     const sorted = ordered.slice(0, this.resourceLimits.fadeSegments);
     // Reuse the exact visible simplification when fading the same full sample.
     const edges = priorEdges && ordered === priorOrder && sorted.length === ordered.length
@@ -2988,7 +2988,7 @@ export class SpaceTimeView {
     // entity/time/ID ordering is invariant until the event generation changes.
     if (this.trailOrderGeneration !== this.generation) {
       const orderingStart = performance.now();
-      this.trailOrder = prepared?.sorted ?? [...this.renderPoints].sort(byTrack);
+      this.trailOrder = prepared?.sorted ?? orderedTrails(this.renderPoints);
       if (this.trailOrder.length > 100000) this.trailOrder.length = 100000;
       this.trailOrderGeneration = this.generation;
       this.trailSorts++;
@@ -2996,10 +2996,9 @@ export class SpaceTimeView {
     }
     const sorted = this.trailOrder;
     if (this.renderPoints.length > 100000) this.trailsLimited = true;
-    this.trailInputEdges = Math.max(
-      0,
-      sorted.length - new Set(sorted.map((p) => p.entity)).size,
-    );
+    // Equal entities are adjacent in track order.
+    for (let i = 1; i < sorted.length; i++)
+      if (sorted[i - 1].entity === sorted[i].entity) this.trailInputEdges++;
     const projectionStart = performance.now();
     const edges = prepared?.edges ?? trailEdges(
       sorted,

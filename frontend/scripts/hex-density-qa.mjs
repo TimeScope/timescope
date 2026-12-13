@@ -157,6 +157,13 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     await page.evaluate(() => window.__chronoscope.sceneIdle());
   }
   await setTimeWindow(false, firstCount);
+  // Some cells have a member's selection ring exactly over their center.
+  // Check all hidden members even when the first eligible cell varies.
+  assert.equal(
+    await page.evaluate(() => window.__chronoscope.view.selections.length),
+    0,
+    "Hidden points must leave the highlighted cell pickable",
+  );
   const { bin: filtered } = await waitForPick(page, async ({ x, y }) => {
     const view = window.__chronoscope.view;
     const rect = view.viewer.canvas.getBoundingClientRect();

@@ -70,12 +70,13 @@ function timePick(rows, stems = true, options = {}) {
   m[0] = m[4] = m[9] = 1;
   m[3] = -1;
   m[12] = -2;
-  m[15] = 200002;
+  const distance = options.distance ?? 200000;
+  m[15] = distance + 2;
   const time = { base: 2, metersPerDegree: 10000, elevation: t => t, minDepth: 100000, stems, ...options };
-  const points = rows.map(({ dx = 0, dy = 0, height = 20000 }, i) => {
-    const scale = (200000 - height) / 50.5;
+  const points = rows.map(({ dx = 0, dy = 0, height = 20000, inferred = false }, i) => {
+    const scale = (distance - height) / 50.5;
     return {
-      id: String(i), time: height,
+      id: String(i), time: height, inferred,
       lon: (dx * scale - height) / 10000, lat: -dy * scale / 10000,
     };
   });
@@ -100,6 +101,16 @@ test("Time defers a blocked center when the neighboring pixel could select a dif
   // covering either pixel. A marker alone to the left leaves the center clear.
   assert.equal(timePick([{ dx: -6 }]), "0");
   assert.equal(timePick([{ dx: -6 }, { dx: 10, height: 70000 }]), undefined);
+});
+
+test("Time resolves separated markers but keeps close depths and silhouette edges on the GPU", () => {
+  const far = { distance: 6000000 };
+  assert.equal(timePick([{}, { height: 20100 }], false, far), "1");
+  assert.equal(timePick([{}, { height: 20060 }], false, far), undefined);
+  assert.equal(timePick([{ dx: 6.48 }], false), undefined);
+  assert.equal(timePick([{ dx: 6.44 }], false), "0");
+  // Inferred events have no stem in the rendered scene.
+  assert.equal(timePick([{ dx: -6 }, { dx: 10, height: 70000, inferred: true }]), "0");
 });
 
 test("Time rejects depth ties, subpixel boundaries and unsupported positions", () => {

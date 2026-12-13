@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { loadModule } from "./test-modules.mjs";
-const { triangularBlur, heatColor, trailEdges } = await loadModule("display-math");
+const { triangularBlur, heatColor, orderedTrails, trailEdges } = await loadModule("display-math");
 // Independent direct 2-D convolution, including rectangular bandwidth and edges.
 for (const [w, h, rx, ry] of [
   [9, 7, 2, 3],
@@ -36,6 +36,24 @@ const points = Array.from({ length: 10000 }, (_, i) => ({
   time: i * 60,
   lon: i / 100000,
 }));
+// Include interleaved tracks, unsorted epochs, same-time string IDs, a
+// sparse entity dictionary, and both sides of the linear grouping cutoff.
+for (const n of [0, 1023, 1024, 20000]) {
+  const rows = Array.from({ length: n }, (_, i) => ({
+    id: String(10000000000000000000n + BigInt(i)), entity: i % 83, time: i, lon: 0,
+  }));
+  for (const mode of ["time", "ties", "shuffled", "sparse"]) {
+    if (mode === "ties") rows.reverse().forEach(p => p.time = 3);
+    if (mode === "shuffled") rows.forEach((p, i) => p.time = (i * 13679) % 121);
+    if (mode === "sparse" && n) rows[0].entity = 99999;
+    const copy = rows.slice();
+    const ordered = orderedTrails(rows);
+    const expected = copy.slice().sort((a, b) => a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id));
+    assert(ordered.every((p, i) => p === expected[i]));
+    assert.equal(ordered.length, expected.length);
+    assert(rows.every((p, i) => p === copy[i]));
+  }
+}
 const projection = (i) => [i, 0, 0];
 assert.deepEqual(trailEdges(points, projection, new Set(), 2, 180), [
   [0, 9999],

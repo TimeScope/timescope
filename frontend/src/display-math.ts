@@ -83,6 +83,36 @@ export interface TrailPoint {
   lon: number;
   inferred?: boolean;
 }
+function byTrack(a: TrailPoint, b: TrailPoint) {
+  return a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id);
+}
+
+/** A time-ordered packet may interleave many tracks. Group by the compact
+ * entity index in linear time, then check time and ID order within each run.
+ * Sparse indexes and out-of-order samples retain the canonical comparator. */
+export function orderedTrails<T extends TrailPoint>(points: readonly T[]): T[] {
+  if (points.length < 1024) return points.slice().sort(byTrack);
+  const offsets = new Uint32Array(points.length);
+  let max = 0;
+  for (const { entity } of points) {
+    if (!Number.isInteger(entity) || entity < 0 || entity >= offsets.length)
+      return points.slice().sort(byTrack);
+    offsets[entity]++;
+    max = Math.max(entity, max);
+  }
+  let next = 0;
+  for (let i = 0; i <= max; i++) {
+    const count = offsets[i];
+    offsets[i] = next;
+    next += count;
+  }
+  const result = new Array<T>(points.length);
+  for (const p of points) result[offsets[p.entity]++] = p;
+  for (let i = 1; i < result.length; i++)
+    if (byTrack(result[i - 1], result[i]) > 0) return result.sort(byTrack);
+  return result;
+}
+
 /** Iterative Douglas–Peucker in displayed pixels, with protected evidence/gaps. */
 export function trailEdges(
   points: TrailPoint[],
@@ -96,25 +126,33 @@ export function trailEdges(
   const edges: [number, number][] = [];
   const coordinates = new Array<[number, number, number]>(points.length);
   const pixel = (i: number) => coordinates[i] ??= project(i);
+  // Runs are disjoint and their anchors are already in order. Share a
+  // bitmap and an interval stack across the packet, including short runs.
+  const keep = new Uint8Array(points.length);
+  const stack: number[] = [];
   const split = (a: number, b: number) => {
-    const keep = new Set<number>([a, b]);
-    for (let i = a + 1; i < b; i++)
-      if (selected.has(points[i].id) || points[i].inferred) keep.add(i);
-    const anchors = [...keep].sort((x, y) => x - y),
-      stack = anchors.slice(1).map((b, i) => [anchors[i], b]);
+    let anchor = a;
+    for (let i = a + 1; i < b; i++) {
+      if (!points[i].inferred && (!selected.size || !selected.has(points[i].id))) continue;
+      keep[i] = 1;
+      stack.push(anchor, i);
+      anchor = i;
+    }
+    keep[b] = 1;
+    stack.push(anchor, b);
     let work = 0,
       visits = 0;
     while (stack.length) {
-      const [first, last] = stack.pop()!;
+      const last = stack.pop()!, first = stack.pop()!;
       if (last - first < 2) continue;
       if (++work > (b - a + 1) * 16) {
-        for (let i = first; i <= last; i++) keep.add(i);
+        keep.fill(1, first, last + 1);
         continue;
       }
       const [ax, ay, az] = pixel(first),
         [bx, by, bz] = pixel(last);
       if (az < -1 || az > 1 || bz < -1 || bz > 1 || tolerance === 0) {
-        for (let i = first; i <= last; i++) keep.add(i);
+        keep.fill(1, first, last + 1);
         continue;
       }
       const dx = bx - ax,
@@ -124,7 +162,7 @@ export function trailEdges(
         index = -1;
       for (let i = first + 1; i < last; i++) {
         if (++visits > (b - a + 1) * 64) {
-          for (let j = first; j <= last; j++) keep.add(j);
+          keep.fill(1, first, last + 1);
           index = -1;
           break;
         }
@@ -143,13 +181,16 @@ export function trailEdges(
         }
       }
       if (index >= 0) {
-        keep.add(index);
-        stack.push([first, index], [index, last]);
+        keep[index] = 1;
+        stack.push(first, index, index, last);
       }
     }
-    const indices = [...keep].sort((x, y) => x - y);
-    for (let i = 1; i < indices.length; i++)
-      edges.push([indices[i - 1], indices[i]]);
+    let previous = a;
+    for (let i = a + 1; i <= b; i++) {
+      if (!keep[i]) continue;
+      edges.push([previous, i]);
+      previous = i;
+    }
   };
   let start = 0;
   for (let i = 1; i <= points.length; i++) {

@@ -193,6 +193,7 @@ function harness() {
     entityColor: () => "#123456",
     toast: (error) => errors.push(String(error)),
     decode: (packet) => packet.points,
+    decodePacket: (packet) => packet,
     call: async () => {
       throw Error("unexpected direct Engine call");
     },
@@ -899,7 +900,7 @@ test("cluster preparation only combines cheap default-budget stages and drops su
   const context = vm.createContext({
     performance: { now: () => elapsed },
     nextPlaybackFrame: async () => { frames++; },
-    byTrack: (a, b) => a.time - b.time,
+    orderedTrails: points => points.slice().sort((a, b) => a.time - b.time),
     trailEdges: () => { edges++; return []; },
   });
   vm.runInContext(transpile(`class Actual { ${classicMethod("prepareClusterTrails")} };
@@ -915,16 +916,18 @@ test("cluster preparation only combines cheap default-budget stages and drops su
     points[0].id = "18446744073709551615";
     let clock = 0;
     context.performance.now = () => (clock++ ? cost : 0);
-    await view.prepareClusterTrails(points, () => true);
+    const byId = new Map(points.map(p => [p.id, p]));
+    await view.prepareClusterTrails({ points, byId }, () => true);
     const plan = view.clusterTrails.get(points);
     assert.equal(frames, expectedFrames);
+    assert.equal(plan.byId, byId);
     assert.equal(plan.byId.size, count);
     assert.equal(plan.byId.get("18446744073709551615"), points[0]);
     assert.equal(plan.sorted.at(-1), points[0]);
     frames = 0;
     const stale = points.slice();
     let checks = 0;
-    await view.prepareClusterTrails(stale, () => ++checks < 2);
+    await view.prepareClusterTrails({ points: stale, byId }, () => ++checks < 2);
     assert(!view.clusterTrails.has(stale));
   }
   assert.equal(edges, 3);
