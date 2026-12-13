@@ -3162,10 +3162,10 @@ export class SpaceTimeView {
       this.host.clientHeight / 2,
     );
     const picked = (
-      // Without terrain, use the exact WGS84 surface rather than a coarse
-      // rendered globe triangle. Its tiny normal error destabilizes headings
-      // when looking straight down, especially near the poles.
-      (this.mode === "globe" && !this.terrain
+      // In a flat space-time view use the exact projection plane. A pick on
+      // a rendered tile can shift the orbit radius as tiles refine. On the
+      // globe, the exact WGS84 surface also keeps polar headings stable.
+      ((this.mode === "globe" || this.mode === "space-time") && !this.terrain
         ? this.camera.pickEllipsoid(pixel, Ellipsoid.WGS84)
         : this.groundAt(pixel))
     );
