@@ -303,6 +303,26 @@ const bounded = (promise) =>
     }),
   ]);
 
+test("pause can discard a moving snapshot before decoding or publishing it", async () => {
+  const h = harness(), c = h.context;
+  const previous = c.snapshot;
+  const preview = new AbortController();
+  const original = c.view.requestSnapshot;
+  c.view.requestSnapshot = async (_args, _intent, signal) => {
+    assert.equal(signal, preview.signal);
+    preview.abort();
+    // A native read can still complete after cancellation.
+    return { get render() { throw Error("decoded an obsolete preview"); } };
+  };
+  await h.refresh(true, false, false, preview.signal);
+  assert.equal(h.publications.length, 0);
+  assert.equal(c.snapshot, previous);
+  c.view.requestSnapshot = original;
+  await h.refresh();
+  assert.equal(h.publications.length, 1);
+  await bounded(h.idle());
+});
+
 test("actual initial refresh publishes one complete application and never aliases the offered model", async () => {
   const h = harness(),
     original = model();
@@ -931,6 +951,17 @@ test("cluster preparation only combines cheap default-budget stages and drops su
     assert(!view.clusterTrails.has(stale));
   }
   assert.equal(edges, 3);
+  view.playback = false;
+  frames = 0;
+  const points = Array.from({ length: 10000 }, (_, i) => ({ id: String(i), time: i }));
+  const byId = new Map(points.map(p => [p.id, p]));
+  await view.prepareClusterTrails({ points, byId }, () => true, true);
+  assert.equal(frames, 0);
+  const paused = view.clusterTrails.get(points);
+  assert.equal(paused.byId, byId);
+  assert.equal(paused.current(), true);
+  view.playback = true;
+  assert.equal(paused.current(), false);
 });
 test("Play reuses an in-flight navigation decode without uploading the cropped frame", async () => {
   const decodeGate = deferred(), uploads = [];
@@ -1000,7 +1031,7 @@ test("clock previews once per frame and pause submits the latest window behind a
     paintLiveTimeWindow() {}, icon: () => "", $: () => ({}), scheduleInteraction() {},
   });
   vm.runInContext(transpile(`
-    let playbackStopping, playbackHistory, playbackWindow, playbackClock, playbackPreserveFrame,
+    let playbackStopping, playbackHistory, playbackWindow, playbackClock, playbackPreserveFrame, playbackRead,
         residentIdentity, graphicsStatus;
     ${fn("timeWindow")}
     ${fn("togglePlayback")}

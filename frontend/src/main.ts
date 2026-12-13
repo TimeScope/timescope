@@ -170,6 +170,7 @@ let smoothPlaybackEnabled = true;
 let graphicsStatus = "Ready";
 let residentIdentity: string | undefined;
 let playbackPreparing = false;
+let playbackRead: AbortController | undefined;
 let playbackPreparation = 0;
 let currentDataIdentity = "";
 let residentDataIdentity = "";
@@ -863,8 +864,8 @@ function snapshotApplication(model: SnapshotModel, data: SnapshotData | null, re
     theme: view.theme, selection: Object.freeze([...(view.residentPlaybackActive && !state.selection_limited ? state.selected : model.selected as string[])]), rebuild,
     focus: hi > lo ? (epoch - lo) / (hi - lo) : 0, awaitEffects: !view.playback });
 }
-function refresh(render = true, resources = true, canonical = false): Promise<void> {
-  return snapshotRequests.track(runRefresh(render, resources, canonical));
+function refresh(render = true, resources = true, canonical = false, signal?: AbortSignal): Promise<void> {
+  return snapshotRequests.track(runRefresh(render, resources, canonical, signal));
 }
 function renderRequest() {
   return {
@@ -873,7 +874,7 @@ function renderRequest() {
     resource_max_vertices: view.resourceLimits.arcVertices,
   };
 }
-async function runRefresh(render = true, resources = true,canonical=false) {
+async function runRefresh(render = true, resources = true, canonical = false, signal?: AbortSignal) {
   if(canonical) interactionGeneration++;
   tables.tableSerial++;
   const intent = snapshotRequests.beginRefresh(mode);
@@ -918,13 +919,13 @@ async function runRefresh(render = true, resources = true,canonical=false) {
           },
         }
       : {}),
-  }, intent).catch((error: unknown) => {
+  }, intent, signal).catch((error: unknown) => {
     // Native offers can reject before the original post-read generation guard.
     // Only a demonstrably obsolete cancellation gets that silent-drop behavior.
-    if (!current() && (error as { name?: unknown } | null)?.name === "AbortError") return undefined;
+    if ((!current() || signal?.aborted) && (error as { name?: unknown } | null)?.name === "AbortError") return undefined;
     throw error;
   });
-  if (!model || !current()) return;
+  if (!model || !current() || signal?.aborted) return;
   // Validate the complete point payload before publishing any new UI state.
   const packet = model.render ? decodePacket(model.render) : null;
   const decoded = packet?.points ?? null;
@@ -938,9 +939,10 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   if (view.smoothPlaybackActive && !canonical && (residentIdentity !== playbackIdentity(s) || residentDataIdentity!==stamp || s.selection_limited || (residentPurpose==="navigation" && (mode==="space-time" || (mode==="globe" && view.globeTime && !timeScrubbing && !view.playback)) && residentTimeFilter!==JSON.stringify([s.filter.start,s.filter.end])) || (view.smoothHeatmapActive && s.selected_count>0))) {
     return runRefresh(true, resources,true);
   }
-  if (view.playback && packet && model.display?.aggregated && !canonical) {
-    await view.prepareClusterTrails(packet, current);
-    if (!current()) return;
+  const stopping = playbackPreserveFrame && playTimer === undefined;
+  if ((view.playback || stopping) && packet && model.display?.aggregated && !canonical) {
+    await view.prepareClusterTrails(packet, () => current() && !signal?.aborted, stopping);
+    if (!current() || signal?.aborted) return;
   }
   // The store's unselected sidebar counts are keyed by data revision and
   // field, independent of the time window. Unstamped results cannot be reused.
@@ -1803,7 +1805,16 @@ const filterIntent = new FilterIntent<Filter>(
     // The final filter publication also installs the stopped Time geometry.
     // Keep the same refresh fence for overlapping selection or camera work.
     const stopping = playbackPreserveFrame && playTimer === undefined;
-    await refresh(!view.smoothPlaybackActive, !stopping, stopping && hasTimeElevation());
+    // Only an intermediate aggregate read is disposable. The filter write
+    // has already succeeded. Pause queues a fresh publication in this lane.
+    const preview = playTimer !== undefined && view.playback &&
+      !view.smoothPlaybackActive && view.displayLayer.replacesEvents;
+    playbackRead = preview ? new AbortController() : undefined;
+    try {
+      await refresh(!view.smoothPlaybackActive, !stopping, stopping && hasTimeElevation(), playbackRead?.signal);
+    } finally {
+      playbackRead = undefined;
+    }
   },
   () => snapshot?.workspace_id,
 );
@@ -4497,6 +4508,7 @@ async function togglePlayback() {
     const lastWindow = playbackWindow;
     playbackStopping = (async () => {
       if (lastWindow && (lastWindow[0] !== 0 || lastWindow[1] !== 1)) {
+        playbackRead?.abort();
         await timeWindow(...lastWindow, 0, false, true);
       } else {
         await filterIntent.flush();
@@ -4515,7 +4527,14 @@ async function togglePlayback() {
   }
   const preparation = ++playbackPreparation;
   playbackPreparing = true;
-  $("#play").innerHTML = icon("pause") + " Preparing…";
+  // A prepared aggregate map can start in one round trip. Changing the
+  // toolbar before the viewport check forces layout and delays that read.
+  const preparing = () => { $("#play").innerHTML = icon("pause") + " Preparing…"; };
+  if (view.displayLayer?.replacesEvents) {
+    setTimeout(() => {
+      if (playbackPreparing && preparation === playbackPreparation) preparing();
+    }, 80);
+  } else preparing();
   try {
     await preparePlaybackSource(preparation);
   } catch (error) {

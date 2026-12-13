@@ -398,13 +398,21 @@ export class DisplayLayer {
     for (let i = p.bins.length; i < points.length; ++i) tail.push(points.get(i));
     for (const point of tail) points.remove(point);
     const existing = points.length;
+    // Thousands of cells usually share a small palette. Point setters copy
+    // the supplied color, so parse each CSS value only once per packet.
+    const palette = new Map<string, Color>();
     for (let i = 0; i < p.bins.length; ++i) {
       const bin = p.bins[i];
       const position = this.view.position(
         bin.latitude, bin.longitude, (bin.first_time + bin.last_time) / 2,
       );
       const pixelSize = 2 * Math.min(27, 10 + Math.log2(bin.count + 1) * 1.3);
-      const color = Color.fromCssColorString(entityColor(bin.cell.key, this.view.theme)) || Color.CYAN;
+      const css = entityColor(bin.cell.key, this.view.theme);
+      let color = palette.get(css);
+      if (!color) {
+        color = Color.fromCssColorString(css) || Color.CYAN;
+        palette.set(css, color);
+      }
       const edge = bin.selected_count ? selectedColor : outlineColor;
       const id = { kind: "cluster", bin };
       if (i < existing) {

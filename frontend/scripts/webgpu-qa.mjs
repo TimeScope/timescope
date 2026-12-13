@@ -109,14 +109,20 @@ async function verifyCenterPicks(page) {
     const view = app.view, previous = view.mode, camera = view.captureCamera();
     const counts = {};
     try {
-      for (const mode of ["map", "globe", "space-time"]) {
+      for (const pose of ["map", "globe", "space-time", "rotated-time"]) {
+        const mode = pose === "rotated-time" ? "space-time" : pose;
         view.setMode(mode, false);
         view.fit();
+        if (pose === "rotated-time") {
+          // Turning the camera can reverse the pick draw order of thin
+          // stems and the translucent edge of each point.
+          view.orient(view.bearing() + 33, view.tilt() + 5);
+        }
         await view.screenshot();
         await app.sceneIdle();
         if (view.scene.useDepthPicking !== (mode !== "map"))
           throw new Error(`Unexpected depth picking state for ${mode}`);
-        counts[mode] = 0;
+        counts[pose] = 0;
         for (let i = 0; i < view.points.length; i += 97) {
           const point = view.projectEvent(view.points[i].id);
           if (!point) continue;
@@ -126,8 +132,8 @@ async function verifyCenterPicks(page) {
             if (!hit) continue;
             const gpu = (await view.scene.pick(pixel, 7, 7))?.id;
             if (hit.kind !== gpu?.kind || hit.id !== gpu?.id)
-              throw new Error(`${mode} center pick ${hit.id} differs from GPU ${gpu?.id} at ${pixel.x}, ${pixel.y}`);
-            counts[mode]++;
+              throw new Error(`${pose} center pick ${hit.id} differs from GPU ${gpu?.id} at ${pixel.x}, ${pixel.y}`);
+            counts[pose]++;
           }
         }
       }
@@ -138,7 +144,7 @@ async function verifyCenterPicks(page) {
     }
     return counts;
   });
-  for (const mode of ["map", "globe", "space-time"])
+  for (const mode of ["map", "globe", "space-time", "rotated-time"])
     assert(counts[mode] >= 10, `Too few ${mode} center picks checked (${counts[mode]})`);
   return counts;
 }

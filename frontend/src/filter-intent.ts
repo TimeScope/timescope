@@ -25,7 +25,7 @@ export class FilterIntent<T extends object> {
   private refreshPending = false;
   constructor(
     private read: () => Promise<FilterState<T>>,
-    private write: (filter: T, revision: number, workspace?: string) => Promise<unknown>,
+    private write: (filter: T, revision: number, workspace?: string) => Promise<{ revision: number } | void>,
     private applied: () => Promise<void>,
     private workspace: () => string | undefined = () => undefined,
   ) {}
@@ -83,6 +83,9 @@ export class FilterIntent<T extends object> {
     void this.drain();
   }
   private async drain() {
+    // Only carry a successful write into the next edit of this drain. A
+    // queued pause can then replace its moving window without a second read.
+    let committed: FilterState<T> | undefined;
     try {
       while (this.pending || this.refreshPending) {
         if (!this.pending) {
@@ -98,16 +101,17 @@ export class FilterIntent<T extends object> {
             // A just-published snapshot already carries the engine's revision.
             // The same conditional write fences external edits. Rebase on a
             // fresh read after a conflict or when replaying a failed write.
-            const state = intent.observed?.workspace === intent.workspace && intent.observed
-              ? intent.observed : await this.read();
+            const observed = intent.observed ?? committed;
+            const state: FilterState<T> = observed && observed.workspace === intent.workspace
+              ? observed : await this.read();
+            committed = undefined;
             intent.observed = undefined;
             if (intent.workspace !== state.workspace) break;
             try {
-              await this.write(
-                { ...state.filter, ...intent.delta },
-                state.revision,
-                intent.workspace,
-              );
+              const filter = { ...state.filter, ...intent.delta };
+              const result = await this.write(filter, state.revision, intent.workspace);
+              if (result && Number.isSafeInteger(result.revision))
+                committed = { filter, revision: result.revision, workspace: intent.workspace };
               break;
             } catch (e) {
               if (attempt >= 2 || !(e as Error).message?.includes("CONFLICT:"))

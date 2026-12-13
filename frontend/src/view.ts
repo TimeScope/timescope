@@ -1332,35 +1332,38 @@ export class SpaceTimeView {
   async prepareClusterTrails(
     { points, byId }: { points: Point[]; byId: Map<string, Point> },
     accept: () => boolean,
+    stopping = false,
   ) {
     if (this.mode !== "map" || !this.displayLayer.replacesEvents || this.physicalAltitude ||
         points.length < 10000 || points.length > 100000 || this.selected.size ||
         !(this.display.show_tracks || this.display.show_trails) ||
         points.some(p => p.inferred || p.shapeCenter) || !this.mapProjector()) return;
-    await nextPlaybackFrame();
-    if (!accept() || this.disposed || !this.playback || this.mode !== "map") return;
+    // On pause, reuse the same validated packet and line buffers without
+    // waiting for animation frames once the playback clock has stopped.
+    if (!stopping) await nextPlaybackFrame();
+    if (!accept() || this.disposed || this.playback === stopping || this.mode !== "map") return;
     const started = performance.now();
     const sorted = orderedTrails(points);
     // A quick sort at the default marker budget leaves time for geometry.
     // Keep a separate frame for larger packets and slower devices.
-    if (points.length > 20000 || performance.now() - started >= 4)
+    if (!stopping && (points.length > 20000 || performance.now() - started >= 4))
       await nextPlaybackFrame();
-    if (!accept() || this.disposed || !this.playback || this.mode !== "map" || !this.mapProjector()) return;
+    if (!accept() || this.disposed || this.playback === stopping || this.mode !== "map" || !this.mapProjector()) return;
     const pose = this.trailPose();
     const edges = trailEdges(sorted, this.trailProjector(sorted, true), this.selected,
       this.display.trail_pixels, this.display.trail_gap_minutes);
     const current = () => {
-      if (!this.playback || this.mode !== "map" || this.physicalAltitude) return false;
+      if (this.playback === stopping || this.mode !== "map" || this.physicalAltitude) return false;
       const now = this.trailPose();
       return now.key === pose.key && now.matrix.every((v, i) =>
         Math.abs(v - pose.matrix[i]) <= (i >= 12 && i <= 14 ? 1e-5 : 1e-12));
     };
     this.clusterTrails.set(points, { sorted, edges, byId, current });
-    await nextPlaybackFrame();
+    if (!stopping) await nextPlaybackFrame();
   }
 
-  requestSnapshot(args: SnapshotArgs, _intent: SnapshotRequestIntent): Promise<SnapshotModel> {
-    return call("view_snapshot_v1", args);
+  requestSnapshot(args: SnapshotArgs, _intent: SnapshotRequestIntent, signal?: AbortSignal): Promise<SnapshotModel> {
+    return call("view_snapshot_v1", args, signal);
   }
   /** Classic keeps its established renderer operations; native overrides this
    * boundary to commit the entire candidate without intermediate publications. */
@@ -1702,7 +1705,7 @@ export class SpaceTimeView {
     const previousPoints = this.pointById;
     this.renderPoints = renderPoints;
     this.pointById = nextPointById;
-    this.trianglePoints = this.points.filter((p) => p.inferred);
+    this.trianglePoints = prepared ? [] : this.points.filter((p) => p.inferred);
     this.projectionOmitted = 0;
     let glyphIndex = 0;
     for (const p of this.markersDeferred ? [] : this.renderPoints) {
@@ -2326,10 +2329,15 @@ export class SpaceTimeView {
     if (this.display.show_trails && this.display.trail_opacity > 0)
       streams.push("trails");
     if (!streams.length) return;
-    const ordered = priorOrder?.length === previous.size && priorOrder.every(p => previous.get(p.id) === p)
+    // A staged cluster packet keeps the original validated index. Its
+    // generation-matched order already contains the same unique points.
+    const samePacket = previous === this.pointById && previous.size === this.renderPoints.length;
+    const ordered = priorOrder?.length === previous.size &&
+      (samePacket || priorOrder.every(p => previous.get(p.id) === p))
       ? priorOrder
       : orderedTrails([...previous.values()]);
-    const sorted = ordered.slice(0, this.resourceLimits.fadeSegments);
+    const sorted = ordered.length <= this.resourceLimits.fadeSegments
+      ? ordered : ordered.slice(0, this.resourceLimits.fadeSegments);
     // Reuse the exact visible simplification when fading the same full sample.
     const edges = priorEdges && ordered === priorOrder && sorted.length === ordered.length
       ? priorEdges : trailEdges(
@@ -4683,6 +4691,7 @@ export class SpaceTimeView {
       base: eventGroundOffset,
       elevation: (epoch: number) => timeElevationFraction(epoch, this.lo, this.hi) * span,
       stems: !!this.stemsPrimitive?.show,
+      stemsAfterRims: false,
       minDepth: Math.max(100000, 1000 * focal),
     } : undefined;
     if (time?.stems) {
@@ -4690,6 +4699,20 @@ export class SpaceTimeView {
       // fragments as misses while all allocated IDs have a zero alpha byte.
       const context = (scene as typeof scene & { context?: { _nextPickColor?: number } }).context;
       if (!((context?._nextPickColor ?? Infinity) < 0x1000000)) return;
+      // Cesium sorts translucent pick commands front to back by bounding
+      // volume. An unpickable stem writes color but no depth. Only rely on
+      // it masking a rim if every batch follows the point collection.
+      type Commands = { _colorCommands?: { pass: number; boundingVolume: {
+        distanceSquaredTo(camera: Cartesian3): number;
+      }}[] };
+      const circles = (this.glyphs as Commands)._colorCommands;
+      const lines = (this.stemsPrimitive as Commands)._colorCommands;
+      const rim = circles?.length === 2 && circles[1];
+      if (rim && lines?.length) {
+        const pointDistance = rim.boundingVolume.distanceSquaredTo(camera.positionWC);
+        time.stemsAfterRims = lines.every(c => c.pass === rim.pass &&
+          c.boundingVolume.distanceSquaredTo(camera.positionWC) > pointDistance + 1);
+      }
     }
     const wide = map ? focal <= 0.001 :
       scene.logarithmicDepthBuffer && Cartesian3.magnitude(camera.positionWC) - Ellipsoid.WGS84.maximumRadius > 1000 * focal;

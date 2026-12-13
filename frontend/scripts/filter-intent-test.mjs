@@ -139,6 +139,37 @@ test("a delayed filter is dropped after a workspace switch", async () => {
   assert.deepEqual(writes, [[{ search: "new" }, 2, "second"]]);
 });
 
+test("a queued pause reuses the write acknowledgement and rebases external edits", async () => {
+  for (const external of [false, true]) {
+    let reads = 0, release;
+    const gate = new Promise(resolve => { release = resolve; });
+    let state = { filter: { start: 1, search: "old" }, revision: 1, workspace: "w" };
+    const revisions = [];
+    const intent = new FilterIntent(
+      async () => { ++reads; return state; },
+      async (filter, revision) => {
+        revisions.push(revision);
+        if (state.revision !== revision) throw Error("CONFLICT: stale");
+        state = { ...state, filter, revision: revision + 1 };
+        return { revision: state.revision };
+      },
+      () => gate,
+      () => "w",
+    );
+    const moving = intent.enqueue({ start: 2 }, 0, false, state);
+    await Promise.resolve();
+    if (external) state = { ...state, filter: { ...state.filter, search: "changed" }, revision: 3 };
+    const pause = intent.enqueue({ start: 3 }, 0, false, state);
+    release();
+    await Promise.all([moving, pause]);
+    assert.equal(reads, external ? 1 : 0);
+    assert.deepEqual(revisions, external ? [1, 2, 3] : [1, 2]);
+    assert.deepEqual(state.filter, { start: 3, search: external ? "changed" : "old" });
+    await intent.enqueue({ start: 4 });
+    assert.equal(reads, external ? 2 : 1, "a separate drain needs a fresh read");
+  }
+});
+
 test("playback uses its last revision and retries conflicts against fresh filters", async () => {
   let reads = 0;
   let state = { filter: { start: 1, search: "A" }, revision: 1, workspace: "w" };

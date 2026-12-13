@@ -44,10 +44,18 @@ export function call<
   K extends EngineCommand,
   const A extends EngineContracts[K]["args"],
 >(command: K, args: A): Promise<ResultFor<K, A>>;
+// Only a read may be canceled. Writes must always observe their acknowledgement.
+export function call(
+  command: "view_snapshot_v1",
+  args: EngineContracts["view_snapshot_v1"]["args"],
+  signal: AbortSignal | undefined,
+): Promise<Executed<"view_snapshot_v1">>;
 export async function call(
   command: EngineCommand,
   args: unknown = {},
+  signal?: AbortSignal,
 ): Promise<unknown> {
+  signal?.throwIfAborted();
   if (native) {
     try {
       return await invoke("dispatch", { command, args });
@@ -82,6 +90,11 @@ export async function call(
     };
     request.onerror = () => reject(new TypeError("Failed to fetch"));
     request.onabort = () => reject(new DOMException("Aborted", "AbortError"));
+    if (signal) {
+      const cancel = () => request.abort();
+      request.onloadend = () => signal.removeEventListener("abort", cancel);
+      signal.addEventListener("abort", cancel, { once: true });
+    }
     request.send(JSON.stringify({ command, args }));
   });
   if (!ok) throw new CommandError(data.error);

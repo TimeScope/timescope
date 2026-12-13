@@ -103,6 +103,24 @@ test("Time defers a blocked center when the neighboring pixel could select a dif
   assert.equal(timePick([{ dx: -6 }, { dx: 10, height: 70000 }]), undefined);
 });
 
+test("Time masks a rim only when the stem follows the translucent pick pass", () => {
+  const rows = [{ dx: -5.8, height: 30000 }, { height: 1000 }, { dx: 12, height: 80000 }];
+  assert.equal(timePick(rows, false), "0");
+  assert.equal(timePick(rows, true), undefined);
+  assert.equal(timePick(rows, true, { stemsAfterRims: true }), "1");
+  // Moving the line away still exposes the front rim at the center.
+  assert.equal(timePick([rows[0], rows[1], { ...rows[2], dy: 6 }], true,
+    { stemsAfterRims: true }), "0");
+});
+
+test("Time searches beyond the first ring of blocked pixels in the seven-pixel pick", () => {
+  const lines = [-1, 0, 1].map(dy => ({ dx: 12, dy, height: 80000 }));
+  assert.equal(timePick([{}, ...lines]), "0");
+  // The stems converge toward the ground in this perspective view.
+  const covered = Array.from({ length: 21 }, (_, i) => ({ dx: 14, dy: (i - 10) / 2, height: 80000 }));
+  assert.equal(timePick([{}, ...covered], true, { stemsAfterRims: true }), undefined);
+});
+
 test("Time resolves separated markers but keeps close depths and silhouette edges on the GPU", () => {
   const far = { distance: 6000000 };
   assert.equal(timePick([{}, { height: 20100 }], false, far), "1");
