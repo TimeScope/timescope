@@ -23,6 +23,7 @@ await withLocalApp("layer-symbology", async ({ page, api, out, pass }) => {
   }
   await page.reload();
   await page.waitForFunction(() => window.__chronoscope?.snapshot?.count === 5 && !window.__chronoscope.busy);
+  await page.evaluate(() => window.__chronoscope.ready);
   const layers = await page.evaluate(() => window.__chronoscope.snapshot.layers);
   assert.equal(layers.length, 2);
   const sources = [layers.find(layer => layer.count === 4).source, layers.find(layer => layer.count === 1).source];
@@ -40,6 +41,7 @@ await withLocalApp("layer-symbology", async ({ page, api, out, pass }) => {
     };
   }, id);
   const untouched = await styleFor(otherId);
+  assert.notEqual(untouched.color, null, "The comparison layer must have a rendered marker");
   const openStyle = async (source = sources[0]) => {
     await page.getByRole("group", { name: source, exact: true })
       .getByRole("button", { name: "Layer options" }).click();
@@ -127,6 +129,7 @@ await withLocalApp("layer-symbology", async ({ page, api, out, pass }) => {
   await api("open", { path: file });
   await page.reload();
   await page.waitForFunction(() => window.__chronoscope?.snapshot?.count === 5 && !window.__chronoscope.busy);
+  await page.evaluate(() => window.__chronoscope.ready);
   assert.deepEqual((await api("snapshot", { compact: true })).scene.layer_styles[sources[0]], fixed);
   assert.deepEqual(await styleFor(ids[1]), high);
   await openStyle();

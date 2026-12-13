@@ -452,6 +452,7 @@ try {
     );
     const result = await page.evaluate(async () => {
       const app = window.__chronoscope;
+      await app.ready;
       await app.filterIdle();
       await app.displayIdle();
       const view = app.view;
