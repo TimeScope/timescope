@@ -2822,6 +2822,24 @@ async function refreshViewportData(bounds?: Bounds) {
   const outcome = await ticket.done;
   if (outcome.kind === "failed") throw outcome.error;
 }
+// A trailing camera notification can arrive after a full, filtered scene
+// has already been published. If every located event is still in view, the
+// same cluster request would just replace that scene with a cropped copy.
+function coversClusterViewport(bounds: Bounds | null) {
+  if (mode !== "map" || displayOptions.mode !== "auto" || displayOptions.bloom ||
+      !view.displayLayer.replacesEvents || geometryLOD || view.geometryFeatures.length ||
+      snapshot.selected_count || snapshot.selection_limited || !currentRenderIntent())
+    return false;
+  const packet = view.displayLayer.packet;
+  if (!packet?.aggregated || packet.revision !== snapshot.revision ||
+      packet.count !== snapshot.visible || !packet.bounds)
+    return false;
+  if (!displayOptions.spatial_culling) return true;
+  const [west, south, east, north] = packet.bounds;
+  return !!bounds && bounds[0] <= west && bounds[1] <= south &&
+    east <= bounds[2] && north <= bounds[3];
+}
+
 async function runViewportData(
   bounds: Bounds | null,
   force = false,
@@ -2870,6 +2888,9 @@ async function runViewportData(
     !displayOptions.spatial_culling &&
     !view.displayLayer.active
   )
+    return;
+  if (!force && !representationGoal?.force && lane === "viewport" &&
+      !superseded() && !canceled() && coversClusterViewport(bounds))
     return;
   const intent = snapshotRequests.beginViewport(lane, mode, snapshot);
   const current = () => {
@@ -4429,19 +4450,20 @@ $("#playback-fade").addEventListener("input", () => {
   updatePlaybackFadeControl();
   view.onSceneChange();
 });
+function currentRenderIntent() {
+  if (!snapshot || busy || restoringScene || timeScrubbing || displayPreserveFrame ||
+      viewsPanel.liveOptions || filterIntent.active || entitySelectionIntents.size ||
+      sceneSyncPending || view.mapPanActive || view.flightActive || view.displayLayer.updating)
+    return undefined;
+  return snapshotRequests.renderedIntent(snapshot, mode, renderRequest());
+}
 async function preparePlaybackSource(preparation: number) {
   // Fence local writes before testing whether the last accepted packet can
   // be used directly. An LOD "metadata" refresh otherwise renders it again.
   await filterIntent.flush();
   await sceneIdle();
   if (preparation !== playbackPreparation) return;
-  const reusable = () => {
-    if (!snapshot || busy || restoringScene || timeScrubbing || displayPreserveFrame ||
-        viewsPanel.liveOptions || filterIntent.active || entitySelectionIntents.size ||
-        sceneSyncPending || representationGoal || view.mapPanActive || view.flightActive || view.displayLayer.updating)
-      return undefined;
-    return snapshotRequests.renderedIntent(snapshot, mode, renderRequest());
-  };
+  const reusable = () => representationGoal ? undefined : currentRenderIntent();
   const previous = reusable();
   if (previous) {
     const viewport = viewportDataRefresh.generation, scene = sceneSyncWork, camera = cameraSaveWork;

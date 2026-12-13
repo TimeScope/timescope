@@ -39,6 +39,7 @@
       "resource-governor-test.mjs",
       "resident-track-test.mjs",
       "resident-preparation-test.mjs",
+      "point-center-pick-test.mjs",
       "stationary-picks-test.mjs",
       "file-drop-test.mjs",
       "radius-center-test.mjs",

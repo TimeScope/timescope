@@ -101,6 +101,48 @@ async function verifyMapProjection(page) {
   return error;
 }
 
+// Check each accepted shortcut against a fresh Cesium pick. The projected
+// source ID is not the expected result when several markers overlap.
+async function verifyCenterPicks(page) {
+  const counts = await page.evaluate(async () => {
+    const app = window.__chronoscope;
+    const view = app.view, previous = view.mode, camera = view.captureCamera();
+    const counts = {};
+    try {
+      for (const mode of ["map", "globe", "space-time"]) {
+        view.setMode(mode, false);
+        view.fit();
+        await view.screenshot();
+        await app.sceneIdle();
+        if (view.scene.useDepthPicking !== (mode !== "map"))
+          throw new Error(`Unexpected depth picking state for ${mode}`);
+        counts[mode] = 0;
+        for (let i = 0; i < view.points.length; i += 97) {
+          const point = view.projectEvent(view.points[i].id);
+          if (!point) continue;
+          for (const offset of [0, 5.8, 7.2]) {
+            const pixel = { x: point.x + offset, y: point.y };
+            const hit = view.centerEventAt(pixel)?.id;
+            if (!hit) continue;
+            const gpu = (await view.scene.pick(pixel, 7, 7))?.id;
+            if (hit.kind !== gpu?.kind || hit.id !== gpu?.id)
+              throw new Error(`${mode} center pick ${hit.id} differs from GPU ${gpu?.id} at ${pixel.x}, ${pixel.y}`);
+            counts[mode]++;
+          }
+        }
+      }
+    } finally {
+      view.setMode(previous, false);
+      view.restoreCamera(camera);
+      await view.screenshot();
+    }
+    return counts;
+  });
+  for (const mode of ["map", "globe", "space-time"])
+    assert(counts[mode] >= 10, `Too few ${mode} center picks checked (${counts[mode]})`);
+  return counts;
+}
+
 async function testRendererSwitch(page) {
   const toggle = page.getByRole("switch", { name: "Use WebGPU" });
   const state = () => page.evaluate(async () => {
@@ -401,6 +443,7 @@ async function measure(browser, url, renderer) {
   await page.screenshot({
     path: path.join(qaPaths.screenshots, renderer + ".png"),
   });
+  if (renderer === "webgpu") run.centerPicks = await verifyCenterPicks(page);
   if (only) assert.deepEqual(await page.evaluate(() => window.glAttempts), []);
   await page.close();
   console.log(

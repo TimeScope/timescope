@@ -4,6 +4,13 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+## 26.12.130 — Source update, 2026-12-13
+
+- Choose WebGPU from the toolbar on supported systems. WebGL2 remains the default, and switching renderers preserves the workspace.
+- Speed up event selection in Map, Globe and Time views. Ambiguous clicks still use Cesium’s full selection check.
+- Show the first frame sooner while preparing playback and reuse track and trail geometry during large map updates.
+- Keep the renderer switch and notifications visible at the minimum window width.
+- Keep the camera anchored when rotating the Time view and reuse prepared playback data when moving the camera in older workspaces.
 - Default the manual offline GitLab pipeline to a single Windows installer build on a Linux runner. Verified Windows and Ubuntu packages remain available separately.
 - Retire the optional egui desktop prototype. Share one reqwest and rustls implementation across the current application and its MCP transport.
 - Start on the same Meridian artwork and gently crossfade between welcome pictures after five seconds. Reduced motion keeps the opening picture still.

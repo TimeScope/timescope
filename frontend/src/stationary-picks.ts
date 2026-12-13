@@ -28,6 +28,7 @@ export class StationaryPicks {
     private scene: CaptureScene,
     private signal: AbortSignal,
     private moving: () => boolean,
+    private centerHit?: (position: Cartesian2) => ReturnType<Scene["pick"]>,
   ) {
     const invalidate = () => {
       clearTimeout(this.timer);
@@ -113,6 +114,10 @@ export class StationaryPicks {
       hit: buffer.pick(position, size, size),
       exact: center ? buffer.pick(position, 1, 1) : undefined,
     };
+    if (!center && !this.moving()) {
+      const hit = this.centerHit?.(position);
+      if (hit) return { hit };
+    }
     const hit = await this.scene.pick(position, size, size);
     const exact = center && !this.signal.aborted ? await this.scene.pick(position, 1, 1) : undefined;
     return { hit, exact };

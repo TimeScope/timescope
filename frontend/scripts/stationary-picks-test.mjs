@@ -4,7 +4,7 @@ import { deferred, loadModule } from "./test-modules.mjs";
 const { StationaryPicks } = await loadModule("stationary-picks");
 const turn = () => new Promise(resolve => setImmediate(resolve));
 
-function setup({ fullView, bounded } = {}) {
+function setup({ fullView, bounded, centerHit } = {}) {
   const calls = [];
   const listeners = new Set();
   let current = true, moving = false;
@@ -24,13 +24,30 @@ function setup({ fullView, bounded } = {}) {
     },
     async pick(p, size) { calls.push(["direct", p.x, size]); return { id: "direct" }; },
   };
-  const picks = new StationaryPicks(scene, abort.signal, () => moving);
+  const picks = new StationaryPicks(scene, abort.signal, () => moving, centerHit);
   return {
     picks, calls, abort, listeners, canvas: scene.canvas, render: () => listeners.forEach(f => f()),
     invalidate: () => current = false, move: () => moving = true,
   };
 }
 const point = { x: 7, y: 19 };
+test("only a confirmed stationary center hit can bypass an uncached GPU read", async () => {
+  const centerHit = p => p.x === 7 ? { id: "circle" } : undefined;
+  const { picks, calls, render, move, abort } = setup({ centerHit });
+  assert.equal((await picks.pick(point, 7, false)).hit.id, "circle");
+  assert.deepEqual(calls, []);
+  render();
+  assert.equal((await picks.pick({ ...point, x: 8 }, 7, false)).hit.id, "direct");
+  assert.equal((await picks.pick(point, 7, true)).exact.id, 1);
+  const press = picks.press(point, 7);
+  assert.equal((await picks.pick(point, 7, false, press)).hit.id, 7);
+  move();
+  assert.equal((await picks.pick(point, 7, false)).hit.id, "direct");
+  abort.abort();
+  assert.deepEqual(await picks.pick(point, 7, false), {});
+  assert.deepEqual(calls, [["direct", 8, 7], ["read", 7, 7], ["read", 7, 7], ["direct", 7, 7]]);
+});
+
 test("a mouse press reads a bounded region once for the event and hex center", async () => {
   const { picks, calls } = setup();
   const ticket = picks.press(point, 7);

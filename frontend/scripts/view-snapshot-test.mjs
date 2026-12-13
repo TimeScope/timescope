@@ -260,6 +260,8 @@ function harness() {
     "snapshotApplication",
     "renderRequest",
     "loadInitialScene",
+    "currentRenderIntent",
+    "coversClusterViewport",
     "preparePlaybackSource",
     "configurePlaybackFade",
     "refresh",
@@ -470,6 +472,49 @@ test("Play refreshes on uncertain UI, changed limits, cropped viewports or faile
   before = h.requests.length;
   await c.preparePlaybackSource(1);
   assert.equal(h.requests.length, before + 1);
+});
+
+test("an unchanged full cluster viewport preserves Play's revision check and skips redundant reads", async () => {
+  const h = harness(), c = h.context;
+  const packet = { revision: 1, count: 3000, aggregated: true, bounds: [-8, -5, 6, 4], bins: [] };
+  const request = c.view.requestSnapshot;
+  c.view.requestSnapshot = async (...args) => {
+    const m = await request(...args);
+    Object.assign(m.snapshot, { count: packet.count, visible: packet.count, selected_count: 0, selected: [] });
+    Object.assign(m.snapshot.scene.display, { mode: "auto", spatial_culling: true });
+    return { ...m, selected: [], display: packet };
+  };
+  Object.assign(c.view.displayLayer, { active: true, replacesEvents: true, packet });
+  await h.refresh();
+  const full = [-9, -6, 7, 5];
+  const reads = h.requests.length;
+  let checks = 0;
+  c.call = async command => {
+    assert.equal(command, "revision");
+    checks++;
+    return { revision: 1 };
+  };
+  await c.runViewportData(full);
+  await c.preparePlaybackSource(1);
+  assert.equal(h.requests.length, reads);
+  assert.equal(checks, 1);
+  for (const [object, key, changed] of [
+    [packet, "count", 1], [packet, "revision", 2], [packet, "bounds", null],
+    [c.snapshot, "selected_count", 1], [c.view, "geometryFeatures", [{}]],
+    [c.view, "mapPanActive", true], [c.view, "mapZoom", () => 7],
+    [c.view.resourceLimits, "maxPoints", 5000], [c.displayOptions, "bloom", true],
+  ]) {
+    const previous = object[key];
+    object[key] = changed;
+    assert.equal(c.coversClusterViewport(full), false, key);
+    object[key] = previous;
+  }
+  assert.equal(c.coversClusterViewport([175, -20, -175, 20]), false);
+  assert.equal(c.coversClusterViewport([-7, -6, 7, 5]), false);
+  await c.runViewportData(full, true, () => false, "metadata-reconcile");
+  assert.equal(h.requests.length, reads + 1);
+  // A cropped publication can no longer prove coverage of a wider viewport.
+  assert.equal(c.coversClusterViewport(full), false);
 });
 
 test("a camera change or cancellation during the revision read cannot bless old work", async () => {

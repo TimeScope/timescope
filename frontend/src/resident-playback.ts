@@ -80,18 +80,20 @@ export class ResidentPlayback {
       throw Error("Smooth graphics requires 1-100,000 points");
     // Flat tracks are regional. Curved tracks handle date-line splitting;
     // rich geometry and duration semantics stay with the canonical renderer.
-    const west = points.reduce((n, p) => Math.min(n, p.lon), Infinity),
-      east = points.reduce((n, p) => Math.max(n, p.lon), -Infinity);
+    let west = Infinity, east = -Infinity, first = Infinity, last = -Infinity;
+    for (const p of points) {
+      west = Math.min(west, p.lon);
+      east = Math.max(east, p.lon);
+      first = Math.min(first, p.time);
+      last = Math.max(last, p.time);
+    }
     if (
       !options.curvedTracks &&
       (east - west > 120 || west < -170 || east > 170)
     )
       throw Error("Resident preview currently requires a regional dataset");
-    this.epoch = points.reduce((n, p) => Math.min(n, p.time), Infinity);
-    this.span = Math.max(
-      1,
-      points.reduce((n, p) => Math.max(n, p.time), -Infinity) - this.epoch,
-    );
+    this.epoch = first;
+    this.span = Math.max(1, last - first);
     this.pointCount = points.length;
     this.pending = this.construct(points, position, color, options);
     if (!incremental) {
@@ -206,6 +208,19 @@ export class ResidentPlayback {
     }
   }
 
+  private waitForFrame(timeout: number) {
+    return new Promise<void>(resolve => {
+      const done = () => {
+        remove();
+        clearTimeout(timer);
+        resolve();
+      };
+      const remove = this.scene.postRender.addEventListener(done);
+      // A hidden WebView can stop drawing. Keep checking for cancellation.
+      const timer = setTimeout(done, timeout);
+    });
+  }
+
   /** Warm discarded geometry while the current renderer remains visible.
    * Yield curved preparation to input/rendering; cancel obsolete work promptly. */
   async prepare(accept: () => boolean, requestRender = () => this.scene.requestRender()) {
@@ -217,11 +232,17 @@ export class ResidentPlayback {
       // generator step cannot process input between two of these checks.
       const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
       if (!alive()) return false;
-      let deadline = performance.now() + 6;
+      let firstSlice = true;
+      // The constructor and the first CPU slice share the same input budget.
+      let deadline = started + Math.max(0, 6 - this.preparationMs);
       while (!this.pending.next().done) {
         if (performance.now() < deadline) continue;
-        if (scheduler?.yield) await scheduler.yield();
+        // Priority continuations can starve rendering. Give the frame already
+        // requested by setWindow one chance to draw before resuming the work.
+        if (firstSlice) await this.waitForFrame(40);
+        else if (scheduler?.yield) await scheduler.yield();
         else await new Promise<void>(resolve => setTimeout(resolve, 0));
+        firstSlice = false;
         if (!alive()) return false;
         deadline = performance.now() + 6;
       }
@@ -239,7 +260,8 @@ export class ResidentPlayback {
     // Probe with one page, then amortize frame waits on responsive devices.
     // Retain small cancellable buffers and keep the old scene until all are ready.
     let pages = 1;
-    do {
+    let parked = 0;
+    while (true) {
       if (!alive()) return false;
       const frameStart = performance.now();
       for (let i = 0; i < pages; i++) {
@@ -254,24 +276,20 @@ export class ResidentPlayback {
         // Resume at the frame that uploaded this page. Polling every 16 ms
         // can miss that frame and spend another refresh waiting per page.
         requestRender();
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            remove();
-            clearTimeout(timer);
-            resolve();
-          };
-          const remove = this.scene.postRender.addEventListener(done);
-          // Recheck cancellation and the deadline in a throttled WebView.
-          const timer = setTimeout(done, 100);
-        });
+        await this.waitForFrame(100);
         if (performance.now() > limit) throw Error("Prepared graphics timed out");
       } while (!this.primitives.every(p => p.ready) || (this.lines && !this.lines.uploadedReady));
+      if (!this.uploads.length && !this.lines?.pendingUploads) break;
+      // Each page needs its first draw to warm the pipeline. Hide ready pages
+      // while later batches upload so they don't redraw the discarded window.
+      while (parked < this.primitives.length) this.primitives[parked++].show = false;
       const elapsed = performance.now() - frameStart;
       if (elapsed < 24) pages = Math.min(6, pages + 1);
       else if (elapsed > 40) pages = Math.max(1, Math.floor(pages / 2));
-    } while (this.uploads.length || this.lines?.pendingUploads);
+    }
     this.uploadWarmupMs = performance.now() - warmStarted;
     if (alive() && ready()) {
+      for (let i = 0; i < parked; i++) this.primitives[i].show = true;
       this.preparationMs += performance.now() - started;
       return true;
     }

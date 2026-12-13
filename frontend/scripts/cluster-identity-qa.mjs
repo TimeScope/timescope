@@ -16,7 +16,10 @@ const dir =
   process.env.CHRONOSCOPE_QA_DATA_DIR ||
   path.join(root, ".qa/cluster-identity");
 fs.mkdirSync(dir, { recursive: true });
-const { server, connect, token } = startLocalServer(dir, { demo: true });
+const { server, connect, token } = startLocalServer(dir, {
+  demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
+});
 const report = { passed: false, checks: [], errors: [] };
 let browser;
 const check = (name, evidence) => recordCheck(report, { name, evidence });
@@ -26,6 +29,8 @@ try {
   browser = await chromium.launch();
   const page = await openHurricanePage(browser, url, token, report.errors);
   await freezeHurricaneView(page);
+  report.webgpu = await page.evaluate(() => window.__chronoscope.view.renderer.backend.isWebGPUBackend);
+  if (process.env.CHRONOSCOPE_QA_WEBGPU === "1") assert.equal(report.webgpu, true);
   const state = () =>
     page.evaluate(() => {
       const v = window.__chronoscope.view,
@@ -275,17 +280,39 @@ async function checkEntitySelection(api, url) {
     await page.locator("#backend").getAttribute("aria-label"),
     /^Reset map$/,
   );
+  const positions = [];
   for (const width of [1600, 1000]) {
     await page.setViewportSize({ width, height: 1000 });
-    const renderer = await page.locator("#backend").boundingBox();
-    const bell = await page.locator("#notifications").boundingBox();
-    assert(renderer.x + renderer.width <= bell.x);
-    assert(Math.abs(renderer.y - bell.y) < 20);
-    assert(bell.x + bell.width <= width);
+    // ResizeObserver may compact toolbar labels after the viewport changes.
+    // Compare both controls in the same layout after the resize has painted.
+    const bounds = await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const reset = document.querySelector("#backend").getBoundingClientRect();
+      const toggle = document.querySelector("#renderer-toggle")?.getBoundingClientRect();
+      const bell = document.querySelector("#notifications").getBoundingClientRect();
+      const toolbar = document.querySelector(".toolbar-main");
+      return {
+        width: innerWidth, resetRight: reset.right, bellLeft: bell.left, bellRight: bell.right,
+        offsetY: Math.abs(reset.y - bell.y), overflow: toolbar.scrollWidth - toolbar.clientWidth,
+        toggleLeft: toggle?.left, toggleRight: toggle?.right,
+      };
+    });
+    positions.push(bounds);
+    assert.equal(bounds.width, width);
+    assert(bounds.resetRight <= bounds.bellLeft, JSON.stringify(bounds));
+    assert(bounds.offsetY < 20, JSON.stringify(bounds));
+    assert(bounds.bellRight <= width, JSON.stringify(bounds));
+    assert(bounds.overflow <= 1, JSON.stringify(bounds));
+    if (bounds.toggleLeft !== undefined) {
+      assert(bounds.resetRight <= bounds.toggleLeft, JSON.stringify(bounds));
+      assert(bounds.toggleRight <= bounds.bellLeft, JSON.stringify(bounds));
+    }
   }
   await page.setViewportSize({ width: 1600, height: 1000 });
   check(
-    "Renderer icon stays left of Notifications and outside the map at desktop/minimum widths",
+    "Reset map stays left of Notifications and outside the map at desktop/minimum widths",
+    positions,
   );
   const first = page.locator("[data-select-entity]").first();
   const name = await first.getAttribute("data-select-entity");

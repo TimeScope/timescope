@@ -5880,7 +5880,7 @@ dependencies = [
 
 [[package]]
 name = "timescope"
-version = "26.12.100"
+version = "26.12.130"
 dependencies = [
  "accurate",
  "async-executor",
@@ -5939,7 +5939,7 @@ version = "0.1.0"
 
 [[package]]
 name = "timescope-desktop"
-version = "26.12.100"
+version = "26.12.130"
 dependencies = [
  "base64 0.22.1",
  "objc2",

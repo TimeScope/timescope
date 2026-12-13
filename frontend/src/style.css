@@ -2203,6 +2203,16 @@ body > .cesium-credit-lightbox-overlay {
 .toolbar-main > * {
   flex-shrink: 0;
 }
+/* Leave both renderer choices and Notifications visible at minimum width.
+   The icon remains when the dual-renderer toolbar runs out of space. */
+@media (max-width: 1100px) {
+  .topbar > .toolbar-main.is-compact:has(#renderer-toggle) {
+    gap: 3px;
+  }
+  .toolbar-main.is-compact:has(#renderer-toggle) .brand-name {
+    display: none;
+  }
+}
 #renderer-toggle {
   display: inline-flex;
   align-items: center;

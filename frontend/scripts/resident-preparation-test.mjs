@@ -6,16 +6,19 @@ import { parseSource, transpile } from "./test-modules.mjs";
 
 const ast = parseSource("resident-playback");
 const klass = ast.statements.find((node) => ts.isClassDeclaration(node));
-const method = klass.members
-  .find((node) => node.name?.getText(ast) === "prepare")
+const method = name => klass.members
+  .find((node) => node.name?.getText(ast) === name)
   .getText(ast);
-const code = transpile(`const prepare = ({ ${method} }).prepare;`);
+const code = transpile(`class Preparation {
+  ${method("prepare")}
+  ${method("waitForFrame")}
+}`);
 
 function harness(readyAfter = Infinity, pages = 1, frameMs = 16) {
   const submitted = [];
   let now = 0,
     renders = 0;
-  const primitive = { ready: false };
+  const primitives = [], drawn = [];
   const callbacks = new Set();
   const timers = new Set();
   const target = {
@@ -31,8 +34,11 @@ function harness(readyAfter = Infinity, pages = 1, frameMs = 16) {
     epoch: 0,
     span: 1,
     preparationMs: 0,
-    primitives: [primitive],
-    uploads: Array.from({length: pages}, () => () => submitted.push(renders)),
+    primitives,
+    uploads: Array.from({ length: pages }, (_, id) => () => {
+      submitted.push(renders);
+      primitives.push({ id, show: true, ready: false });
+    }),
     setWindow() {},
   };
   const context = vm.createContext({
@@ -51,24 +57,72 @@ function harness(readyAfter = Infinity, pages = 1, frameMs = 16) {
     },
   });
   vm.runInContext(code, context);
-  const prepare = vm.runInContext("prepare", context);
+  Object.setPrototypeOf(target, vm.runInContext("Preparation.prototype", context));
+  const draw = () => {
+    now += frameMs;
+    for (const callback of callbacks) callback();
+  };
   return {
+    draw,
+    stageWork() {
+      target.preparationMs = 4;
+      target.pending = (function* () { now += 2; yield; })();
+    },
     run: (accept = () => true) =>
-      prepare.call(target, accept, () => {
-        if (++renders >= readyAfter) primitive.ready = true;
-        if (Number.isFinite(readyAfter)) {
-          queueMicrotask(() => {
-            now += frameMs;
-            for (const callback of callbacks) callback();
-          });
-        }
+      target.prepare(accept, () => {
+        const visible = primitives.filter(p => p.show);
+        drawn.push(visible.map(p => p.id));
+        if (++renders >= readyAfter) for (const p of visible) p.ready = true;
+        if (Number.isFinite(readyAfter)) queueMicrotask(draw);
       }),
     pending: () => callbacks.size + timers.size,
     elapsed: () => now,
     renders: () => renders,
     submitted,
+    primitives,
+    drawn,
   };
 }
+
+test("the constructor shares the first slice and cancellation stops uploads at the first draw", async () => {
+  const h = harness(1);
+  h.stageWork();
+  let accept = true;
+  const pending = h.run(() => accept);
+  assert.equal(h.renders(), 0);
+  assert.deepEqual(h.submitted, []);
+  assert.equal(h.pending(), 2);
+  accept = false;
+  h.draw();
+  assert.equal(await pending, false);
+  assert.equal(h.pending(), 0);
+  assert.deepEqual(h.submitted, []);
+  assert.equal(h.elapsed(), 2 + 16);
+});
+
+test("a missing initial draw yields for at most 40 ms before preparing the uploads", async () => {
+  const h = harness(1);
+  h.stageWork();
+  assert.equal(await h.run(), true);
+  assert.equal(h.elapsed(), 2 + 40 + 16);
+  assert.equal(h.pending(), 0);
+});
+
+test("only pending pages draw during warmup and all return together on handoff", async () => {
+  const h = harness(2, 6, 8);
+  assert.equal(await h.run(), true);
+  assert.deepEqual(h.drawn, [[0], [0], [1, 2], [3, 4, 5]]);
+  assert(h.primitives.every(p => p.ready && p.show));
+  assert.equal(h.pending(), 0);
+});
+
+test("cancellation during a later batch leaves parked pages hidden for disposal", async () => {
+  const h = harness(1, 3);
+  assert.equal(await h.run(() => h.renders() < 2), false);
+  assert.deepEqual(h.drawn, [[0], [1, 2]]);
+  assert.equal(h.primitives[0].show, false);
+  assert.equal(h.pending(), 0);
+});
 
 test("uploads probe one page and grow bounded batches only on responsive frames", async () => {
   const fast = harness(1, 25);

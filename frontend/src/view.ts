@@ -1,3 +1,4 @@
+import { centerEvent } from "./point-center-pick";
 import { StationaryPicks, type PressPick } from "./stationary-picks";
 import { nearestGroundLocation } from "./radius-center";
 import { call, native } from "./bridge";
@@ -177,6 +178,7 @@ function decorativeLines() {
 
 const webGPU = !!pilot.prepareDevice;
 const rendererName = webGPU ? "WebGPU" : "WebGL2";
+const eventGroundOffset = 2;
 
 /** One Cesium scene drives Globe, 2D and Columbus space-time. Rust remains the source of truth. */
 interface ClusterTrails {
@@ -474,7 +476,7 @@ export class SpaceTimeView {
             p.lat,
             ((samples.size ? samples.get(`${p.lat},${p.lon}`) : undefined) ??
               this.groundHeight(p.lat, p.lon)) +
-              2 +
+              eventGroundOffset +
               (elevated
                 ? timeElevationFraction(p.time, frame[0], frame[1]) * timeHeight
                 : 0),
@@ -537,11 +539,14 @@ export class SpaceTimeView {
     } finally {
       if (this.pendingResident === candidate) this.pendingResident = undefined;
     }
-    if (this.mode === "space-time") {
+    // The candidate already has full-study positions. Refresh the axis now
+    // and defer rebuilding the hidden markers and trails until handoff back.
+    this.releaseResidentPlayback();
+    if (this.mode === "space-time" &&
+        (this.lo !== timeBounds[0] || this.hi !== timeBounds[1])) {
       [this.lo, this.hi] = timeBounds;
-      this.rebuild(true);
+      this.updateAxes();
     }
-    this.endResidentPlayback();
     this.resident = candidate;
     this.residentNames = names;
     this.residentSourcePoints =
@@ -578,6 +583,13 @@ export class SpaceTimeView {
     if (this.resident) this.requestRender();
   }
   endResidentPlayback() {
+    // Direct exits such as a time scrub may precede the next data packet.
+    // Restore ordinary positions in the current time frame in that case.
+    if (this.resident && this.mode === "space-time" && this.residentRepresentationDirty)
+      this.rebuild(true);
+    else this.releaseResidentPlayback();
+  }
+  private releaseResidentPlayback() {
     this.residentPreparation++;
     this.smoothHeatmap=false; this.displayLayer?.setOptimizedPlayback(false);
     this.residentTerrainSamples=0;
@@ -929,8 +941,12 @@ export class SpaceTimeView {
       this.resourceLimits,
     );
     const scene = this.viewer.scene;
+    // WebGPU's flat map uses rays for locations and a separate ID buffer
+    // for selections. Skip the full-screen depth copy on each map frame.
+    if (webGPU) scene.useDepthPicking = this.mode !== "map";
     if (webGPU) this.stationaryPicks = new StationaryPicks(
       scene, this.abort.signal, () => this.playback || !!this.drag || this.renderQueued,
+      pixel => this.centerEventAt(pixel),
     );
     scene.backgroundColor = Color.fromCssColorString(
       this.theme === "light" ? "#e5e9ef" : "#0e1420",
@@ -1192,7 +1208,7 @@ export class SpaceTimeView {
           return;
         }
       }
-      this.endResidentPlayback();
+      this.releaseResidentPlayback();
       this.stopFades();
       clearTimeout(this.idleTimer);
       clearTimeout(this.resourceTimer);
@@ -1252,7 +1268,7 @@ export class SpaceTimeView {
     groundOnly = false,
     sampledGround?: number,
   ): Cartesian3 {
-    let height = (sampledGround ?? this.groundHeight(lat, lon)) + 2;
+    let height = (sampledGround ?? this.groundHeight(lat, lon)) + eventGroundOffset;
     if (
       !groundOnly &&
       !this.physicalAltitude &&
@@ -1504,6 +1520,7 @@ export class SpaceTimeView {
     this.flightPose = false;
     this.cancelPendingPick();
     this.mode = mode;
+    if (webGPU) this.scene.useDepthPicking = mode !== "map";
     this.scene.screenSpaceCameraController.enableRotate = mode !== "map";
     const desired =
       mode === "globe"
@@ -1530,7 +1547,7 @@ export class SpaceTimeView {
     prepared?: ClusterTrails,
   ) {
     if (!this.viewer || this.disposed) return;
-    this.endResidentPlayback();
+    this.releaseResidentPlayback();
     const rebuildStarted = performance.now();
     const priorOrder = this.trailOrderGeneration === this.generation ? this.trailOrder : undefined;
     const priorEdges = previous && priorOrder && this.mapTrailEdges && this.mode === "map" &&
@@ -1613,8 +1630,10 @@ export class SpaceTimeView {
       this.addFadeTracks(previous, new Set(departed.map((p) => p.id)), now, priorOrder, priorEdges);
     // Bound transient history separately from the current event packet.
     this.pruneFades(now);
+    // A staged map packet already excludes shape centers and physical
+    // altitude. Keep the array identity so the next fade reuses pointById.
     const renderPoints =
-      this.display.show_shape_centers && !this.physicalAltitude
+      prepared || (this.display.show_shape_centers && !this.physicalAltitude)
         ? this.points
         : this.points.filter(
             (p) =>
@@ -1625,7 +1644,7 @@ export class SpaceTimeView {
     // Keep sampled points for exact tracks and queries, but defer invisible
     // markers while clusters replace every event. setSelection restores them
     // if a pick needs individual evidence or the next packet leaves clusters.
-    this.markersDeferred = !!previous && this.mode === "map" &&
+    this.markersDeferred = this.mode === "map" &&
       this.displayLayer.replacesEvents && !this.selected.size &&
       !renderPoints.some(p => p.inferred);
     if (previous && this.playbackFade && !this.markersDeferred)
@@ -1634,6 +1653,7 @@ export class SpaceTimeView {
     // Style/projection changes can patch resident glyphs. Preserve canonical
     // packet order and shape; moving-window fades retain their separate batches.
     const reuseMarkers =
+      !this.markersDeferred &&
       (!previous || !this.playbackFade) &&
       !this.arrivingPoints.length &&
       !this.arrivingTriangles.length &&
@@ -2948,7 +2968,8 @@ export class SpaceTimeView {
       this.trailGlobeStreamRebuilds++;
     this.trailRenderKey = key;
     this.trailViewMatrix = matrix;
-    this.trails.removeAll();
+    const prior = prepared && mask === this.trailGeometryMask ? this.trailBatches : undefined;
+    if (!prior) this.trails.removeAll();
     this.trailBatches = [];
     this.mapTrailEdges = undefined;
     this.trailGeometryReady = false;
@@ -3001,7 +3022,11 @@ export class SpaceTimeView {
         runs.push({ entity: sorted[a].entity, points: [sorted[a], sorted[b]] });
       last = b;
     }
+    // Staged flat maps preserve the interleaved track/trail order. Reuse
+    // the collection only when each run still has the same two slots.
+    const reuse = prior?.length === runs.length * 2;
     if (!runs.length) this.releaseEmptyTrails();
+    else if (prior && !reuse) this.trails.removeAll();
     const streams =
       Number(this.display.show_tracks && this.display.track_opacity > 0) +
       Number(this.display.show_trails && this.display.trail_opacity > 0);
@@ -3039,18 +3064,21 @@ export class SpaceTimeView {
           this.recordTrackCpu("trailCoordinates", conversionStart);
         }
         const constructionStart = performance.now();
-        const line = this.trails.add({
-          positions,
-          show: active,
-          width: kind === "tracks" ? 1.6 : 2,
-          material: Material.fromType("Color", {
-            color: color.withAlpha(
-              kind === "tracks"
-                ? 0.78 * this.display.track_opacity
-                : 0.55 * this.display.trail_opacity,
-            ),
-          }),
-        });
+        const tint = color.withAlpha(kind === "tracks"
+          ? 0.78 * this.display.track_opacity
+          : 0.55 * this.display.trail_opacity);
+        let line = reuse ? prior[this.trailBatches.length].line : undefined;
+        if (line) {
+          if (active) line.positions = positions;
+          line.material.uniforms.color = tint;
+        } else {
+          line = this.trails.add({
+            positions,
+            show: active,
+            width: kind === "tracks" ? 1.6 : 2,
+            material: Material.fromType("Color", { color: tint }),
+          });
+        }
         this.trailBatches.push({
           line,
           kind,
@@ -4617,6 +4645,63 @@ export class SpaceTimeView {
     }, 160);
   }
   private pickRevision = 0;
+  // Limit the CPU scan to a small, stable layer of ordinary event circles.
+  // Other primitives can mask a marker even when they have no pick ID.
+  private centerEventAt(pixel: Cartesian2) {
+    const scene = this.scene, camera = this.camera;
+    if (
+      this.terrain || this.physicalAltitude ||
+      this.globeTime || this.flightActive || this.spectate || this.theme === "light" ||
+      this.selected.size || this.resident || this.pendingResident || this.layerSymbologyActive ||
+      this.displayLayer.active || this.gis.descriptors.length || this.geometryFeatures.length ||
+      this.playbackMarkersDirty || (this.mode !== "space-time" && this.stemsPrimitive?.show) || this.fadeTrails.length ||
+      this.triangles.length || this.arrivingPoints.length || this.arrivingTriangles.length ||
+      this.fading.length || this.fadingTriangles.length || this.selections.length ||
+      this.axisHandle.show || this.handles.show || !this.display.show_points || !this.glyphs.show ||
+      !this.renderPoints.length || this.renderPoints.length > 16384 ||
+      this.renderPoints.length !== this.glyphs.length || !scene.requestRenderMode
+    ) return;
+
+    const map = this.mapProjector();
+    const projection = camera.frustum.projectionMatrix;
+    const { drawingBufferWidth: width, drawingBufferHeight: height, canvas } = scene;
+    if (this.mode === "map") {
+      if (!map) return;
+      // The rotated viewport must stay in one copy of the world. At very
+      // high zoom subpixel errors in the GPU transform become significant.
+      const extent = Math.abs(camera.rightWC.y / projection[0]) + Math.abs(camera.upWC.y / projection[5]);
+      if (Math.abs(camera.positionWC.y) + extent >= Math.PI * Ellipsoid.WGS84.maximumRadius ||
+          Math.abs(projection[0]) * width > 2) return;
+    } else if (this.mode === "space-time") {
+      if (scene.mode !== SceneMode.COLUMBUS_VIEW || !(scene.mapProjection instanceof GeographicProjection) ||
+          projection[11] !== -1 || !scene.logarithmicDepthBuffer || camera.positionWC.x <= eventGroundOffset) return;
+    } else if (scene.mode !== SceneMode.SCENE3D || projection[11] !== -1) return;
+
+    const focal = Math.max(Math.abs(projection[0]) * width, Math.abs(projection[5]) * height) / 2;
+    const span = this.mode === "space-time" ? this.timeHeightMeters : 0;
+    const time = this.mode === "space-time" ? {
+      metersPerDegree: Ellipsoid.WGS84.maximumRadius * Math.PI / 180,
+      base: eventGroundOffset,
+      elevation: (epoch: number) => timeElevationFraction(epoch, this.lo, this.hi) * span,
+      stems: !!this.stemsPrimitive?.show,
+      minDepth: Math.max(100000, 1000 * focal),
+    } : undefined;
+    if (time?.stems) {
+      // The renderer encodes pick IDs in RGBA. Only treat colored stem
+      // fragments as misses while all allocated IDs have a zero alpha byte.
+      const context = (scene as typeof scene & { context?: { _nextPickColor?: number } }).context;
+      if (!((context?._nextPickColor ?? Infinity) < 0x1000000)) return;
+    }
+    const wide = map ? focal <= 0.001 :
+      scene.logarithmicDepthBuffer && Cartesian3.magnitude(camera.positionWC) - Ellipsoid.WGS84.maximumRadius > 1000 * focal;
+    const id = centerEvent(pixel.x, pixel.y, this.glyphs, this.renderPoints, {
+      width, height, map, time, wide, camera: camera.positionWC,
+      matrix: Matrix4.multiply(projection, camera.viewMatrix, new Matrix4()),
+      scaleX: width / canvas.clientWidth, scaleY: height / canvas.clientHeight,
+      pixelRatio: (scene as typeof scene & { pixelRatio?: number }).pixelRatio ?? 0,
+    });
+    if (id !== undefined) return { id: { kind: "event", id } };
+  }
   private pickId(x: number, y: number, press?: PressPick) {
     const pixel = new Cartesian2(x, y);
     const scene = this.scene;
@@ -5294,7 +5379,7 @@ export class SpaceTimeView {
     return result.toDataURL("image/png");
   }
   dispose() {
-    this.endResidentPlayback();
+    this.releaseResidentPlayback();
     this.hideTooltip();
     this.cancelPendingPick();
     if (this.disposed) return;

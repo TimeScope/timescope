@@ -250,6 +250,26 @@ await withLocalApp(
         save();
         await page.screenshot({ path: path.join(out, mode + ".png") });
         pass(mode + ": repeated play/pause keeps exact stopped membership");
+        if (mode === "space-time") {
+          await page.waitForFunction(() => window.__chronoscope.view.residentPlaybackActive);
+          const handoff = await page.evaluate(async () => {
+            const app = window.__chronoscope, v = app.view;
+            const next = [v.lo, v.hi + 3600], generation = v.generation;
+            const accepted = await v.beginResidentPlayback(
+              [...v.points], [...v.names], next, () => true, app.snapshot.revision,
+            );
+            const reused = v.generation === generation && v.hi === next[1];
+            v.endResidentPlayback();
+            const restored = v.glyphs.show && !v.resident && v.points.length > 0 &&
+              v.points.every(p => {
+                const pos = v.glyphById.get(p.id)?.position, expected = v.pos(p);
+                return pos && Math.hypot(pos.x - expected.x, pos.y - expected.y, pos.z - expected.z) < 0.001;
+              });
+            return { accepted, reused, restored };
+          });
+          assert.deepEqual(handoff, { accepted: true, reused: true, restored: true });
+          pass("Changing the prepared time axis defers hidden work and restores exact positions on direct exit");
+        }
       }
       await open(
         path.join(

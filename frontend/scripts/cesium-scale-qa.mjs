@@ -475,6 +475,59 @@ try {
     clusterChangedPixels: changed,
     coloredPixels: colored,
   });
+  const evidence = await page.evaluate(() => {
+    const v = window.__chronoscope.view;
+    v.rebuild(true, undefined, false);
+    const id = v.renderPoints[0].id;
+    const hidden = v.glyphById.size;
+    v.setSelection([id]);
+    const selected = v.glyphById.get(id)?.show;
+    v.setSelection([]);
+    v.rebuild(true, undefined, false);
+    const options = v.display;
+    v.setDisplayOptions({ ...options, mode: "points" });
+    const restored = v.glyphById.size === v.renderPoints.length && v.glyphById.get(id)?.show;
+    v.setDisplayOptions(options);
+    return { hidden, selected, restored };
+  });
+  assert.deepEqual(evidence, { hidden: 0, selected: true, restored: true });
+  check("Cluster rebuilds defer hidden markers and restore them for selection and Points", evidence);
+  const tracks = await page.evaluate(async () => {
+    const app = window.__chronoscope, v = app.view;
+    await app.sceneIdle();
+    await v.screenshot();
+    // Compare the same map packet after a full build and after reusing
+    // perturbed lines. Check every vertex and uniform in draw order.
+    v.rebuild(true, undefined, false);
+    const snapshot = () => JSON.stringify(v.trailBatches.map(({ line, kind }) =>
+      [kind, line.width, line.show, line.material.uniforms.color, line.positions]));
+    const expected = snapshot(), prior = v.trailBatches;
+    const packet = { sorted: v.trailOrder, edges: v.mapTrailEdges, byId: v.pointById, current: () => true };
+    const active = prior.filter(b => b.ready);
+    for (const { line } of active) {
+      line.positions = line.positions.slice().reverse();
+      line.material.uniforms.color.alpha = 0;
+    }
+    // Keep the two draws in one task so an idle camera refresh cannot
+    // replace the collection between the perturbation and the comparison.
+    v.requestRender();
+    v.viewer.render();
+    const changed = expected !== snapshot();
+    v.trailRenderKey = "";
+    v.rebuildTrails(packet);
+    v.requestRender();
+    v.viewer.render();
+    const kept = v.trailBatches.every((b, i) => b.line === prior[i].line);
+    const matches = expected === snapshot();
+    const shorter = packet.edges.slice(0, 1);
+    v.trailRenderKey = "";
+    v.rebuildTrails({ ...packet, edges: shorter });
+    const trimmed = v.trails.length;
+    v.rebuild(true, undefined, false);
+    return { changed, kept, matches, trimmed, active: active.length };
+  });
+  assert(tracks.active > 1 && tracks.changed && tracks.kept && tracks.matches && tracks.trimmed === 2, JSON.stringify(tracks));
+  check("Reused trail slots match full map geometry and trim stale chains", tracks);
   stage = "save";
   const workspace = path.join(dir, "scale.timescope");
   const selectedIds = ["1", String(count)];

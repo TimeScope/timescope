@@ -1,6 +1,6 @@
 [package]
 name = "timescope"
-version = "26.12.100"
+version = "26.12.130"
 edition = "2021"
 rust-version = "1.96"
 description = "TimeScope space-time engine, CLI and MCP server"
