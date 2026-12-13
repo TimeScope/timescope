@@ -15,6 +15,8 @@ import windows_release
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = Path(os.environ.get('TIMESCOPE_INPUTS', '/opt/timescope/inputs'))
 TERRAIN = 'balanced.cterrain'
+RENDERER = 'cesium-renderer-webgpu.tgz'
+RENDERER_SHA256 = 'f394cdbde48132bbc39bdd23c49776f0a951225bc0a6b9e86b6e82913a470fa1'
 DEPENDENCIES = 'chronoscope-dependency-sources.tar.xz'
 INSTALLER = 'chronoscope-windows-installer-sources.tar.xz'
 LOADER = '86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5'
@@ -26,6 +28,13 @@ def digest(path):
         raise ValueError(f'Missing regular input {path}')
     with path.open('rb') as source:
         return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+def verified_renderer(inputs):
+    archive = inputs / RENDERER
+    if digest(archive) != RENDERER_SHA256:
+        raise ValueError('WebGPU renderer does not match the pinned package')
+    return archive
 
 
 def locks(root=ROOT):
@@ -104,6 +113,7 @@ def freeze(kind):
         data = {'locks': locks()}
         if kind == 'quick':
             verify_installer_inputs()
+            verified_renderer(INPUTS)
         else:
             package_dependency_sources.collect(INPUTS / DEPENDENCIES, snapshot=True)
             data['sources'] = digest(INPUTS / DEPENDENCIES)
@@ -128,6 +138,10 @@ def prepare(job, inputs=INPUTS, root=ROOT):
         raise ValueError('Offline dependency source archive mismatch')
     if job == 'quick':
         verify_installer_inputs()
+        with tarfile.open(verified_renderer(inputs), 'r:gz') as archive:
+            target = root / '.qa/offline-ci/renderer'
+            target.mkdir(parents=True, exist_ok=False)
+            archive.extractall(target, filter='data')
     if job == 'windows':
         meta = json.loads((inputs / 'windows.json').read_text())
         if meta.pop('installer_sources') != digest(inputs / INSTALLER) or meta != windows_inputs():

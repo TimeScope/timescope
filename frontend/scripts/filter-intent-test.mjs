@@ -138,3 +138,28 @@ test("a delayed filter is dropped after a workspace switch", async () => {
   await intent.enqueue({ search: "new" });
   assert.deepEqual(writes, [[{ search: "new" }, 2, "second"]]);
 });
+
+test("playback uses its last revision and retries conflicts against fresh filters", async () => {
+  let reads = 0;
+  let state = { filter: { start: 1, search: "A" }, revision: 1, workspace: "w" };
+  const writes = [];
+  const intent = new FilterIntent(
+    async () => { reads++; return structuredClone(state); },
+    async (filter, revision, workspace) => {
+      assert.equal(workspace, "w");
+      writes.push(revision);
+      if (revision !== state.revision) throw Error("CONFLICT: intervening edit");
+      state = { filter, revision: revision + 1, workspace };
+    },
+    async () => {},
+    () => "w",
+  );
+  await intent.enqueue({ start: 2 }, 0, false, state);
+  assert.equal(reads, 0);
+  const earlier = state;
+  state = { ...state, revision: 3, filter: { start: 2, search: "B" } };
+  await intent.enqueue({ start: 4 }, 0, false, earlier);
+  assert.deepEqual(writes, [1, 2, 3]);
+  assert.equal(reads, 1);
+  assert.deepEqual(state.filter, { start: 4, search: "B" });
+});

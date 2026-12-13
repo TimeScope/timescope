@@ -45,13 +45,22 @@ try {
     window.__chronoscope.view.onViewportChange = () => {};
     window.__chronoscope.view.onSceneChange = () => {};
   });
-  report.renderer = await page.evaluate(() => {
-    const gl = window.__chronoscope.view.viewer.canvas.getContext("webgl2");
+  const webgpu = process.env.CHRONOSCOPE_QA_WEBGPU === "1";
+  report.renderer = await page.evaluate((expectedGPU) => {
+    const v = window.__chronoscope.view;
+    if (!!v.renderer.backend.isWebGPUBackend !== expectedGPU)
+      throw new Error("Unexpected Cesium backend");
+    if (expectedGPU) {
+      const info = v.viewer.scene.context.device.adapterInfo;
+      if (info.isFallbackAdapter) return "software WebGPU";
+      return [info.vendor, info.architecture, info.description].filter(Boolean).join(" ");
+    }
+    const gl = v.viewer.canvas.getContext("webgl2");
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-  });
+  }, webgpu);
   if (process.env.CHRONOSCOPE_QA_HARDWARE === "1")
-    assert(!/SwiftShader|llvmpipe|software/i.test(report.renderer));
+    assert(report.renderer && !/SwiftShader|llvmpipe|software|warp/i.test(report.renderer));
   const times = await page.evaluate(
     () => window.__chronoscope.snapshot.time_bounds,
   );

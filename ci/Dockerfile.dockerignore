@@ -21,3 +21,4 @@
 !scripts/package_linux_deb.py
 !frontend/src/release-packages.json
 !ci/prime.py
+!.qa/cesium-renderer-webgpu.tgz

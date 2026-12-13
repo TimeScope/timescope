@@ -2,10 +2,69 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadModule } from "./test-modules.mjs";
 const { railTicks } = await loadModule("time-rail-ticks");
+const { TimeHistogram } = await loadModule("time-histogram");
 const epoch = (s) => Date.parse(s + "Z") / 1000;
 function scale(a, b, h = 800) {
   return railTicks(epoch(a), epoch(b), h);
 }
+
+test("histogram reuses bins, updates changed counts and dims only crossed edges", () => {
+  let children, replacements = 0, toggles = 0;
+  const root = {
+    ownerDocument: {
+      createElement() {
+        const classes = new Set();
+        return {
+          style: {}, dataset: {}, classes,
+          setAttribute(key, value) { this[key] = value; },
+          classList: {
+            toggle(name, active) {
+              toggles++;
+              if (active) classes.add(name);
+              else classes.delete(name);
+            },
+          },
+        };
+      },
+    },
+    append(cursor) { children = [cursor]; },
+    replaceChildren(...nodes) { children = nodes; replacements++; },
+  };
+  const histogram = new TimeHistogram(root);
+  const counts = Array(100).fill(0), selected = Array(100).fill(0);
+  counts[2] = 5;
+  counts[25] = 10;
+  selected[25] = 1;
+  histogram.setData(counts, selected);
+  histogram.setWindow(0.25, 0.5, 0.4);
+  assert.equal(children.length, 101);
+  assert.equal(children[2].style.width, "50%");
+  assert.equal(children[3].style.width, "2%");
+  assert(children[25].classes.has("selected"));
+  assert(!children[25].classes.has("dim"));
+  assert(!children[50].classes.has("dim"));
+  assert(children[51].classes.has("dim"));
+  toggles = 0;
+  histogram.setWindow(0.251, 0.501, 0.45);
+  histogram.setWindow(0.252, 0.502, 0.46);
+  assert.equal(toggles, 1);
+  assert(children[25].classes.has("dim"));
+  assert.equal(children.at(-1).style.top, "46%");
+  counts[25] = 20;
+  selected[25] = 0;
+  histogram.setData(counts, selected);
+  assert.equal(replacements, 1);
+  assert.equal(children[2].style.width, "25%");
+  assert.equal(children[25].dataset.tooltip, "20 events");
+  assert.equal(children[25]["aria-description"], "20 events");
+  assert(!children[25].classes.has("selected"));
+  assert(children[25].classes.has("dim"));
+  histogram.setWindow(0, 1, 0);
+  assert(children.slice(0, -1).every(bar => !bar.classes.has("dim")));
+  histogram.setData([], []);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].className, "cursor");
+});
 
 test("month gutter names months once and aligns half-month marks to calendar dates", () => {
   const s = scale("2018-08-01", "2018-10-01", 400);

@@ -33,8 +33,16 @@ import { fixedDensityMaximum } from "./display-options";
 import "./density-legend.css";
 import { entityColor } from "./types";
 import { eventCircleOutline } from "./scene-appearance";
-import type { GroundEffectRequest } from "./cesium-effects-math";
+import type { GroundEffectRequest, GroundEffectResult } from "./cesium-effects-math";
+import type {GroundFrame, GroundTile} from "./cesium-effects-webgpu";
 import { CanvasAtlasProvider } from "./canvas-atlas-provider";
+
+declare const __TIMESCOPE_WEBGPU__: boolean;
+
+// Standard Cesium types are shared with the WebGL-only build.
+const gpuProvider = (SingleTileImageryProvider as typeof SingleTileImageryProvider & {
+  fromGpuBuffer?(options: GroundTile & { rectangle: Rectangle }): SingleTileImageryProvider;
+}).fromGpuBuffer;
 
 export interface CesiumDisplayContext {
   viewer: Viewer;
@@ -58,6 +66,7 @@ export interface CesiumDisplayContext {
   requestRender(): void;
   setSelection?(ids: string[]): void;
   mapZoom?(): number;
+  mapProjector?(): ((lon: number, lat: number) => { x: number; y: number } | undefined) | undefined;
   terrainGeneration?: number;
   exaggeration?: number;
   globeTime?: boolean;
@@ -117,6 +126,11 @@ export class DisplayLayer {
     error: "",
     workerStarts: 0,
     groundEffectBuilds: 0,
+    computeBuilds: 0,
+    computeReadbackBytes: 0,
+    liveGpuTiles: 0,
+    computeFallbacks: 0,
+    computeError: "",
     optimizedPlayback: false,
   };
   private points?: PointPrimitiveCollection;
@@ -124,7 +138,14 @@ export class DisplayLayer {
   private densityPrimitive?: Primitive;
   private hexDensity?: HexDensity;
   private atlas?: ImageryLayer;
+  private gpuTiles = new WeakMap<ImageryLayer, GroundTile>();
   private worker?: Worker;
+  private compute?: import("./cesium-effects-webgpu").GroundCompute;
+  private computeDisabled = false;
+  private lastComputeMs = Infinity;
+  get fastGroundEffects() {
+    return !!this.compute && this.lastComputeMs < 32;
+  }
   private generation = 0;
   private disposed = false;
   private cameraTimer?: ReturnType<typeof setTimeout>;
@@ -186,35 +207,41 @@ export class DisplayLayer {
     if ((previous === null) !== (maximum === null))
       this.view.host.dispatchEvent(new Event("density-scale-availability"));
   }
-  private clear(keepAtlas = false, keepHexDensity = false) {
+  private clear(keepAtlas = false, keepHexDensity = false, keepClusters = false) {
     if (!keepAtlas) {
       cancelAnimationFrame(this.transitionFrame);
       clearTimeout(this.transitionTimer);
       this.finishTransition?.();
       this.finishTransition = undefined;
       if (this.nextAtlas) {
-        this.view.viewer.imageryLayers.remove(this.nextAtlas, true);
+        this.retireAtlas(this.nextAtlas);
         this.nextAtlas = undefined;
       }
     }
     this.generation++;
+    if (!keepAtlas && this.compute) {
+      this.compute.destroy();
+      this.compute = undefined;
+    }
     if (!keepAtlas || !this.optimizedPlayback) { this.worker?.terminate(); this.worker=undefined; }
     this.finishWorker?.();
     this.finishWorker = undefined;
     clearTimeout(this.cameraTimer);
     const scene = this.view.viewer.scene;
-    if (this.points) scene.primitives.remove(this.points);
-    if (this.labels) scene.primitives.remove(this.labels);
+    if (!keepClusters) {
+      if (this.points) scene.primitives.remove(this.points);
+      if (this.labels) scene.primitives.remove(this.labels);
+      this.points = undefined;
+      this.labels = undefined;
+    }
     if (this.densityPrimitive) scene.primitives.remove(this.densityPrimitive);
-    this.points = undefined;
-    this.labels = undefined;
     this.densityPrimitive = undefined;
     if (this.hexDensity && !keepHexDensity) {
       scene.groundPrimitives.remove(this.hexDensity.primitive);
       this.hexDensity = undefined;
     }
     if (this.atlas && !keepAtlas) {
-      this.view.viewer.imageryLayers.remove(this.atlas, true);
+      this.retireAtlas(this.atlas);
       this.atlas = undefined;
     }
     this.hits = [];
@@ -312,15 +339,18 @@ export class DisplayLayer {
     if (!mapDensity || !p?.bins.length)
       this.updateDensityLegend(mapDensity && p ? fixed : null, mapDensity && fixed !== null);
     const reuseHexDensity = !!p && mapDensity && this.updateHexDensity(p.bins, maximum);
+    const active =
+      !!p &&
+      (o.bloom || (o.mode !== "points" && (o.mode !== "auto" || p.aggregated)));
+    const clusters = active && !!p?.bins.length && !o.bloom && !density && o.mode !== "heatmap";
     this.clear(
       !!p &&
         (o.mode === "heatmap" || o.bloom) &&
         (!!p.bins.length || this.playback),
       reuseHexDensity,
+      clusters,
     );
-    this.active =
-      !!p &&
-      (o.bloom || (o.mode !== "points" && (o.mode !== "auto" || p.aggregated)));
+    this.active = active;
     this.diagnostics.groundOnly =
       o.bloom ||
       o.mode === "heatmap" ||
@@ -355,50 +385,70 @@ export class DisplayLayer {
     const p = this.packet!,
       scene = this.view.viewer.scene;
     const { color: outlineColor, width: outlineWidth } = eventCircleOutline(this.view.theme);
-    this.points = scene.primitives.add(new PointPrimitiveCollection());
-    this.labels = scene.primitives.add(new LabelCollection({ scene }));
-    for (const bin of p.bins)
-      this.points!.add({
-        position: this.view.position(
-          bin.latitude,
-          bin.longitude,
-          (bin.first_time + bin.last_time) / 2,
-        ),
-        pixelSize: 2 * Math.min(27, 10 + Math.log2(bin.count + 1) * 1.3),
-        color:
-          Color.fromCssColorString(
-            entityColor(bin.cell.key, this.view.theme),
-          ) || Color.CYAN,
-        // Selection marks the edge without replacing the entity color.
-        outlineColor: bin.selected_count
-          ? Color.fromCssColorString(
-              this.view.theme === "light" ? "#7c4b00" : "#ffd27a",
-            )
-          : outlineColor,
-        outlineWidth,
-        id: { kind: "cluster", bin },
-      });
+    // Keep the font atlas and pick handles alive across moving windows.
+    // Reassign ids as well as positions because a slot can change cells.
+    const points = this.points ??= scene.primitives.add(new PointPrimitiveCollection());
+    const labels = this.labels ??= scene.primitives.add(new LabelCollection({ scene }));
+    const selectedColor = Color.fromCssColorString(
+      this.view.theme === "light" ? "#7c4b00" : "#ffd27a",
+    )!;
+    // PointPrimitiveCollection compacts on get() after a removal. Collect
+    // the tail before mutating the collection to keep trimming linear.
+    const tail = [];
+    for (let i = p.bins.length; i < points.length; ++i) tail.push(points.get(i));
+    for (const point of tail) points.remove(point);
+    const existing = points.length;
+    for (let i = 0; i < p.bins.length; ++i) {
+      const bin = p.bins[i];
+      const position = this.view.position(
+        bin.latitude, bin.longitude, (bin.first_time + bin.last_time) / 2,
+      );
+      const pixelSize = 2 * Math.min(27, 10 + Math.log2(bin.count + 1) * 1.3);
+      const color = Color.fromCssColorString(entityColor(bin.cell.key, this.view.theme)) || Color.CYAN;
+      const edge = bin.selected_count ? selectedColor : outlineColor;
+      const id = { kind: "cluster", bin };
+      if (i < existing) {
+        const point = points.get(i);
+        point.position = position;
+        point.pixelSize = pixelSize;
+        point.color = color;
+        point.outlineColor = edge;
+        point.outlineWidth = outlineWidth;
+        point.id = id;
+      } else {
+        points.add({position, pixelSize, color, outlineColor: edge, outlineWidth, id});
+      }
+    }
     const largest = p.bins
       .filter((b) => b.count > 1)
       .sort((a, b) => b.count - a.count)
       .slice(0, 80);
-    for (const bin of largest)
-      this.labels!.add({
-        position: this.view.position(
-          bin.latitude,
-          bin.longitude,
-          (bin.first_time + bin.last_time) / 2,
-        ),
-        text: bin.count.toLocaleString(),
-        font: "bold 12px sans-serif",
-        fillColor: Color.WHITE,
-        outlineColor: Color.BLACK,
-        outlineWidth: 3,
-        style: LabelStyle.FILL_AND_OUTLINE,
-        horizontalOrigin: HorizontalOrigin.CENTER,
-        verticalOrigin: VerticalOrigin.CENTER,
-        id: { kind: "cluster", bin },
-      });
+    while (labels.length > largest.length) labels.remove(labels.get(labels.length - 1));
+    for (let i = 0; i < largest.length; ++i) {
+      const bin = largest[i];
+      const position = this.view.position(
+        bin.latitude, bin.longitude, (bin.first_time + bin.last_time) / 2,
+      );
+      const text = bin.count.toLocaleString();
+      const id = { kind: "cluster", bin };
+      if (i < labels.length) {
+        const label = labels.get(i);
+        label.position = position;
+        label.text = text;
+        label.id = id;
+      } else {
+        labels.add({
+          position, text, id,
+          font: "bold 12px sans-serif",
+          fillColor: Color.WHITE,
+          outlineColor: Color.BLACK,
+          outlineWidth: 3,
+          style: LabelStyle.FILL_AND_OUTLINE,
+          horizontalOrigin: HorizontalOrigin.CENTER,
+          verticalOrigin: VerticalOrigin.CENTER,
+        });
+      }
+    }
     this.diagnostics.clusterPoints = p.bins.length;
     this.diagnostics.clusterLabels = largest.length;
   }
@@ -416,15 +466,19 @@ export class DisplayLayer {
       this.options.bloom ||
       this.options.mode === "heatmap" ||
       (this.options.mode === "density" && this.view.mode !== "space-time");
+    const flat = this.view.mapProjector?.();
     for (const bin of this.packet.bins) {
-      const position = this.view.position(
-        bin.latitude,
-        bin.longitude,
-        (bin.first_time + bin.last_time) / 2,
-        ground,
-      );
-      if (globe && !occluder.isPointVisible(position)) continue;
-      const pixel = this.view.project(position);
+      let pixel = flat?.(bin.longitude, bin.latitude);
+      if (!pixel) {
+        const position = this.view.position(
+          bin.latitude,
+          bin.longitude,
+          (bin.first_time + bin.last_time) / 2,
+          ground,
+        );
+        if (globe && !occluder.isPointVisible(position)) continue;
+        pixel = this.view.project(position);
+      }
       if (
         !pixel ||
         pixel.x < -30 ||
@@ -531,30 +585,43 @@ export class DisplayLayer {
       return Math.max(0.01, 40075016.68557849 / (256 * 2 ** v.mapZoom()));
     return 40075016.68557849 / Math.max(256, v.host.clientWidth);
   }
+  private retireAtlas(layer: ImageryLayer) {
+    this.view.viewer.imageryLayers.remove(layer, true);
+    const tile = this.gpuTiles.get(layer);
+    if (tile) {
+      this.gpuTiles.delete(layer);
+      this.diagnostics.liveGpuTiles--;
+      tile.release();
+    }
+  }
+
   private async addAtlas(
-    canvas: HTMLCanvasElement,
+    source: HTMLCanvasElement | GroundTile,
     bounds: number[],
     generation: number,
   ) {
-    if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) return;
-    const provider = this.optimizedPlayback ? new CanvasAtlasProvider(canvas,bounds) : await SingleTileImageryProvider.fromUrl(
-      canvas.toDataURL("image/png"),
-      {
-        rectangle: Rectangle.fromDegrees(
-          bounds[0],
-          bounds[1],
-          bounds[2],
-          bounds[3],
-        ),
-      },
-    );
+    if (bounds[2] <= bounds[0] || bounds[1] >= bounds[3]) {
+      if ("buffer" in source) source.release();
+      return;
+    }
+    const rectangle = Rectangle.fromDegrees(bounds[0], bounds[1], bounds[2], bounds[3]);
+    const provider = "buffer" in source
+      ? gpuProvider!({...source, rectangle})
+      : this.optimizedPlayback ? new CanvasAtlasProvider(source, bounds) :
+        await SingleTileImageryProvider.fromUrl(source.toDataURL("image/png"), { rectangle });
     if (
       this.disposed ||
       generation !== this.generation ||
       this.view.viewer.isDestroyed()
-    )
+    ) {
+      if ("buffer" in source) source.release();
       return;
+    }
     const layer = this.view.viewer.imageryLayers.addImageryProvider(provider);
+    if ("buffer" in source) {
+      this.gpuTiles.set(layer, source);
+      this.diagnostics.liveGpuTiles++;
+    }
     (
       layer as ImageryLayer & { chronoscopeEffects: boolean }
     ).chronoscopeEffects = true;
@@ -565,14 +632,16 @@ export class DisplayLayer {
     await this.replaceAtlas(layer);
     Object.assign(this.diagnostics, {
       atlasLayers: 1,
-      rasterWidth: canvas.width,
-      rasterHeight: canvas.height,
+      rasterWidth: source.width,
+      rasterHeight: source.height,
     });
     this.view.requestRender();
   }
   private replaceAtlas(layer?: ImageryLayer) {
     const old = this.atlas;
     this.nextAtlas = layer;
+    // Keep the fade within one refresh period on fast compute devices.
+    const fadeMs = this.fastGroundEffects ? 90 : 350;
     return new Promise<void>((resolve) => {
       this.finishTransition = resolve;
       const started = performance.now();
@@ -605,7 +674,7 @@ export class DisplayLayer {
           readyAt === undefined
             ? 0
             : this.playback && old
-              ? Math.min(1, (now - readyAt) / 350)
+              ? Math.min(1, (now - readyAt) / fadeMs)
               : 1;
         const mix = fraction * fraction * (3 - 2 * fraction);
         if (layer) layer.alpha = Math.max(0.001, mix);
@@ -613,7 +682,7 @@ export class DisplayLayer {
         this.view.requestRender();
         if (fraction < 1) schedule();
         else {
-          if (old) this.view.viewer.imageryLayers.remove(old, true);
+          if (old) this.retireAtlas(old);
           this.atlas = layer;
           this.nextAtlas = undefined;
           this.transitionFrame = 0;
@@ -811,6 +880,65 @@ export class DisplayLayer {
       bloomExposure: this.playback ? this.exposure : undefined,
     };
     Object.assign(this.diagnostics, { pending: true, error: "" });
+    this.diagnostics.groundEffectBuilds++;
+    const present = async (result: GroundEffectResult | GroundFrame) => {
+      try {
+        if (this.playback && this.exposure === undefined)
+          this.exposure = result.exposure;
+        if ("tile" in result) {
+          await this.addAtlas(result.tile, bounds, generation);
+        } else {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d")!.putImageData(new ImageData(result.image, width, height), 0, 0);
+          await this.addAtlas(canvas, bounds, generation);
+        }
+        if (generation !== this.generation || this.disposed) return;
+        Object.assign(this.diagnostics, {
+          heatPeak: result.peak,
+          heatCeiling: result.ceiling,
+          pending: false,
+        });
+      } catch (error) {
+        if ("tile" in result) result.tile.release();
+        this.diagnostics.error = String(error);
+        this.diagnostics.pending = false;
+      }
+    };
+    if (typeof __TIMESCOPE_WEBGPU__ !== "undefined" && __TIMESCOPE_WEBGPU__ && !this.computeDisabled) {
+      const scene = this.view.viewer.scene as { context?: {device?: GPUDevice} };
+      const device = scene.context?.device;
+      if (device && gpuProvider) {
+        try {
+          if (!this.compute) {
+            const { GroundCompute } = await import("./cesium-effects-webgpu");
+            if (generation !== this.generation || this.disposed) return;
+            this.compute = new GroundCompute(device);
+          }
+          const started = performance.now();
+          const result = await this.compute.render(request);
+          if (generation !== this.generation || this.disposed) {
+            result?.tile.release();
+            return;
+          }
+          if (result) {
+            this.lastComputeMs = performance.now() - started;
+            this.diagnostics.computeBuilds++;
+            this.diagnostics.computeReadbackBytes += result.readbackBytes;
+            return present(result);
+          }
+        } catch (error) {
+          if (generation !== this.generation || this.disposed) return;
+          this.compute?.destroy();
+          this.compute = undefined;
+          this.computeDisabled = true;
+          this.diagnostics.computeError = String(error);
+        }
+        this.lastComputeMs = Infinity;
+        this.diagnostics.computeFallbacks++;
+      }
+    }
     await new Promise<void>((resolve) => {
       this.finishWorker = resolve;
       const worker = this.worker || new Worker(
@@ -818,7 +946,7 @@ export class DisplayLayer {
         { type: "module" },
       );
       if (this.worker !== worker) this.diagnostics.workerStarts++;
-      this.worker = worker; this.diagnostics.groundEffectBuilds++;
+      this.worker = worker;
       const finish = () => {
         if (!this.optimizedPlayback) worker.terminate();
         if (this.worker === worker) {
@@ -839,33 +967,7 @@ export class DisplayLayer {
           finish();
           return;
         }
-        try {
-          if (this.playback && this.exposure === undefined)
-            this.exposure = event.data.exposure;
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          canvas
-            .getContext("2d")!
-            .putImageData(
-              new ImageData(
-                new Uint8ClampedArray(event.data.image),
-                width,
-                height,
-              ),
-              0,
-              0,
-            );
-          await this.addAtlas(canvas, bounds, generation);
-          Object.assign(this.diagnostics, {
-            heatPeak: event.data.peak,
-            heatCeiling: event.data.ceiling,
-            pending: false,
-          });
-        } catch (error) {
-          this.diagnostics.error = String(error);
-          this.diagnostics.pending = false;
-        }
+        await present(event.data);
         finish();
       };
       worker.onerror = (error) => {

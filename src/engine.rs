@@ -1789,9 +1789,13 @@ impl Engine {
                     });
                 }
                 let (mut rows, count) = s.store.render_viewport(&f, budget, viewport.as_ref())?;
-                if playback_pool {
+                if playback_pool && count > budget {
+                    return Err("UNAVAILABLE: GPU playback requires at most 100,000 located instantaneous point events".into());
+                }
+                // A complete point projection already validated every record.
+                if playback_pool && (viewport.is_some() || !s.store.has_point_timeline(&f)?) {
                     let all = s.store.ordered(&f, None, "time", false)?;
-                    if s.store.table_count(&all)? != count || count > budget {
+                    if s.store.table_count(&all)? != count {
                         return Err("UNAVAILABLE: GPU playback requires at most 100,000 located instantaneous point events".into());
                     }
                     // Compact render rows intentionally omit duration and WKT.
@@ -1873,36 +1877,35 @@ impl Engine {
                 if rows.iter().any(|e| e.location().is_none()) {
                     return Err("Event payload does not match its location index".into());
                 }
-                rows.sort_by(|a, b| {
+                // Sort pointers to avoid moving full event payloads for each
+                // playback window. Consecutive equal names share one index.
+                let mut ordered: Vec<_> = rows.iter().collect();
+                ordered.sort_by(|a, b| {
                     a.entity
                         .cmp(&b.entity)
-                        .then(a.time.total_cmp(&b.time))
-                        .then(a.id.cmp(&b.id))
+                        .then_with(|| a.time.total_cmp(&b.time))
+                        .then_with(|| a.id.cmp(&b.id))
                 });
-                let names: Vec<_> = rows
-                    .iter()
-                    .map(|e| e.entity.clone())
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect();
+                let mut names = Vec::new();
                 let stride = if rows.iter().any(|e| e.altitude.is_some()) {
                     48
                 } else {
                     32
                 };
                 let mut bytes = Vec::with_capacity(rows.len() * stride);
-                let mut ids = vec![];
+                let mut ids = Vec::with_capacity(rows.len());
                 let mut shape_center_ids = vec![];
-                for e in rows {
+                for e in ordered {
+                    if names.last() != Some(&e.entity) {
+                        names.push(e.entity.clone());
+                    }
                     if e.location_kind.as_deref() == Some(SHAPE_CENTER_KIND) {
                         shape_center_ids.push(e.id.to_string());
                     }
                     bytes.extend_from_slice(&e.lon.unwrap().to_le_bytes());
                     bytes.extend_from_slice(&e.lat.unwrap().to_le_bytes());
                     bytes.extend_from_slice(&e.time.to_le_bytes());
-                    bytes.extend_from_slice(
-                        &(names.binary_search(&e.entity).unwrap() as u32).to_le_bytes(),
-                    );
+                    bytes.extend_from_slice(&((names.len() - 1) as u32).to_le_bytes());
                     bytes.extend_from_slice(&(e.value.unwrap_or(1.) as f32).to_le_bytes());
                     if stride == 48 {
                         bytes.extend_from_slice(

@@ -1,6 +1,6 @@
 import { expandRightPane } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, writeJsonReport, root, qaPaths } from "./qa-runtime.mjs";
-// Real Rust bridge + native Cesium WebGL integration. No public map requests.
+// Real Rust bridge + native Cesium integration. No public map requests.
 import { PNG } from "pngjs";
 
 import fs from "node:fs";
@@ -16,9 +16,10 @@ const out = qaPaths.screenshots;
 fs.mkdirSync(out, { recursive: true });
 fs.mkdirSync(dir, { recursive: true });
 
+const webgpu = process.env.CHRONOSCOPE_QA_WEBGPU === "1";
 const report = {
   passed: false,
-  renderer: "CesiumJS WebGL",
+  renderer: webgpu ? "CesiumJS WebGPU" : "CesiumJS WebGL",
   desktopContentSecurityPolicy: desktopCsp,
   publicMapRequests: 0,
   checks: [],
@@ -109,7 +110,7 @@ try {
   page.on("console", (message) => {
     if (
       message.type() === "error" &&
-      /Cesium|WebGL|shader/i.test(message.text())
+      /Cesium|WebGL|WebGPU|GPUValidationError|shader/i.test(message.text())
     )
       report.errors.push(message.text());
   });
@@ -176,19 +177,23 @@ try {
     const v = window.__chronoscope.view,
       s = v.viewer.scene;
     return {
-      context: !!s.canvas.getContext("webgl2"),
+      webgpu: v.renderer.backend.isWebGPUBackend,
+      context: v.renderer.backend.isWebGPUBackend
+        ? !!s.context.device
+        : !!s.canvas.getContext("webgl2"),
       cesium: v.viewer.constructor.name,
       canvasWidth: s.canvas.width,
       pointCount: v.points.length,
       mode: s.mode,
     };
   });
+  assert.equal(native.webgpu, webgpu, "Unexpected renderer fallback");
   assert(
     native.context && native.canvasWidth > 600 && native.pointCount > 0,
     JSON.stringify(native),
   );
   check(
-    "Authenticated Rust bridge renders real hurricane data in native Cesium WebGL",
+    `Authenticated Rust bridge renders real hurricane data in native ${report.renderer}`,
     native,
   );
   await page.waitForTimeout(250);
@@ -261,7 +266,7 @@ try {
     reuse,
   );
   // Renderer-only fixture: preserve every glyph and its fade, then count actual
-  // WebGL uploads. This detects the sparse-upload bottleneck independently of
+  // buffer uploads. This detects the sparse-upload bottleneck independently of
   // Cesium's implementation details and keeps source/backend testing separate.
   const fadeBatch = await page.evaluate(async () => {
     const app = window.__chronoscope;
@@ -281,8 +286,12 @@ try {
       representationInvalidated: v.onRepresentationInvalidated,
       resourceLevel: v.resourceGovernor.level,
     };
-    const gl = v.viewer.canvas.getContext("webgl2"),
-      originalUpload = gl.bufferSubData;
+    const gpu = v.renderer.backend.isWebGPUBackend;
+    const target = gpu
+      ? v.scene.context.device.queue
+      : v.viewer.canvas.getContext("webgl2");
+    const method = gpu ? "writeBuffer" : "bufferSubData";
+    const originalUpload = target[method];
     let uploads = 0;
     v.onViewportChange = () => {};
     v.onSceneChange = () => {};
@@ -344,7 +353,7 @@ try {
       );
       cancelAnimationFrame(v.fadeFrame);
       for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame);
-      gl.bufferSubData = function (...args) {
+      target[method] = function (...args) {
         uploads++;
         return originalUpload.apply(this, args);
       };
@@ -367,8 +376,8 @@ try {
         v.viewer.render();
         await new Promise(requestAnimationFrame);
       }
-      const bufferSubDataCalls = uploads;
-      gl.bufferSubData = originalUpload;
+      const uploadCalls = uploads;
+      target[method] = originalUpload;
       alpha(0.5);
       const half = await v.screenshot();
       const ids = [next[0].id, arriving[0].id, arriving[95].id];
@@ -385,7 +394,7 @@ try {
       const settled = await v.screenshot(),
         after = v.diagnostics();
       return {
-        bufferSubDataCalls,
+        [method + "Calls"]: uploadCalls,
         half,
         settled,
         mapped,
@@ -395,10 +404,10 @@ try {
         during,
         after,
         expectedCount: count,
-        context: gl.getContextAttributes(),
+        context: gpu ? v.diagnostics().graphics : target.getContextAttributes(),
       };
     } finally {
-      gl.bufferSubData = originalUpload;
+      target[method] = originalUpload;
       v.setPlayback(false);
       v.setSelection([]);
       v.setDisplayOptions(saved.options);
@@ -444,9 +453,10 @@ try {
   );
   assert.equal(fadeBatch.after.arrivingPointCount || 0, 0);
   assert.equal(fadeBatch.after.arrivingTriangleCount || 0, 0);
+  const uploads = webgpu ? fadeBatch.writeBufferCalls : fadeBatch.bufferSubDataCalls;
   assert(
-    fadeBatch.bufferSubDataCalls < 200,
-    `Fade uploads must be batched: ${fadeBatch.bufferSubDataCalls} GL calls for 12 frames`,
+    uploads > 0 && uploads < 200,
+    `Fade uploads must be batched: ${uploads} calls for 12 frames`,
   );
   check(
     "Playback preserves point/triangle fades, IDs and selection with bounded GPU uploads",
@@ -470,7 +480,7 @@ try {
     v.onViewportChange = () => {};
     v.onSceneChange = () => {};
     // Advance the fade clock at known frame boundaries while keeping real
-    // browser frame callbacks and WebGL screenshots.
+    // browser frame callbacks and renderer screenshots.
     v.viewer.useDefaultRenderLoop = false;
     const realNow = performance.now;
     const realFrame = window.requestAnimationFrame;
@@ -1642,39 +1652,42 @@ try {
   for (const name of ["space-time", "map", "globe"]) {
     await mode(name);
     if (name !== "globe") {
-      await page.waitForFunction((ids) => {
+      await page.waitForFunction(async (ids) => {
         const v = window.__chronoscope.view;
         v.viewer.render();
-        return ids.some((id) => {
+        for (const id of ids) {
           const pixel = v.projectEvent(id);
-          const hit = pixel && v.pickId(pixel.x, pixel.y);
-          return hit?.kind === "event" && hit.id === id;
-        });
+          const hit = pixel && await v.pickId(pixel.x, pixel.y);
+          if (hit?.kind === "event" && hit.id === id) return true;
+        }
+        return false;
       }, polarSource.map((event) => event.id));
     }
-    const state = await page.evaluate(() => {
+    const state = await page.evaluate(async () => {
       const v = window.__chronoscope.view;
+      const markers = [];
+      for (let i = 0; i < v.glyphs.length; i++) {
+        const marker = v.glyphs.get(i),
+          source = v.scene.globe.ellipsoid.cartesianToCartographic(
+            marker.position,
+          ),
+          pixel = v.projectEvent(marker.id.id),
+          hit = pixel && await v.pickId(pixel.x, pixel.y);
+        markers.push({
+          id: marker.id.id,
+          lat: (source.latitude * 180) / Math.PI,
+          show: marker.show,
+          pixel,
+          picked: hit?.kind === "event" && hit.id === marker.id.id,
+        });
+      }
       return {
         mode: v.mode,
         frame: [...v.bounds],
         dataBounds: v.visibleDataBounds(),
         width: v.viewer.canvas.clientWidth,
         height: v.viewer.canvas.clientHeight,
-        markers: Array.from({ length: v.glyphs.length }, (_, i) => {
-          const marker = v.glyphs.get(i),
-            source = v.scene.globe.ellipsoid.cartesianToCartographic(
-              marker.position,
-            ),
-            pixel = v.projectEvent(marker.id.id),
-            hit = pixel && v.pickId(pixel.x, pixel.y);
-          return {
-            id: marker.id.id,
-            lat: (source.latitude * 180) / Math.PI,
-            show: marker.show,
-            pixel,
-            picked: hit?.kind === "event" && hit.id === marker.id.id,
-          };
-        }),
+        markers,
       };
     });
     assert(

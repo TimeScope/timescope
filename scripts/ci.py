@@ -103,7 +103,8 @@ def save_cache(key):
 
 def windows_command(*, quick=False):
     # A standalone job prepares the web assets here. Full builds reuse check's output.
-    hook = 'npm --prefix frontend run build:quick' if quick else 'python3 -B scripts/ci.py verify-frontend'
+    hook = ('npm --prefix frontend run build:webgpu -- --dist ../.qa/offline-ci/renderer/package'
+            if quick else 'python3 -B scripts/ci.py verify-frontend')
     config = json.dumps({'build': {'beforeBuildCommand': hook}})
     return [*NPM, 'run', 'tauri', '--', 'build', '--target', GNU, '--bundles', 'nsis',
             '--config', config, '--', '--frozen', '--timings']

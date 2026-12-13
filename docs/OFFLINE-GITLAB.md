@@ -4,13 +4,22 @@
 
 Use one Linux x86-64 runner with a container executor. The default manual
 pipeline builds one optimized, unsigned Windows x64 setup EXE for the current
-user. Only the Windows build image is needed. Run tests separately in your
+user. It starts in WebGL2 and offers the [WebGPU switch](WEBGPU-PILOT.md)
+beside Notifications. Only the Windows build image is needed. Run tests separately in your
 connected environment.
 
 ### Prepare once on the connected machine
 
 From a clean checkout with Docker BuildKit, prepare and export one image.
 Skip this step if you already have a matching full `windows` image.
+Both Windows image targets require the pinned renderer package. Build
+[Cesium-Renderer-WebGPU](https://github.com/dev1837457/Cesium-Renderer-WebGPU/tree/0bb9b870cd4d7da789bc94382342b3bb51ebd57a)
+at that revision with `npm ci` and `npm run pack-webgpu`. Place the
+`1.148.1-webgpu.b78da0a1dfd88` tarball from `Build/WebGPU` at
+`.qa/cesium-renderer-webgpu.tgz` in the TimeScope checkout. Keep the approved
+archive for rebuilds. The quick image recipe and job verify the SHA-256 in
+`scripts/ci_inputs.py`. A different digest requires a reviewed package update.
+The runner needs only the image and the matching TimeScope source.
 
 ```sh
 set -eu
@@ -24,7 +33,7 @@ sha256sum timescope-quick.tar > timescope-quick.tar.sha256
 The image includes Rust, MinGW-w64, Node, NSIS, the Tauri installer plugin,
 locked package caches and one copy of the terrain pack. It skips Chromium,
 Clippy, source archives and the Linux desktop toolchain. Rebuild the image
-when lockfiles, pinned data, installer inputs or build tools change.
+when lockfiles, the renderer package, pinned data, installer inputs or build tools change.
 
 ### On the isolated network
 

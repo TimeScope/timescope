@@ -363,7 +363,8 @@ test("all main scene commits use the shared helper; agent receives that helper",
   };
   visit(ast);
   assert.equal(direct, 1, "only shared wrapper issues the scene RPC");
-  assert.equal(shared, 12, "all active scene commit sites are accounted for");
+  assert.equal(shared, 13, "all active scene commit sites are accounted for");
+  assert.match(source, /installRendererSwitch\([\s\S]*?await syncScene\(captureScene\(\), snapshot\.revision, workspace\)/);
   assert(!source.includes("persistTimeControls"), "retired grab handles do not issue scene writes");
   assert.match(agentSource, /host\.syncScene\(\s*scene,\s*host\.snapshot\(\)\.revision,\s*originWorkspace,?\s*\)/);
   assert(!agentSource.includes('call("scene_sync"'));

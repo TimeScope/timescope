@@ -14,6 +14,7 @@ const dir =
 fs.mkdirSync(dir, { recursive: true });
 const { server, connect, token, tokenFile } = startLocalServer(dir, {
   demo: true,
+  frontend: process.env.CHRONOSCOPE_QA_FRONTEND || undefined,
 });
 const report = { passed: false, checks: [], errors: [] };
 let browser;
@@ -24,6 +25,9 @@ try {
   browser = await chromium.launch();
   const page = await openHurricanePage(browser, url, token, report.errors);
   await freezeHurricaneView(page);
+  if (process.env.CHRONOSCOPE_QA_WEBGPU === "1") {
+    assert(await page.evaluate(() => window.__chronoscope.view.renderer.backend.isWebGPUBackend));
+  }
   const openPlayback = async () => {
     if (await page.locator("#time-rail-playback-popup").isHidden())
       await page.locator("#time-rail-playback").click();

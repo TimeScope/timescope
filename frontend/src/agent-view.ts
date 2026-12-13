@@ -142,7 +142,7 @@ export function createAgentView(host: ViewHost) {
       revision: host.snapshot().revision,
       renderer: "cesium",
       renderer_version: view.rendererVersion,
-      backend: "WebGL2",
+      backend: view.rendererBackend,
       webgpu_api_available: !!(navigator as Navigator & { gpu?: unknown }).gpu,
       hardware_acceleration: "unknown",
       mode: host.mode(),

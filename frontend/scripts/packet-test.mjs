@@ -31,6 +31,25 @@ for (const n of [0, 100, 20000, 100000]) {
     assert.equal(rows[n - 1].lat, 43);
   }
 }
+// Compare both paths even on Node versions that lack the native decoder.
+{
+  const descriptor = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+  const p = { ...packet(2), symbols: Buffer.from([1, 2, 3, 1, 5, 6, 255, 3]).toString("base64") };
+  try {
+    Object.defineProperty(Uint8Array, "fromBase64", { configurable: true, value: undefined });
+    const expected = decode(p);
+    Object.defineProperty(Uint8Array, "fromBase64", {
+      configurable: true,
+      value: descriptor?.value ?? (s => Buffer.from(s, "base64")),
+    });
+    assert.deepEqual(decode(p), expected);
+    assert.throws(() => decode({...p,symbols:"AAAA"}), /Invalid render packet/);
+  } finally {
+    if (descriptor) Object.defineProperty(Uint8Array, "fromBase64", descriptor);
+    else delete Uint8Array.fromBase64;
+  }
+}
+
 for (const change of [
   (p) => (p.stride = 16),
   (p) => (p.ids[0] = 1),

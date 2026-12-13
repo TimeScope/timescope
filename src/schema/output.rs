@@ -127,7 +127,7 @@ pub fn domain_output_schema(command: &str) -> Value {
                 "gis_layers",
                 "diagnostics",
             ];
-            json!({"renderer":choice(&["cesium","wgpu-native"]),"backend":choice(&["WebGL2","Metal","Vulkan","Dx12"]),"webgpu_api_available":{"type":"boolean"},"hardware_acceleration":choice(&["unknown","hardware","software"]),"mode":choice(&["space-time","map","globe"]),"scene":scene(),"viewport":object(json!({"width":integer(0,65536),"height":integer(0,65536)}),&["width","height"]),"loading":object(json!({"imagery":boolean(),"effects":boolean(),"gis":integer(0,64)}),&["imagery","effects","gis"]),"gis_layers":list(object(json!({"id":string(),"format":string(),"enabled":boolean(),"loaded":boolean(),"ready":boolean(),"error":nullable(string())}),&["id","format","enabled","loaded","ready","error"]),64),"diagnostics":{"type":"object"}})
+            json!({"renderer":choice(&["cesium","wgpu-native"]),"backend":choice(&["WebGL2","WebGPU","Metal","Vulkan","Dx12"]),"webgpu_api_available":{"type":"boolean"},"hardware_acceleration":choice(&["unknown","hardware","software"]),"mode":choice(&["space-time","map","globe"]),"scene":scene(),"viewport":object(json!({"width":integer(0,65536),"height":integer(0,65536)}),&["width","height"]),"loading":object(json!({"imagery":boolean(),"effects":boolean(),"gis":integer(0,64)}),&["imagery","effects","gis"]),"gis_layers":list(object(json!({"id":string(),"format":string(),"enabled":boolean(),"loaded":boolean(),"ready":boolean(),"error":nullable(string())}),&["id","format","enabled","loaded","ready","error"]),64),"diagnostics":{"type":"object"}})
         }
         "file_probe" => {
             required = vec!["kind", "format"];
@@ -602,7 +602,7 @@ pub fn domain_output_schema(command: &str) -> Value {
         cesium["properties"]["renderer"] = json!({"const":"cesium"});
         // Optional so older desktop receipts still satisfy the live contract.
         cesium["properties"]["renderer_version"] = string();
-        cesium["properties"]["backend"] = json!({"const":"WebGL2"});
+        cesium["properties"]["backend"] = choice(&["WebGL2", "WebGPU"]);
         cesium["properties"]["hardware_acceleration"] = json!({"const":"unknown"});
         output["properties"]["renderer"] = json!({"const":"wgpu-native"});
         output["properties"]["backend"] = choice(&["Metal", "Vulkan", "Dx12"]);

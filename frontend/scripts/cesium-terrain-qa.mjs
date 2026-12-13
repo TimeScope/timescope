@@ -128,6 +128,9 @@ try {
     () => window.__chronoscope?.view?.viewer && !window.__chronoscope.busy,
   );
   await page.evaluate(() => window.__chronoscope.ready);
+  if (process.env.CHRONOSCOPE_QA_WEBGPU === "1") {
+    assert(await page.evaluate(() => window.__chronoscope.view.renderer.backend.isWebGPUBackend));
+  }
   await page.waitForFunction(() => {
     const c = window.__chronoscope;
     return (

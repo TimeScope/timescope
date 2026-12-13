@@ -19,6 +19,11 @@ interface SnapshotScope {
   readonly workspace_id: string;
   readonly revision: number;
 }
+interface RenderRequest {
+  readonly display_level: number;
+  readonly resource_max_points: number;
+  readonly resource_max_vertices: number;
+}
 
 /** Owns refresh and viewport generations and the scene refresh barrier. A new
  * refresh invalidates both lanes; moving the camera invalidates only viewport
@@ -28,6 +33,7 @@ export class SnapshotRequests {
   private refreshGeneration = 0;
   private viewportGeneration = 0;
   private pending = new Set<Promise<unknown>>();
+  private rendered?: SnapshotScope & RenderRequest & { intent: SnapshotRequestIntent };
 
   get generation() {
     return this.refreshGeneration;
@@ -54,6 +60,30 @@ export class SnapshotRequests {
         (intent.viewport_generation === this.viewportGeneration &&
           intent.expected_workspace === scope?.workspace_id &&
           intent.expected_revision === scope?.revision));
+  }
+
+  /** Only accepted, uncropped publications can replace Play's initial read.
+   * An intervening failed or canceled request invalidates both kinds of proof.
+   * Copy the revision because a camera acknowledgement can mutate the UI model. */
+  markRendered(intent: SnapshotRequestIntent, scope: SnapshotScope, request: RenderRequest) {
+    if (!this.accepts(intent, scope) || intent.viewport_generation !== this.viewportGeneration) return;
+    if (intent.lane !== "refresh" &&
+        (this.rendered?.intent.refresh_generation !== intent.refresh_generation ||
+         this.rendered.revision !== scope.revision || this.rendered.workspace_id !== scope.workspace_id))
+      return;
+    this.rendered = { intent, workspace_id: scope.workspace_id, revision: scope.revision, ...request };
+  }
+
+  renderedIntent(scope: SnapshotScope, mode: string, request: RenderRequest) {
+    const r = this.rendered;
+    if (r && r.intent.mode === mode && r.intent.refresh_generation === this.refreshGeneration &&
+        r.intent.viewport_generation === this.viewportGeneration &&
+        r.workspace_id === scope.workspace_id && r.revision === scope.revision &&
+        r.display_level === request.display_level &&
+        r.resource_max_points === request.resource_max_points &&
+        r.resource_max_vertices === request.resource_max_vertices)
+      return r.intent;
+    return undefined;
   }
 
   track<T>(work: Promise<T>): Promise<T> {

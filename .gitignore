@@ -1,4 +1,6 @@
 /target
+/frontend/dist-webgpu/
+/frontend/dist-webgpu-only/
 *.chrono.json
 node_modules/
 dist/

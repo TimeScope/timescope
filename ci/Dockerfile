@@ -34,6 +34,7 @@ RUN --network=none --mount=type=bind,from=dependencies,source=/opt/timescope,tar
 # Build-only image. Reuse the seed's terrain in place and skip the verification stages.
 FROM cross AS quick
 ENV TIMESCOPE_INPUTS=/opt/timescope/assets
+COPY .qa/cesium-renderer-webgpu.tgz /opt/timescope/assets/
 RUN --network=none --mount=type=bind,source=.,target=/recipe \
     cd /recipe && python3 -B scripts/ci_inputs.py quick
 ENV TIMESCOPE_OFFLINE=1
@@ -104,6 +105,7 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     python3 -B scripts/ci_inputs.py windows
 
 FROM cross AS windows
+COPY .qa/cesium-renderer-webgpu.tgz /opt/timescope/inputs/
 RUN rustup component add clippy rustfmt --toolchain 1.100.1
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     xz-utils python-is-python3 procps && rm -rf /var/lib/apt/lists/*

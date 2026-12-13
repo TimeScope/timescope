@@ -91,8 +91,11 @@ export function trailEdges(
   tolerance: number,
   gapMinutes: number,
 ): [number, number][] {
-  const edges: [number, number][] = [],
-    coordinates = points.map((_, i) => project(i));
+  // Gaps, one- and two-point runs, and protected adjacent anchors do not
+  // require screen coordinates. Project each remaining index at most once.
+  const edges: [number, number][] = [];
+  const coordinates = new Array<[number, number, number]>(points.length);
+  const pixel = (i: number) => coordinates[i] ??= project(i);
   const split = (a: number, b: number) => {
     const keep = new Set<number>([a, b]);
     for (let i = a + 1; i < b; i++)
@@ -108,8 +111,8 @@ export function trailEdges(
         for (let i = first; i <= last; i++) keep.add(i);
         continue;
       }
-      const [ax, ay, az] = coordinates[first],
-        [bx, by, bz] = coordinates[last];
+      const [ax, ay, az] = pixel(first),
+        [bx, by, bz] = pixel(last);
       if (az < -1 || az > 1 || bz < -1 || bz > 1 || tolerance === 0) {
         for (let i = first; i <= last; i++) keep.add(i);
         continue;
@@ -125,7 +128,7 @@ export function trailEdges(
           index = -1;
           break;
         }
-        const [x, y, z] = coordinates[i];
+        const [x, y, z] = pixel(i);
         if (z < -1 || z > 1) {
           index = i;
           break;
@@ -159,7 +162,8 @@ export function trailEdges(
       (gapMinutes > 0 && b.time - a.time > gapMinutes * 60) ||
       Math.abs(a.lon - b.lon) > 180
     ) {
-      if (i - start > 1) split(start, i - 1);
+      if (i - start === 2) edges.push([start, i - 1]);
+      else if (i - start > 2) split(start, i - 1);
       start = i;
     }
   }

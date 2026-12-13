@@ -5,6 +5,7 @@ const clamp = (v: number, lo: number, hi: number) =>
 
 /** One selected interval: resize either bracket or translate both endpoints. */
 export class TimeRange {
+  label = "";
   private start = 0;
   private end = 1;
   private lo = 0;
@@ -19,6 +20,7 @@ export class TimeRange {
   };
   private band: HTMLElement;
   private handles: Record<"start" | "end", HTMLElement>;
+  private outputs: Record<"start" | "end", Text>;
   constructor(
     track: HTMLElement,
     private change: (start: number, end: number, final: boolean) => void,
@@ -34,12 +36,17 @@ export class TimeRange {
       start: track.querySelector("#window-start")!,
       end: track.querySelector("#window-end")!,
     };
-    for (const [part, element] of Object.entries(this.handles)) {
+    // Updating a persistent text node avoids child-list mutations on each tick.
+    this.outputs = { start: document.createTextNode(""), end: document.createTextNode("") };
+    for (const part of ["start", "end"] as const) {
+      const element = this.handles[part];
       const label = document.createElement("span");
       label.className = "time-range-date";
       const name = document.createElement("strong");
       name.textContent = part === "start" ? "Start" : "End";
-      label.append(name, document.createElement("output"));
+      const output = document.createElement("output");
+      output.append(this.outputs[part]);
+      label.append(name, output);
       element.append(label);
       element.title = `Drag to change the ${part} time`;
     }
@@ -164,15 +171,19 @@ export class TimeRange {
     const extent = this.orientation === "vertical" ? "height" : "width";
     this.band.style[position] = `${this.start * 100}%`;
     this.band.style[extent] = `${(this.end - this.start) * 100}%`;
-    const label = (v: number) =>
-      `${time(this.lo + (this.hi - this.lo) * v)} UTC`;
-    for (const [part, element] of Object.entries(this.handles) as [
-      "start" | "end",
-      HTMLElement,
-    ][]) {
+    const span = this.hi - this.lo;
+    const start = time(this.lo + span * this.start);
+    const end = time(this.lo + span * this.end);
+    this.label = `${start} — ${end} UTC`;
+    for (const part of ["start", "end"] as const) {
+      const element = this.handles[part];
       const v = part === "start" ? this.start : this.end;
+      const text = `${part === "start" ? start : end} UTC`;
       element.style[position] = `${v * 100}%`;
-      element.querySelector("output")!.textContent = label(v);
+      if (this.outputs[part].textContent !== text) {
+        this.outputs[part].textContent = text;
+        element.setAttribute("aria-valuetext", text);
+      }
       element.setAttribute(
         "aria-valuemin",
         String(part === "end" ? this.start : 0),
@@ -182,7 +193,6 @@ export class TimeRange {
         String(part === "start" ? this.end : 1),
       );
       element.setAttribute("aria-valuenow", String(v));
-      element.setAttribute("aria-valuetext", label(v));
     }
     this.band.setAttribute("aria-valuemin", "0");
     this.band.setAttribute(
@@ -192,7 +202,7 @@ export class TimeRange {
     this.band.setAttribute("aria-valuenow", String(this.start));
     this.band.setAttribute(
       "aria-valuetext",
-      `${label(this.start)} to ${label(this.end)}`,
+      `${start} UTC to ${end} UTC`,
     );
   }
 }

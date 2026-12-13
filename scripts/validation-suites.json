@@ -39,6 +39,7 @@
       "resource-governor-test.mjs",
       "resident-track-test.mjs",
       "resident-preparation-test.mjs",
+      "stationary-picks-test.mjs",
       "file-drop-test.mjs",
       "radius-center-test.mjs",
       "table-column-widths-test.mjs",
@@ -129,6 +130,8 @@
       "windows-workspace-qa.mjs"
     ],
     "experimental": [
+      "webgpu-qa.mjs",
+      "ground-compute-qa.mjs",
       "webmcp-qa.mjs",
       "interaction-handoff-qa.mjs",
       "prepared-handoff-qa.mjs",

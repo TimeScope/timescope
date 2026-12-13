@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import call, patch
@@ -72,7 +73,8 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(build[build.index('--target') + 1], ci.GNU)
         self.assertEqual(build[build.index('--bundles') + 1], 'nsis')
         self.assertIn('--frozen', build)
-        self.assertIn('build:quick', build[build.index('--config') + 1])
+        hook = json.loads(build[build.index('--config') + 1])['build']['beforeBuildCommand']
+        self.assertIn('build:webgpu -- --dist ../.qa/offline-ci/renderer/package', hook)
         output = self.inputs / 'packages/quick'
         name = Path(setup).name
         self.assertEqual({p.name for p in output.iterdir()}, {name, 'artifacts.json'})
@@ -108,9 +110,18 @@ class PipelineTests(unittest.TestCase):
         ci.write_json(self.root / 'assets/data-assets.json', {
             'terrain': {'bytes': data.stat().st_size, 'sha256': ci_inputs.digest(data)}})
         ci.write_json(self.inputs / 'common.json', {'locks': ci_inputs.locks(self.root)})
+        renderer = self.inputs / ci_inputs.RENDERER
+        with tarfile.open(renderer, 'w:gz') as archive:
+            archive.add(lock, arcname='package/package.json')
         with patch.object(ci_inputs, 'verify_installer_inputs') as verify:
-            ci_inputs.prepare('quick', self.inputs, self.root)
+            with self.assertRaisesRegex(ValueError, 'WebGPU renderer'):
+                ci_inputs.prepare('quick', self.inputs, self.root)
+            verify.reset_mock()
+            with patch.object(ci_inputs, 'RENDERER_SHA256', ci_inputs.digest(renderer)):
+                ci_inputs.prepare('quick', self.inputs, self.root)
             verify.assert_called_once()
+        path = self.root / '.qa/offline-ci/renderer/package/package.json'
+        self.assertEqual(path.read_bytes(), lock.read_bytes())
         ci.write_json(self.inputs / 'common.json', {
             'locks': ci_inputs.locks(self.root), 'sources': ci_inputs.digest(sources)})
         ci_inputs.prepare('linux', self.inputs, self.root)

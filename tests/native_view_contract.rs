@@ -31,6 +31,11 @@ fn correlated_receipts_accept_old_cesium_and_explicit_native_backends() {
     for command in ["view_status", "view_navigate"] {
         timescope::schema::validate_output(command, &status("cesium", "WebGL2", "unknown"))
             .unwrap();
+        let mut webgpu = status("cesium", "WebGPU", "unknown");
+        webgpu["webgpu_api_available"] = json!(true);
+        timescope::schema::validate_output(command, &webgpu).unwrap();
+        webgpu["hardware_acceleration"] = json!("hardware");
+        assert!(timescope::schema::validate_output(command, &webgpu).is_err());
         let mut versioned = status("cesium", "WebGL2", "unknown");
         versioned["renderer_version"] = json!("1.148.1");
         timescope::schema::validate_output(command, &versioned).unwrap();

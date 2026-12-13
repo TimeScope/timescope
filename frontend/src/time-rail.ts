@@ -13,6 +13,7 @@ export class TimeRail {
   private popupPlay: HTMLButtonElement;
   private track: HTMLElement;
   private ruler: HTMLElement;
+  private mini: HTMLElement;
   private dateHeading: HTMLElement;
   private bounds?: [number, number];
   private rulerKey = "";
@@ -81,7 +82,8 @@ export class TimeRail {
     const summary = document.createElement("div");
     summary.className = "time-rail-mini";
     summary.setAttribute("aria-hidden", "true");
-    summary.innerHTML = "<span></span>";
+    this.mini = document.createElement("span");
+    summary.append(this.mini);
     const tools = document.createElement("div");
     tools.className = "time-rail-tools";
     tools.append(this.play, this.triggers.playback);
@@ -281,17 +283,19 @@ export class TimeRail {
     end: number | null,
     hasData = true,
   ) {
-    this.values = [start ?? lo, end ?? hi];
-    this.bounds = hasData ? [lo, hi] : undefined;
-    this.drawRuler();
+    this.values[0] = start ?? lo;
+    this.values[1] = end ?? hi;
+    // The observer handles height changes. Reading clientHeight here on
+    // every clock tick forces layout immediately after moving the cursor.
+    if (hasData ? this.bounds?.[0] !== lo || this.bounds?.[1] !== hi : !!this.bounds) {
+      this.bounds = hasData ? [lo, hi] : undefined;
+      this.drawRuler();
+    }
     const span = Math.max(1e-9, hi - lo);
-    const mini = this.element.querySelector<HTMLElement>(
-      ".time-rail-mini span",
-    )!;
     const a = Math.max(0, Math.min(1, (this.values[0] - lo) / span));
     const b = Math.max(a, Math.min(1, (this.values[1] - lo) / span));
-    mini.style.top = `${a * 100}%`;
-    mini.style.height = `${(b - a) * 100}%`;
+    this.mini.style.top = `${a * 100}%`;
+    this.mini.style.height = `${(b - a) * 100}%`;
   }
 
   private drawRuler() {

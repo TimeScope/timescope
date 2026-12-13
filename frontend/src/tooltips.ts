@@ -144,65 +144,60 @@ export function installTooltips() {
   document.body.append(bubble);
   let active: HTMLElement | null = null,
     timer: number | undefined;
-  function annotate() {
-    document
-      .querySelectorAll<HTMLElement>(
-        "button,input,select,textarea,summary,[data-event],[data-layer-source],[data-layer-kind],[data-bin],[data-finding]",
-      )
-      .forEach((e) => {
-        if (e.dataset.tooltip || e.hasAttribute("data-tooltip-disabled"))
-          return;
-        const label =
-          e.getAttribute("aria-label") ||
-          e.closest("label")?.textContent?.trim().split("\n")[0] ||
-          e.textContent?.trim() ||
-          e.getAttribute("placeholder") ||
-          e.id;
-        let text = tips[e.id] || e.getAttribute("title");
-        if (!text && e.hasAttribute("data-layer-source"))
-          text =
-            "Imported data layer. Double-click to open its attribute table, or right-click / use the options button. The checkbox controls visibility.";
-        if (!text && e.dataset.view)
-          text = `Switch to ${e.textContent?.trim()} view. Filters and selections are shared.`;
-        if (!text && e.dataset.tab)
-          text = `Open the ${e.textContent?.trim()} inspector.`;
-        if (!text && e.dataset.map)
-          text = `Choose the source column for ${e.closest("label")?.firstChild?.textContent?.trim()}. Leave unmapped if absent.`;
-        if (!text && e.dataset.entity)
-          text = `Show or hide entity ${e.dataset.entity}.`;
-        if (!text && e.dataset.category)
-          text = `Show or hide category ${e.dataset.category}.`;
-        if (!text && e.dataset.bin !== undefined)
-          text =
-            "Select events in this time bin. " +
-            (e.getAttribute("title") || "");
-        if (!text && e.dataset.finding !== undefined)
-          text = "Select the events supporting this pattern finding.";
-        if (!text && e.dataset.event)
-          text =
-            "Select this event. Ctrl/Cmd toggles rows; Shift selects a range.";
-        if (!text && e.hasAttribute("data-close"))
-          text = "Close this dialog. Escape.";
-        if (!text && e.dataset.viewIndex)
-          text = "Restore saved filters, selection and camera.";
-        if (!text && e.dataset.groupIndex)
-          text = "Restore this saved selection group.";
-        if (!text && ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName)) return;
-        if (!text && label)
-          text =
-            e.tagName === "SUMMARY"
-              ? `Expand ${label}.`
-              : e.tagName === "BUTTON"
-                ? label
-                : `Set ${label}.`;
-        if (text) {
-          e.dataset.tooltip = text;
-          e.setAttribute("aria-description", text);
-          e.removeAttribute("title");
-          if (!label && e.tagName === "BUTTON")
-            e.setAttribute("aria-label", text);
-        }
-      });
+  const controls = "button,input,select,textarea,summary,[data-event],[data-layer-source],[data-layer-kind],[data-bin],[data-finding]";
+  function annotate(e: HTMLElement) {
+    if (e.dataset.tooltip || e.hasAttribute("data-tooltip-disabled"))
+      return;
+    const label =
+      e.getAttribute("aria-label") ||
+      e.closest("label")?.textContent?.trim().split("\n")[0] ||
+      e.textContent?.trim() ||
+      e.getAttribute("placeholder") ||
+      e.id;
+    let text = tips[e.id] || e.getAttribute("title");
+    if (!text && e.hasAttribute("data-layer-source"))
+      text =
+        "Imported data layer. Double-click to open its attribute table, or right-click / use the options button. The checkbox controls visibility.";
+    if (!text && e.dataset.view)
+      text = `Switch to ${e.textContent?.trim()} view. Filters and selections are shared.`;
+    if (!text && e.dataset.tab)
+      text = `Open the ${e.textContent?.trim()} inspector.`;
+    if (!text && e.dataset.map)
+      text = `Choose the source column for ${e.closest("label")?.firstChild?.textContent?.trim()}. Leave unmapped if absent.`;
+    if (!text && e.dataset.entity)
+      text = `Show or hide entity ${e.dataset.entity}.`;
+    if (!text && e.dataset.category)
+      text = `Show or hide category ${e.dataset.category}.`;
+    if (!text && e.dataset.bin !== undefined)
+      text =
+        "Select events in this time bin. " +
+        (e.getAttribute("title") || "");
+    if (!text && e.dataset.finding !== undefined)
+      text = "Select the events supporting this pattern finding.";
+    if (!text && e.dataset.event)
+      text =
+        "Select this event. Ctrl/Cmd toggles rows; Shift selects a range.";
+    if (!text && e.hasAttribute("data-close"))
+      text = "Close this dialog. Escape.";
+    if (!text && e.dataset.viewIndex)
+      text = "Restore saved filters, selection and camera.";
+    if (!text && e.dataset.groupIndex)
+      text = "Restore this saved selection group.";
+    if (!text && ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName)) return;
+    if (!text && label)
+      text =
+        e.tagName === "SUMMARY"
+          ? `Expand ${label}.`
+          : e.tagName === "BUTTON"
+            ? label
+            : `Set ${label}.`;
+    if (text) {
+      e.dataset.tooltip = text;
+      e.setAttribute("aria-description", text);
+      e.removeAttribute("title");
+      if (!label && e.tagName === "BUTTON")
+        e.setAttribute("aria-label", text);
+    }
   }
   function hide() {
     clearTimeout(timer);
@@ -232,9 +227,19 @@ export function installTooltips() {
       bubble.style.top = `${Math.max(8, r.bottom + bubble.offsetHeight + 12 < innerHeight ? r.bottom + 8 : r.top - bubble.offsetHeight - 8)}px`;
     }, TOOLTIP_DELAY_MS);
   }
-  annotate();
-  const observer = new MutationObserver(() => {
-    annotate();
+  document.querySelectorAll<HTMLElement>(controls).forEach(annotate);
+  const observer = new MutationObserver((records) => {
+    // Playback updates the time readout every frame. Only inspect inserted
+    // controls and their enclosing label/button, never rescan the whole UI.
+    for (const record of records) {
+      const parent = record.target instanceof Element && record.target.closest<HTMLElement>(controls);
+      if (parent) annotate(parent);
+      for (const node of record.addedNodes) {
+        if (!(node instanceof HTMLElement) || !node.isConnected) continue;
+        if (node.matches(controls)) annotate(node);
+        if (node.childElementCount) node.querySelectorAll<HTMLElement>(controls).forEach(annotate);
+      }
+    }
     if (active && !active.isConnected) hide();
   });
   observer.observe(document.getElementById("app")!, {

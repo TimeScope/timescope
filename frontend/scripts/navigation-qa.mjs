@@ -289,7 +289,9 @@ try {
         const bounds = v.viewer.canvas.getBoundingClientRect();
         const pixel = { x: x - bounds.left, y: y - bounds.top };
         const picked =
-          (v.scene.pickPositionSupported && v.scene.pickPosition(pixel)) ||
+          // Match the actual navigation anchor. WebGPU depth reads are
+          // asynchronous, so dragging uses the globe intersection there.
+          (!v.renderer.backend.isWebGPUBackend && v.scene.pickPositionSupported && v.scene.pickPosition(pixel)) ||
           v.groundAt(pixel);
         return picked && { x: picked.x, y: picked.y, z: picked.z };
       }, cursor);
@@ -521,7 +523,7 @@ try {
       const x = Math.round(q.x + r.left),
         y = Math.round(q.y + r.top);
       if (document.elementFromPoint(x, y) !== v.viewer.canvas) continue;
-      const hit = v.pickId(x - r.left, y - r.top);
+      const hit = await v.pickId(x - r.left, y - r.top);
       if (
         hit?.kind !== "event" ||
         found.some(
@@ -535,10 +537,27 @@ try {
     return found;
   });
   assert.equal(picks.length, 2, "two real rendered events can be picked");
+  // Hold the first real GPU result until both releases have arrived. A fast
+  // additive click must keep the earlier ID even if its read finishes last.
+  await page.evaluate(() => {
+    const v = window.__chronoscope.view;
+    if (!v.renderer.backend.isWebGPUBackend) return;
+    const original = v.pickId;
+    const gate = new Promise((resolve) => { window.releaseFirstPick = resolve; });
+    v.pickId = function (...args) {
+      v.pickId = original;
+      const hit = original.apply(this, args);
+      return gate.then(() => hit);
+    };
+  });
   await page.mouse.click(picks[0].x, picks[0].y);
   await page.keyboard.down("Shift");
   await page.mouse.click(picks[1].x, picks[1].y);
   await page.keyboard.up("Shift");
+  await page.evaluate(() => {
+    window.releaseFirstPick?.();
+    delete window.releaseFirstPick;
+  });
   await page.waitForFunction(
     (ids) =>
       ids.every((id) => window.__chronoscope.view.selected.has(id)) &&
@@ -667,7 +686,7 @@ async function checkContextRadius(page, api) {
   await page.keyboard.press("f");
   await page.evaluate(() => window.__chronoscope.sceneIdle());
   const find = async (kind) =>
-    page.evaluate((kind) => {
+    page.evaluate(async (kind) => {
       const v = window.__chronoscope.view,
         r = v.viewer.canvas.getBoundingClientRect();
       if (kind === "event") {
@@ -675,13 +694,13 @@ async function checkContextRadius(page, api) {
           const pixel = v.project(v.pos(point));
           if (!pixel || pixel.x < 10 || pixel.y < 10 || pixel.x >= r.width || pixel.y >= r.height)
             continue;
-          const id = v.pickId(pixel.x, pixel.y);
+          const id = await v.pickId(pixel.x, pixel.y);
           if (id?.kind === "event") return { x: r.left + pixel.x, y: r.top + pixel.y, id: id.id };
         }
       } else {
         for (let y = 40; y < r.height - 40; y += 30)
           for (let x = 40; x < r.width - 40; x += 30)
-            if (!v.pickId(x, y) && v.groundAt({ x, y })) return { x: r.left + x, y: r.top + y };
+            if (!(await v.pickId(x, y)) && v.groundAt({ x, y })) return { x: r.left + x, y: r.top + y };
       }
     }, kind);
   const ground = await find("ground");

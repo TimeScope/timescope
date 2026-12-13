@@ -126,6 +126,19 @@ export interface Raster {
   cache_hits: number;
   attribution: string;
 }
+// Decode directly into the binary packet when the host WebView supports it.
+// The older atob path remains available to embedded and offline clients.
+function packetBytes(encoded: string): Uint8Array {
+  const bytes = Uint8Array as typeof Uint8Array & {
+    fromBase64?(input: string): Uint8Array;
+  };
+  if (bytes.fromBase64) return bytes.fromBase64(encoded);
+  const raw = atob(encoded);
+  const result = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; ++i) result[i] = raw.charCodeAt(i);
+  return result;
+}
+
 export function decode(p: Packed): Point[] {
   const invalid = () => {
     throw new Error("Invalid render packet; previous scene retained");
@@ -162,25 +175,24 @@ export function decode(p: Packed): Point[] {
     p.data.slice(0, p.data.length - padding).includes("=")
   )
     return invalid();
-  let raw: string;
+  let bytes: Uint8Array;
   try {
-    raw = atob(p.data);
+    bytes = packetBytes(p.data);
   } catch {
     return invalid();
   }
-  if (raw.length !== expected) return invalid();
-  const bytes = new Uint8Array(expected);
-  for (let i = 0; i < expected; i++) bytes[i] = raw.charCodeAt(i);
-  const view = new DataView(bytes.buffer),
+  if (bytes.byteLength !== expected) return invalid();
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     inferred = new Set(p.inferred_ids || []),
     centers = new Set(p.shape_center_ids || []);
   for (const id of centers) if (!ids.has(id)) return invalid();
   for (const id of inferred) if (!ids.has(id)) return invalid();
   const result: Point[] = [];
-  let symbols: string | undefined;
+  let symbols: Uint8Array | undefined;
   if (p.symbols != null) {
     try {
-      symbols = atob(p.symbols);
+      if (typeof p.symbols !== "string") return invalid();
+      symbols = packetBytes(p.symbols);
     } catch {
       return invalid();
     }
@@ -230,10 +242,10 @@ export function decode(p: Packed): Point[] {
       }
     }
     const symbol = symbols
-      ? (symbols.charCodeAt(i * 4) |
-        (symbols.charCodeAt(i * 4 + 1) << 8) |
-        (symbols.charCodeAt(i * 4 + 2) << 16) |
-        (symbols.charCodeAt(i * 4 + 3) << 24)) >>> 0
+      ? (symbols[i * 4] |
+        (symbols[i * 4 + 1] << 8) |
+        (symbols[i * 4 + 2] << 16) |
+        (symbols[i * 4 + 3] << 24)) >>> 0
       : 0;
     if (symbol && ((symbol >>> 24) < 1 || (symbol >>> 24) > 3)) return invalid();
     result.push({

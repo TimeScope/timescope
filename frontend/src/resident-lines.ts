@@ -2,13 +2,13 @@ import {
   ArcType,
   Cartesian3,
   Color,
-  Material,
   GeometryInstance,
   PolylineGeometry,
   PolylineMaterialAppearance,
   Primitive,
   type Scene,
 } from "cesium";
+import { timedPolyline } from "./cesium-appearances";
 import { createArcBudget, geodesicPositions } from "./cesium-geometry";
 import {
   stampTrackTimes,
@@ -27,7 +27,7 @@ export class ResidentLines {
   private primitives: Primitive[] = [];
   private uploads: (() => void)[] = [];
   largestUploadVertices = 0;
-  private material?: Material;
+  private style?: ReturnType<typeof timedPolyline>;
   preparedBytes = 0;
   vertices = 0;
   dateLineCuts = 0;
@@ -95,32 +95,7 @@ export class ResidentLines {
   }
   seal() {
     if (!this.instances.length) return;
-    this.material = new Material({
-      fabric: {
-        type: "ResidentBatchedPolylineV2",
-        uniforms: {
-          windowStart: this.staged ? 1 : 0,
-          windowStartLow: 0,
-          windowEnd: this.staged ? -1 : 1,
-          windowEndLow: 0,
-        },
-        source: `
-      in vec4 v_residentColor;
-      in float v_residentTimeLow;
-      czm_material czm_getMaterial(czm_materialInput materialInput) {
-        if((materialInput.st.s-windowStart)+(v_residentTimeLow-windowStartLow)<0.0 || (materialInput.st.s-windowEnd)+(v_residentTimeLow-windowEndLow)>0.0 || v_residentColor.a<0.001) discard;
-        czm_material m=czm_getDefaultMaterial(materialInput);
-        m.diffuse=v_residentColor.rgb; m.alpha=v_residentColor.a; return m;
-      }`,
-      },
-    });
-    const standard = new PolylineMaterialAppearance({
-      material: this.material,
-    });
-    const vertexShaderSource = standard.vertexShaderSource.replace(
-      /void main\s*\(\s*\)\s*\{/,
-      "in vec4 color;\nout vec4 v_residentColor;\nout float v_residentTimeLow;\nvoid main(){v_residentColor=color;v_residentTimeLow=st.t;",
-    );
+    const style = this.style = timedPolyline(this.staged);
     // Each public Primitive processes and uploads a bounded page. All pages
     // share one material/uniform window, avoiding a material/draw per track.
     let page: GeometryInstance[] = [], vertices = 0;
@@ -130,7 +105,8 @@ export class ResidentLines {
       const upload = () => {
         this.primitives.push(this.scene.primitives.add(new Primitive({
           geometryInstances: instances,
-          appearance: new PolylineMaterialAppearance({material: this.material!, vertexShaderSource}),
+          appearance: style.appearance,
+          allowPicking: false,
           compressVertices: false,
           asynchronous: false,
           releaseGeometryInstances: true,
@@ -220,20 +196,17 @@ export class ResidentLines {
   get uploadedReady() { return this.primitives.every(p => p.ready); }
   get ready() { return !this.uploads.length && this.uploadedReady; }
   setWindow(start: number, end: number) {
-    if (!this.material) return;
-    [
-      this.material.uniforms.windowStart,
-      this.material.uniforms.windowStartLow,
-    ] = timeParts((start - this.epoch) / this.span);
-    [this.material.uniforms.windowEnd, this.material.uniforms.windowEndLow] =
-      timeParts((end - this.epoch) / this.span);
+    this.style?.setWindow(
+      timeParts((start - this.epoch) / this.span),
+      timeParts((end - this.epoch) / this.span),
+    );
   }
   destroy() {
     if (!this.scene.isDestroyed()) for (const primitive of this.primitives) this.scene.primitives.remove(primitive);
-    this.material?.destroy();
+    this.style?.material.destroy();
     this.primitives = [];
     this.uploads = [];
-    this.material = undefined;
+    this.style = undefined;
     this.instances = [];
   }
 }

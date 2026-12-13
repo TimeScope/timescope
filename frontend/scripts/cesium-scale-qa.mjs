@@ -10,6 +10,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { PNG } from "pngjs";
+const webgpu = process.env.CHRONOSCOPE_QA_WEBGPU === "1";
 const dir = qaPaths.data;
 const out = qaPaths.screenshots;
 const count = Number(process.env.CHRONOSCOPE_SCALE_ROWS || 1000000);
@@ -30,7 +31,7 @@ const report = {
   rows: count,
   synthetic: true,
   rustBuildProfile: process.env.CHRONOSCOPE_QA_RUST_PROFILE || "unspecified",
-  renderer: "CesiumJS WebGL2",
+  renderer: webgpu ? "CesiumJS WebGPU" : "CesiumJS WebGL2",
   softwareRenderer: null,
   publicRequests: 0,
   githubRunnersUsed: false,
@@ -360,10 +361,14 @@ try {
       p = v.displayLayer.packet,
       scene = v.viewer.scene;
     scene.requestRender();
-    const gl = scene.canvas.getContext("webgl2");
+    const gpu = v.renderer.backend.isWebGPUBackend ? scene.context.device : null;
+    const gl = gpu ? null : scene.canvas.getContext("webgl2");
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     return {
-      device: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null,
+      device: gpu ? [gpu.adapterInfo.vendor, gpu.adapterInfo.architecture, gpu.adapterInfo.description].filter(Boolean).join(" ") :
+        info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null,
+      fallbackAdapter: gpu?.adapterInfo.isFallbackAdapter,
+      webgpu: !!gpu,
       count: window.__chronoscope.snapshot.count,
       visible: window.__chronoscope.snapshot.visible,
       defaultMode: v.display.mode,
@@ -378,7 +383,7 @@ try {
       primitiveCollections: scene.primitives.length,
       canvasWidth: scene.canvas.width,
       canvasHeight: scene.canvas.height,
-      webgl2: !!scene.canvas.getContext("webgl2"),
+      webgl2: !!gl,
     };
   });
   assert.equal(native.defaultMode, "auto");
@@ -388,15 +393,43 @@ try {
   assert.equal(native.actualNativeClusterPoints, native.clusterCount);
   assert(native.cesiumEntities < 4000);
   assert(native.representativeEvents <= 20000);
-  assert(native.webgl2);
+  assert(webgpu ? native.webgpu : native.webgl2, "Wrong renderer selected");
+  assert.equal(native.displayDiagnostics.renderer, webgpu ? "cesium-webgpu" : "cesium-webgl2");
   report.device = native.device;
-  report.softwareRenderer = native.device ? /swiftshader|llvmpipe|software|basic render|warp/i.test(native.device) : null;
+  report.softwareRenderer = native.fallbackAdapter || (native.device ? /swiftshader|llvmpipe|software|basic render|warp/i.test(native.device) : null);
   if (process.env.CHRONOSCOPE_QA_HARDWARE === "1")
     assert.equal(report.softwareRenderer, false, `Hardware rendering unconfirmed: ${native.device}`);
   check(
     "Actual default Cesium display uses bounded native collections, not a million Entities",
     native,
   );
+  // Filter changes reuse the GPU collections. Every hit must still resolve
+  // to the current bin, including after shrinking and expanding the packet.
+  const reuse = await page.evaluate(async () => {
+    const app = window.__chronoscope;
+    const layer = app.view.displayLayer;
+    const { points, labels, packet, options } = layer;
+    const checks = [];
+    try {
+      for (const bins of [packet.bins.slice(1, 19).reverse(), packet.bins]) {
+        await layer.set({ ...packet, bins }, options);
+        await app.sceneIdle();
+        checks.push({
+          kept: points === layer.points && labels === layer.labels,
+          points: points.length === bins.length &&
+            bins.every((bin, i) => points.get(i).id.bin === bin),
+          labels: Array.from({ length: labels.length }, (_, i) => labels.get(i))
+            .every(label => bins.includes(label.id.bin) && label.text === label.id.bin.count.toLocaleString()),
+        });
+      }
+    } finally {
+      await layer.set(packet, options);
+      await app.sceneIdle();
+    }
+    return checks;
+  });
+  assert(reuse.every(row => row.kept && row.points && row.labels));
+  check("Cluster slots and labels track the latest bin identities", reuse);
   const frame = async (show) =>
     page.evaluate(async (show) => {
       const v = window.__chronoscope.view;

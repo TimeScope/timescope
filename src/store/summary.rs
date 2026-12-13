@@ -2,6 +2,13 @@
 use super::*;
 const HISTOGRAM_BIN: &str = "min(99,max(0,cast((e.time-?1)*100.0/(?2-?1) AS INTEGER)))";
 
+pub(super) struct Distribution {
+    pub(super) visible: usize,
+    pub(super) histogram: Vec<u64>,
+    pub(super) stats: Value,
+    pub(super) visible_sources: BTreeMap<String, u64>,
+}
+
 impl DataStore {
     pub(super) fn cache_summary(
         &self,
@@ -94,6 +101,17 @@ impl DataStore {
         result["facets"] = self.sidebar_facets(filter)?;
         Ok(result)
     }
+    // For a bounded selection SQLite can otherwise walk the entire events
+    // index in GROUP BY order, even when there are no selected IDs. CROSS
+    // JOIN keeps selection on the outside and probes the unique event IDs.
+    // For larger sets let the planner choose the cheaper scan or sort.
+    fn selected_events_sql(&self) -> &'static str {
+        if self.previous_selection.borrow().len() <= 5000 {
+            "selection s CROSS JOIN events e ON e.id=s.id"
+        } else {
+            "selection s JOIN events e ON e.id=s.id"
+        }
+    }
     fn sidebar_facets(&self, filter: &Filter) -> Result<Value, String> {
         let mut facets = serde_json::Map::new();
         for (kind, field) in &filter.facet_fields {
@@ -118,7 +136,7 @@ impl DataStore {
                     let mut args = vec![];
                     let expression = Self::facet_expression(field, &mut args);
                     let from = if selected {
-                        "selection s JOIN events e ON e.id=s.id"
+                        self.selected_events_sql()
                     } else {
                         "events e"
                     };
@@ -181,10 +199,36 @@ impl DataStore {
             return Ok(v.clone());
         }
         self.summary_builds.set(self.summary_builds.get() + 1);
-        let table = self.ordered(filter, None, "time", false)?;
-        let visible = self.table_count(&table)?;
         let (lo, hi) = self.time_bounds()?;
         let dataset = self.dataset_summary()?;
+        let timeline = if include_statistics {
+            None
+        } else {
+            self.timeline(filter)?
+        };
+        let Distribution {
+            visible,
+            histogram,
+            stats,
+            visible_sources,
+        } = match timeline {
+            Some(index) => index.distribution(filter, lo, hi)?,
+            None => self.sql_distribution(filter, include_statistics, lo, hi)?,
+        };
+        let layers = dataset["sources"].as_object().unwrap().iter().map(|(source,count)| json!({"source":source,"count":count,"visible":visible_sources.get(source).copied().unwrap_or(0),"enabled":!filter.hidden_sources.contains(source)})).collect::<Vec<_>>();
+        let result = json!({"count":self.count()?,"visible":visible,"time_bounds":[lo,hi],"entities":dataset["entities"],"categories":dataset["categories"],"histogram":histogram,"layers":layers,"stats":stats,"category_limit":5000});
+        self.cache_summary(key, &result, false)?;
+        Ok(result)
+    }
+    fn sql_distribution(
+        &self,
+        filter: &Filter,
+        include_statistics: bool,
+        lo: f64,
+        hi: f64,
+    ) -> Result<Distribution, String> {
+        let table = self.ordered(filter, None, "time", false)?;
+        let visible = self.table_count(&table)?;
         let mut q=self.connection.prepare(&format!("SELECT min(99,cast((e.time-?1)*100.0/(?2-?1) AS INTEGER)),count(*) FROM {table} o JOIN events e ON e.r=o.r GROUP BY 1")).map_err(err)?;
         let rows = q
             .query_map(params![lo, hi], |r| {
@@ -243,10 +287,12 @@ impl DataStore {
             .map_err(err)?
             .collect::<Result<BTreeMap<_, _>, _>>()
             .map_err(err)?;
-        let layers = dataset["sources"].as_object().unwrap().iter().map(|(source,count)| json!({"source":source,"count":count,"visible":visible_sources.get(source).copied().unwrap_or(0),"enabled":!filter.hidden_sources.contains(source)})).collect::<Vec<_>>();
-        let result = json!({"count":self.count()?,"visible":visible,"time_bounds":[lo,hi],"entities":dataset["entities"],"categories":dataset["categories"],"histogram":histogram,"layers":layers,"stats":stats,"category_limit":5000});
-        self.cache_summary(key, &result, false)?;
-        Ok(result)
+        Ok(Distribution {
+            visible,
+            histogram,
+            stats,
+            visible_sources,
+        })
     }
     // Independent of viewport/filter and bounded selection IDs: a selected row
     // must remain shaded even when its events are outside the current window.
@@ -257,9 +303,10 @@ impl DataStore {
                 return Ok(value.clone());
             }
         }
+        let from = self.selected_events_sql();
         let groups = |column| -> Result<BTreeMap<String, u64>, String> {
             let mut query = self.connection.prepare(&format!(
-                "SELECT e.{column},count(*) FROM selection s JOIN events e ON e.id=s.id GROUP BY e.{column} ORDER BY e.{column} LIMIT 5000",
+                "SELECT e.{column},count(*) FROM {from} GROUP BY e.{column} ORDER BY e.{column} LIMIT 5000",
             )).map_err(err)?;
             let rows = query
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -272,6 +319,9 @@ impl DataStore {
         Ok(value)
     }
     fn selected_histogram(&self, filter: &Filter) -> Result<Value, String> {
+        if self.previous_selection.borrow().is_empty() {
+            return Ok(json!(vec![0u64; 100]));
+        }
         let key = serde_json::to_string(&(self.data_revision, self.selection_revision, filter))
             .map_err(err)?;
         if let Some(v) = self.selection_summary_cache.borrow().get(&key) {
@@ -348,6 +398,11 @@ impl DataStore {
         Ok(result)
     }
     pub fn compact_summary(&self, filter: &Filter) -> Result<Value, String> {
+        if let Some(index) = self.timeline(filter)? {
+            return Ok(
+                json!({"count":self.count()?,"visible":index.count(filter),"time_bounds":self.time_bounds()?}),
+            );
+        }
         let (clause, args) = Self::where_sql(filter, None);
         let count: usize = self
             .connection

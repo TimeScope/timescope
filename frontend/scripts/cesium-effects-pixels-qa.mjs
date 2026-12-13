@@ -67,6 +67,9 @@ try {
         window.__chronoscope?.snapshot?.count === 3000 &&
         !window.__chronoscope.busy,
     );
+    if (process.env.CHRONOSCOPE_QA_WEBGPU === "1") {
+      assert(await page.evaluate(() => window.__chronoscope.view.renderer.backend.isWebGPUBackend));
+    }
     await page.evaluate(async () => {
       const c = window.__chronoscope;
       await c.ready;
@@ -122,6 +125,15 @@ try {
         const d = window.__chronoscope.view.displayLayer.diagnostics;
         return d.atlasLayers === 1 && !d.pending && !d.error;
       });
+    if (mode === "heatmap" || bloom) {
+      const d = await page.evaluate(() => window.__chronoscope.view.displayLayer.diagnostics);
+      const gpu = process.env.CHRONOSCOPE_QA_WEBGPU === "1";
+      assert.equal(d.computeError, "");
+      assert.equal(d.computeFallbacks, 0);
+      assert.equal(d.computeBuilds > 0, gpu);
+      assert.equal(d.liveGpuTiles, gpu ? 1 : 0);
+      assert(d.computeReadbackBytes <= d.computeBuilds * 8);
+    }
   };
   const measure = (a, b, polygon = null) => {
     const contains = (x, y) => {
@@ -287,7 +299,7 @@ try {
     modes.push(entry);
     console.log(JSON.stringify(entry));
   }
-  const details = await page.evaluate(() => {
+  const details = await page.evaluate(async () => {
     const v = window.__chronoscope.view,
       layer = v.displayLayer.atlas;
     const image = layer?.imageryProvider?._image;
@@ -296,7 +308,33 @@ try {
       const canvas = document.createElement("canvas");
       canvas.width = image.width;
       canvas.height = image.height;
-      canvas.getContext("2d").drawImage(image, 0, 0);
+      const context = canvas.getContext("2d");
+      if (image.gpuBuffer) {
+        // Only the QA artifact needs a CPU copy of the completed atlas.
+        const {device, gpuBuffer, offset, bytesPerRow, width, height} = image;
+        const size = (height - 1) * bytesPerRow + width * 4;
+        const staging = device.createBuffer({
+          size,
+          usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+        });
+        try {
+          const encoder = device.createCommandEncoder();
+          encoder.copyBufferToBuffer(gpuBuffer, offset, staging, 0, size);
+          device.queue.submit([encoder.finish()]);
+          await staging.mapAsync(GPUMapMode.READ);
+          const bytes = new Uint8Array(staging.getMappedRange());
+          const pixels = context.createImageData(width, height);
+          for (let y = 0; y < height; y++) {
+            const start = y * bytesPerRow;
+            pixels.data.set(bytes.subarray(start, start + width * 4), y * width * 4);
+          }
+          context.putImageData(pixels, 0, 0);
+        } finally {
+          staging.destroy();
+        }
+      } else {
+        context.drawImage(image, 0, 0);
+      }
       atlas = canvas.toDataURL();
     }
     return {

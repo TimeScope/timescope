@@ -1,3 +1,4 @@
+import { StationaryPicks, type PressPick } from "./stationary-picks";
 import { nearestGroundLocation } from "./radius-center";
 import { call, native } from "./bridge";
 import type { SnapshotArgs, SnapshotModel, SnapshotRequestIntent, SnapshotApplication, SnapshotPublication } from "./view-snapshot";
@@ -66,7 +67,8 @@ import {
 import { trailEdges } from "./display-math";
 import { timeElevationFraction } from "./time-axis";
 import { groundWindow, spaceTimePadding } from "./space-time-frame";
-import { flatLineGeometry, flatLineVertexShader } from "./flat-lines";
+import { flatLineGeometry } from "./flat-lines";
+import { flatLineVertexShader } from "./cesium-appearances";
 import { ResidentPlayback } from "./resident-playback";
 import { SpectateTrack, type TrackPoint } from "./spectate-track";
 import { PlaybackClock } from "./playback-speed";
@@ -148,9 +150,64 @@ function styledMarkerImage(shape: "square" | "diamond") {
 const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
 
+// The WebGPU builds supply these hooks. The default viewer
+// keeps synchronous construction and picking, including for existing QA.
+type PreparedDevice = {
+  create(host: HTMLElement, options: Viewer.ConstructorOptions): Viewer;
+  cancel(): void;
+};
+const pilot = Viewer as typeof Viewer & {
+  prepareDevice?: () => Promise<PreparedDevice>;
+  graphics?: (viewer: Viewer) => {vendor?: string; renderer?: string};
+};
+// Cesium calls update for every primitive during a pick. Decorative lines
+// have no feature IDs. Drawing them there masks the marker underneath and
+// forces another GPU readback for each overlapping stroke. Leave selectable
+// geometry and GIS layers on the normal collection path.
+function decorativeLines() {
+  type Pass = { passes: { pick: boolean } };
+  const lines = new PolylineCollection();
+  // The public type elides the frame state passed by PrimitiveCollection.
+  const update: (frame?: Pass) => void = lines.update.bind(lines);
+  lines.update = (frame?: Pass) => {
+    if (!frame?.passes.pick) update(frame);
+  };
+  return lines;
+}
+
+const webGPU = !!pilot.prepareDevice;
+const rendererName = webGPU ? "WebGPU" : "WebGL2";
+
 /** One Cesium scene drives Globe, 2D and Columbus space-time. Rust remains the source of truth. */
+interface ClusterTrails {
+  sorted: Point[];
+  edges: [number, number][];
+  byId: Map<string, Point>;
+  current: () => boolean;
+}
+
+function byTrack(a: Point, b: Point) {
+  return a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id);
+}
+
+// Give the current frame a chance to reach the screen between CPU stages.
+// A hidden window may stop receiving animation frames altogether.
+function nextPlaybackFrame() {
+  return new Promise<void>((resolve) => {
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+    const timer = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      resolve();
+    }, 40);
+  });
+}
+
 export class SpaceTimeView {
   readonly rendererVersion = cesiumVersion;
+  readonly rendererBackend = rendererName;
   viewer!: Viewer;
   resources!: CesiumResources;
   private basemap: "streets" | "none" = "none";
@@ -246,6 +303,7 @@ export class SpaceTimeView {
   private stemGeneration = -1;
   private stemMaterial?: Material;
   private stemGeometryBuilds = 0;
+  private markersDeferred = false;
   private markerCollectionBuilds = 0;
   private markerCollectionReuses = 0;
   private playbackMarkerPatches = 0;
@@ -259,6 +317,28 @@ export class SpaceTimeView {
   private arrivalGlyphs = new WeakSet<Glyph>();
   private trailOrderGeneration = -1;
   private trailOrder: Point[] = [];
+  private mapTrailEdges?: [number, number][];
+  private clusterCost = 0;
+  private stagedClusterPlayback = false;
+  private clusterTrails = new WeakMap<readonly Point[], ClusterTrails>();
+
+  // Keep expensive cluster publications from occupying every animation frame.
+  // The playback clock remains continuous and each query samples its latest window.
+  get playbackRefreshMs() {
+    if (this.smoothPlaybackActive && this.displayLayer?.fastGroundEffects) return 100;
+    if (this.residentPlaybackActive) {
+      if (!this.residentEffectsActive) return 100;
+      // Bloom refreshes its display packet separately from shader clipping.
+      // Keep the heavier heatmap refresh on its existing cadence.
+      if (this.display.mode !== "heatmap") return 140;
+    }
+    if (this.smoothPlaybackActive) return 250;
+    // The timed commit excludes the earlier sort and trail simplification.
+    // Leave room for the animation between large map updates. The render
+    // clock and resident shaders still advance on every frame.
+    const interval = this.stagedClusterPlayback ? 270 : 50;
+    return Math.max(interval, Math.min(400, 5 * this.clusterCost));
+  }
   private trailSorts = 0;
   private trailBatches: {
     line: Polyline;
@@ -377,7 +457,7 @@ export class SpaceTimeView {
         p.lon,
         undefined,
         true,
-        samples.get(`${p.lat},${p.lon}`),
+        samples.size ? samples.get(`${p.lat},${p.lon}`) : undefined,
       );
     // CPU construction yields between pages. Freeze its target Time frame
     // instead of publishing temporary axis bounds while the old drawing shows.
@@ -392,7 +472,7 @@ export class SpaceTimeView {
         : Cartesian3.fromDegrees(
             p.lon,
             p.lat,
-            (samples.get(`${p.lat},${p.lon}`) ??
+            ((samples.size ? samples.get(`${p.lat},${p.lon}`) : undefined) ??
               this.groundHeight(p.lat, p.lon)) +
               2 +
               (elevated
@@ -554,10 +634,12 @@ export class SpaceTimeView {
   private glyphOrder = new WeakMap<Glyph, number>();
   private pointById = new Map<string, Point>();
   private abort = new AbortController();
+  private stationaryPicks?: StationaryPicks;
   private resizeObserver?: ResizeObserver;
   private focusFraction = 0.45;
   private pendingPick?: ReturnType<typeof setTimeout>;
   private pendingPickAction?: () => void;
+  private pickGesture?: { clicked: boolean; reversible: boolean };
   private clickSequence?: {
     at: number;
     x: number;
@@ -607,6 +689,7 @@ export class SpaceTimeView {
     navigation?: "orbit" | "zoom" | "tilt";
     moved?: boolean;
     anchor: Cartesian2;
+    press?: PressPick;
     pointerOrbit?: PointerOrbit;
     rotation?: {
       target: Cartesian3;
@@ -704,7 +787,7 @@ export class SpaceTimeView {
   get renderer() {
     return {
       domElement: this.viewer.canvas,
-      backend: { isWebGPUBackend: false, isWebGLBackend: true },
+      backend: { isWebGPUBackend: webGPU, isWebGLBackend: !webGPU },
     };
   }
   get physicalAltitude() {
@@ -774,7 +857,7 @@ export class SpaceTimeView {
       void this.checkResourcePressure().catch(() => {}).finally(() => this.scheduleResourceCheck());
     }, 5000);
   }
-  async initialize() {
+  async initialize(prepared?: PreparedDevice) {
     clearTimeout(this.resourceTimer);
     this.resourceActiveLast =
       this.resourceActiveTotal =
@@ -784,7 +867,7 @@ export class SpaceTimeView {
     // This app supplies its own imagery and terrain, without Cesium ion.
     // Remove only the engine's default logo; provider-required credits remain.
     CreditDisplay.cesiumCredit = undefined!;
-    this.viewer = new Viewer(this.host, {
+    const options: Viewer.ConstructorOptions = {
       creditContainer: document.getElementById("cesium-credits") || undefined,
       creditViewport: document.body,
       baseLayer: false,
@@ -815,8 +898,25 @@ export class SpaceTimeView {
         // buffer between frames forces costly presentation copies in WebKit.
         webgl: { alpha: false, antialias: true, preserveDrawingBuffer: false },
       },
-    });
-    const gl = this.viewer.canvas.getContext("webgl2");
+    };
+    if (pilot.prepareDevice) {
+      const device = prepared ?? await pilot.prepareDevice();
+      if (this.disposed) {
+        device.cancel();
+        return;
+      }
+      try {
+        this.viewer = device.create(this.host, options);
+      } catch (error) {
+        device.cancel();
+        throw error;
+      }
+      const adapter = pilot.graphics?.(this.viewer);
+      if (adapter?.renderer) this.resourceGovernor.setGraphicsRenderer(adapter.renderer);
+    } else {
+      this.viewer = new Viewer(this.host, options);
+    }
+    const gl = webGPU ? null : this.viewer.canvas.getContext("webgl2");
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     if (gl)
       this.resourceGovernor.setGraphicsRenderer(
@@ -829,6 +929,9 @@ export class SpaceTimeView {
       this.resourceLimits,
     );
     const scene = this.viewer.scene;
+    if (webGPU) this.stationaryPicks = new StationaryPicks(
+      scene, this.abort.signal, () => this.playback || !!this.drag || this.renderQueued,
+    );
     scene.backgroundColor = Color.fromCssColorString(
       this.theme === "light" ? "#e5e9ef" : "#0e1420",
     );
@@ -889,13 +992,14 @@ export class SpaceTimeView {
     this.trailGeometryReady = false;
     this.trailGeometryMask = 0;
     this.trailStyleKey = "";
-    this.trails = scene.primitives.add(new PolylineCollection());
-    this.axes = scene.primitives.add(new PolylineCollection());
-    this.focusLines = scene.primitives.add(new PolylineCollection());
+    this.trails = scene.primitives.add(decorativeLines());
+    this.axes = scene.primitives.add(decorativeLines());
+    this.focusLines = scene.primitives.add(decorativeLines());
     this.axisLabels = scene.primitives.add(new LabelCollection());
     this.handles = scene.primitives.add(new PointPrimitiveCollection());
     this.axisHandle = scene.primitives.add(new PointPrimitiveCollection());
     this.displayLayer = new DisplayLayer(this);
+    if (webGPU) this.displayLayer.diagnostics.renderer = "cesium-webgpu";
     this.idleUpdates = idleSceneUpdates(
       (rate) => {
         // Cesium accepts undefined to restore display cadence; its declaration
@@ -998,7 +1102,7 @@ export class SpaceTimeView {
       this.lastRenderError = String(error?.stack || error).slice(0, 8192);
       this.renderErrors++;
       this.viewer.useDefaultRenderLoop = false;
-      this.backend("WebGL2 · rendering error; click to refresh map");
+      this.backend(rendererName + " · rendering error; click to refresh map");
       // Recreate all Cesium resources once; retries of a broken primitive just
       // leave the default render loop stopped across every map mode.
       if (!this.automaticRenderRecovery && !this.recoveryPromise) {
@@ -1006,23 +1110,25 @@ export class SpaceTimeView {
         void this.recoverRenderer(false);
       }
     });
-    this.viewer.canvas.addEventListener(
-      "webglcontextlost",
-      (event) => {
-        event.preventDefault();
-        this.recovering = true;
-        this.viewer.useDefaultRenderLoop = false;
-        this.backend("WebGL2 · graphics context lost; waiting for restoration");
-      },
-      { signal: this.abort.signal },
-    );
-    this.viewer.canvas.addEventListener(
-      "webglcontextrestored",
-      () => {
-        void this.recoverRenderer(false);
-      },
-      { signal: this.abort.signal },
-    );
+    if (!webGPU) {
+      this.viewer.canvas.addEventListener(
+        "webglcontextlost",
+        (event) => {
+          event.preventDefault();
+          this.recovering = true;
+          this.viewer.useDefaultRenderLoop = false;
+          this.backend("WebGL2 · graphics context lost; waiting for restoration");
+        },
+        { signal: this.abort.signal },
+      );
+      this.viewer.canvas.addEventListener(
+        "webglcontextrestored",
+        () => {
+          void this.recoverRenderer(false);
+        },
+        { signal: this.abort.signal },
+      );
+    }
     // TimeScope owns picking/table linkage; Cesium's default handler also
     // queries imagery with a 3D-only ray and throws in 2D/Columbus views.
     this.viewer.screenSpaceEventHandler.removeInputAction(
@@ -1033,7 +1139,7 @@ export class SpaceTimeView {
     );
     // Construction is only one stage of recovery. Keep its warning until the
     // retained resources and camera have also been restored.
-    if (!this.recovering) this.backend("WebGL2");
+    if (!this.recovering) this.backend(rendererName);
     this.rebuild();
     this.fit();
     this.applyResourceGraphics();
@@ -1052,7 +1158,7 @@ export class SpaceTimeView {
     if (manual) this.automaticRenderRecovery = false;
     this.setGlobeFlight(false);
     this.recovering = true;
-    this.backend("WebGL2 · refreshing map renderer");
+    this.backend(rendererName + " · refreshing map renderer");
     this.recoveryPromise = Promise.resolve()
       .then(() => this.recoverGraphicsContext(manual))
       .finally(() => {
@@ -1066,15 +1172,26 @@ export class SpaceTimeView {
       this.recovering = false;
       this.effectError =
         "Graphics recovery stopped after a repeated failure. Click Reset map to refresh the map. Workspace data remains available.";
-      this.backend("WebGL2 · repeated graphics failure; click to refresh map");
+      this.backend(rendererName + " · repeated graphics failure; click to refresh map");
       return;
     }
     this.contextRecoveries++;
     const camera = this.captureCamera(),
+      clockTime = this.viewer.clock.currentTime.clone(),
       datum = this.resources.status.verticalDatum,
       packet = this.displayLayer.packet,
       gisLayers = this.gis.descriptors;
+    let replacement: PreparedDevice | undefined;
     try {
+      // Resolve the adapter before tearing down the previous viewer. If
+      // acquisition fails the camera and layers are still available for retry.
+      if (pilot.prepareDevice) {
+        replacement = await pilot.prepareDevice();
+        if (this.disposed) {
+          replacement.cancel();
+          return;
+        }
+      }
       this.endResidentPlayback();
       this.stopFades();
       clearTimeout(this.idleTimer);
@@ -1093,7 +1210,8 @@ export class SpaceTimeView {
       this.selectionRenderKey = "";
       this.trailRenderKey = "";
       this.occluder = undefined;
-      this.ready = this.initialize();
+      this.ready = this.initialize(replacement);
+      replacement = undefined;
       await this.ready;
       if (this.disposed) return;
       await this.resources.setBasemap(this.basemap);
@@ -1109,17 +1227,19 @@ export class SpaceTimeView {
       await this.resources.prepareAltitude(this.points);
       this.rebuild(true);
       this.restoreCamera(camera);
+      this.viewer.clock.currentTime = clockTime;
       if (this.lastRaster) await this.resources.setRasters(this.lastRaster);
       if (packet) await this.displayLayer.set(packet, this.display);
       this.recovering = false;
       this.effectError = "";
-      this.backend("WebGL2 · graphics restored");
+      this.backend(rendererName + " · graphics restored");
       this.requestRender();
     } catch (error) {
+      replacement?.cancel();
       console.error("Cesium graphics recovery failed", error);
       this.recovering = false;
       this.effectError = String(error);
-      this.backend("WebGL2 · graphics recovery failed; click to refresh map");
+      this.backend(rendererName + " · graphics recovery failed; click to refresh map");
     }
   }
   groundHeight(lat: number, lon: number) {
@@ -1195,6 +1315,38 @@ export class SpaceTimeView {
   onRepresentationInvalidated: (reason: string) => void = () => {};
   onSnapshotError: (error: unknown) => void = () => {};
 
+  // Stage an aggregate packet without changing the visible scene or filter.
+  // The array itself is the key so obsolete packets cannot install a plan for
+  // another sample. All other views keep the ordinary synchronous path.
+  async prepareClusterTrails(points: Point[], accept: () => boolean) {
+    if (this.mode !== "map" || !this.displayLayer.replacesEvents || this.physicalAltitude ||
+        points.length < 10000 || points.length > 100000 || this.selected.size ||
+        !(this.display.show_tracks || this.display.show_trails) ||
+        points.some(p => p.inferred || p.shapeCenter) || !this.mapProjector()) return;
+    await nextPlaybackFrame();
+    if (!accept() || this.disposed || !this.playback || this.mode !== "map") return;
+    const started = performance.now();
+    const byId = new Map<string, Point>();
+    for (const p of points) byId.set(p.id, p);
+    const sorted = points.slice().sort(byTrack);
+    // A quick sort at the default marker budget leaves time for geometry.
+    // Keep a separate frame for larger packets and slower devices.
+    if (points.length > 20000 || performance.now() - started >= 4)
+      await nextPlaybackFrame();
+    if (!accept() || this.disposed || !this.playback || this.mode !== "map" || !this.mapProjector()) return;
+    const pose = this.trailPose();
+    const edges = trailEdges(sorted, this.trailProjector(sorted, true), this.selected,
+      this.display.trail_pixels, this.display.trail_gap_minutes);
+    const current = () => {
+      if (!this.playback || this.mode !== "map" || this.physicalAltitude) return false;
+      const now = this.trailPose();
+      return now.key === pose.key && now.matrix.every((v, i) =>
+        Math.abs(v - pose.matrix[i]) <= (i >= 12 && i <= 14 ? 1e-5 : 1e-12));
+    };
+    this.clusterTrails.set(points, { sorted, edges, byId, current });
+    await nextPlaybackFrame();
+  }
+
   requestSnapshot(args: SnapshotArgs, _intent: SnapshotRequestIntent): Promise<SnapshotModel> {
     return call("view_snapshot_v1", args);
   }
@@ -1212,7 +1364,9 @@ export class SpaceTimeView {
     this.setTheme(application.theme);
     if (application.rebuild) this.rebuild(true);
     const data = application.data;
-    const dataChanged = data ? await this.setData([...data.points], [...data.names], [...data.studyBounds], [...data.timeBounds], [...data.geometries], accept, true) : false;
+    const started = performance.now();
+    const staged = data ? this.clusterTrails?.get(data.points) : undefined;
+    const dataChanged = data ? await this.setData([...data.points], [...data.names], [...data.studyBounds], [...data.timeBounds], [...data.geometries], accept, true, staged) : false;
     if (!accept()) return { kind: "stale" };
     this.setFocus(application.focus);
     if (data || application.displayPacket !== this.displayLayer.packet) {
@@ -1224,6 +1378,11 @@ export class SpaceTimeView {
       if (data) this.rebuildTrails();
     }
     this.setSelection([...application.selection]);
+    if (data) this.stagedClusterPlayback = !!staged;
+    if (data && this.playback && application.displayPacket?.aggregated && !application.display.bloom) {
+      const cost = performance.now() - started;
+      this.clusterCost = this.clusterCost ? 0.7 * this.clusterCost + 0.3 * cost : cost;
+    } else if (data) this.clusterCost = 0;
     return { kind: "accepted", dataChanged };
   }
   /** Leaf barrier. Classic request/publication work is owned by main's tails. */
@@ -1238,6 +1397,7 @@ export class SpaceTimeView {
     geometries: GeometryFeature[] = [],
     accept = () => true,
     displayPacketWillFollow = false,
+    trails?: ClusterTrails,
   ) {
     await this.ready;
     if (!accept() || this.disposed) return false;
@@ -1268,7 +1428,7 @@ export class SpaceTimeView {
       });
     if (same && !this.residentRepresentationDirty) return false;
     const old = this.playback
-      ? this.playbackFade
+      ? this.playbackFade && this.points !== this.renderPoints
         ? new Map(this.renderPoints.map((p) => [p.id, p]))
         : this.pointById
       : undefined;
@@ -1287,7 +1447,7 @@ export class SpaceTimeView {
     this.geometryFeatures = geometries;
     if (bounds) this.bounds = bounds.slice(0, 4) as Bounds;
     if (timeBounds) [this.lo, this.hi] = timeBounds;
-    this.rebuild(true, old, !displayPacketWillFollow, markerPositionsUnchanged);
+    this.rebuild(true, old, !displayPacketWillFollow, markerPositionsUnchanged, trails?.current() ? trails : undefined);
     this.residentRepresentationDirty=false;
     return true;
   }
@@ -1367,10 +1527,15 @@ export class SpaceTimeView {
     previous?: Map<string, Point>,
     refreshDisplay = true,
     markerPositionsUnchanged = false,
+    prepared?: ClusterTrails,
   ) {
     if (!this.viewer || this.disposed) return;
     this.endResidentPlayback();
     const rebuildStarted = performance.now();
+    const priorOrder = this.trailOrderGeneration === this.generation ? this.trailOrder : undefined;
+    const priorEdges = previous && priorOrder && this.mapTrailEdges && this.mode === "map" &&
+      this.trailPose().matches ? this.mapTrailEdges : undefined;
+    this.mapTrailEdges = undefined;
     this.generation++;
     this.trailOrder = [];
     // Geography fills the visible ground independently of the inset reference
@@ -1394,7 +1559,8 @@ export class SpaceTimeView {
     const colorFor = (entity: number) =>
       colors[entity] || safeColor(String(entity), this.theme);
     const { color: outlineColor, width: outlineWidth } = eventCircleOutline(this.theme);
-    const incomingIds = new Set(this.points.map((p) => p.id));
+    const incomingIds = prepared?.byId ?? new Map<string, Point>();
+    if (!prepared) for (const p of this.points) incomingIds.set(p.id, p);
     for (const id of this.incomingAt.keys())
       if (!incomingIds.has(id)) this.incomingAt.delete(id);
     this.pruneFades(now, incomingIds);
@@ -1444,7 +1610,7 @@ export class SpaceTimeView {
         }
     this.addFadeTrails(departed, now);
     if (previous && departed.length)
-      this.addFadeTracks(previous, new Set(departed.map((p) => p.id)), now);
+      this.addFadeTracks(previous, new Set(departed.map((p) => p.id)), now, priorOrder, priorEdges);
     // Bound transient history separately from the current event packet.
     this.pruneFades(now);
     const renderPoints =
@@ -1455,8 +1621,14 @@ export class SpaceTimeView {
               (this.display.show_shape_centers || !p.shapeCenter) &&
               this.altitudeVisible(p),
           );
-    const nextPointById = new Map(this.points.map((p) => [p.id, p]));
-    if (previous && this.playbackFade)
+    const nextPointById = incomingIds;
+    // Keep sampled points for exact tracks and queries, but defer invisible
+    // markers while clusters replace every event. setSelection restores them
+    // if a pick needs individual evidence or the next packet leaves clusters.
+    this.markersDeferred = !!previous && this.mode === "map" &&
+      this.displayLayer.replacesEvents && !this.selected.size &&
+      !renderPoints.some(p => p.inferred);
+    if (previous && this.playbackFade && !this.markersDeferred)
       for (const p of renderPoints)
         if (!previous.has(p.id)) this.incomingAt.set(p.id, now);
     // Style/projection changes can patch resident glyphs. Preserve canonical
@@ -1475,7 +1647,7 @@ export class SpaceTimeView {
     // With fades off, unchanged membership already has a cheap resident path.
     // Avoid planning a delta or copying the old packet for those time-only edits.
     const playbackPlan =
-      previous && !reuseMarkers
+      previous && !reuseMarkers && !this.markersDeferred
         ? nextPointById.size !== this.points.length
           ? "order"
           : this.playbackMarkerPlan(renderPoints, now)
@@ -1517,7 +1689,7 @@ export class SpaceTimeView {
     this.trianglePoints = this.points.filter((p) => p.inferred);
     this.projectionOmitted = 0;
     let glyphIndex = 0;
-    for (const p of this.renderPoints) {
+    for (const p of this.markersDeferred ? [] : this.renderPoints) {
       const color = p.symbol ? symbolColor(p.symbol) : this.measurement
         ? Color.fromCssColorString(measurementColor(p.value, this.measurement))
         : colorFor(p.entity);
@@ -1600,7 +1772,7 @@ export class SpaceTimeView {
     try {
       this.setSelection([...this.selected]);
       this.updateAxes();
-      this.rebuildTrails();
+      this.rebuildTrails(prepared);
     } finally {
       this.shareTrackPositions = false;
     }
@@ -1808,6 +1980,11 @@ export class SpaceTimeView {
       this.selections.removeAll();
       this.resident.setSelection(ids,Color.fromCssColorString(this.theme === "light" ? "#7c4b00" : "#ffd27a"));
       this.requestRender();return;
+    }
+    if (this.markersDeferred && (ids.length || !this.displayLayer.replacesEvents)) {
+      // Canonical rebuild clears the deferred flag before applying selection.
+      this.rebuild(true, undefined, false);
+      return;
     }
     // Engine refreshes often publish the same selection. Preserve native GPU
     // resources unless their evidence, style or summary representation changed.
@@ -2055,6 +2232,8 @@ export class SpaceTimeView {
     this.resourceActiveLast = 0;
     this.playback =
       active && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.clusterCost = 0;
+    this.stagedClusterPlayback = false;
     this.displayLayer.setPlayback(this.playback);
     if (!this.playback) {
       if(this.resident) { this.stopFades();this.requestRender();return; }
@@ -2116,6 +2295,8 @@ export class SpaceTimeView {
     previous: Map<string, Point>,
     departed: Set<string>,
     started: number,
+    priorOrder?: Point[],
+    priorEdges?: [number, number][],
   ) {
     if (!this.resourceLimits.fadeSegments) return;
     const streams = [] as ("tracks" | "trails")[];
@@ -2124,18 +2305,16 @@ export class SpaceTimeView {
     if (this.display.show_trails && this.display.trail_opacity > 0)
       streams.push("trails");
     if (!streams.length) return;
-    const sorted = [...previous.values()]
-      .sort(
-        (a, b) =>
-          a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id),
-      )
-      .slice(0, this.resourceLimits.fadeSegments);
-    const edges = trailEdges(
+    const ordered = priorOrder?.length === previous.size && priorOrder.every(p => previous.get(p.id) === p)
+      ? priorOrder
+      : [...previous.values()].sort((a, b) =>
+          a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id));
+    const sorted = ordered.slice(0, this.resourceLimits.fadeSegments);
+    // Reuse the exact visible simplification when fading the same full sample.
+    const edges = priorEdges && ordered === priorOrder && sorted.length === ordered.length
+      ? priorEdges : trailEdges(
       sorted,
-      (i) => {
-        const p = this.project(this.pos(sorted[i]));
-        return p ? [p.x, p.y, 0] : [0, 0, 2];
-      },
+      this.trailProjector(sorted, false),
       this.selected,
       this.display.trail_pixels,
       this.display.trail_gap_minutes,
@@ -2172,32 +2351,64 @@ export class SpaceTimeView {
       groups.set(-1, merged);
     }
     const budget = createArcBudget(edges.length * streams.length, Math.min(100000, this.resourceLimits.arcVertices));
-    for (const [entity, group] of groups)
-      for (const kind of streams) {
-        const positions: number[] = [];
-        for (const [p, q] of group.edges) {
-          const ends =
-            kind === "tracks"
-              ? [this.pos(p), this.pos(q)]
-              : [
-                  this.groundPosition(p.lat, p.lon),
-                  this.groundPosition(q.lat, q.lon),
-                ];
-          const path =
-            this.mode === "globe"
-              ? geodesicPositions(ends, 200000, budget)
-              : ends;
-          for (let i = 1; i < path.length; i++)
-            positions.push(
-              path[i - 1].x,
-              path[i - 1].y,
-              path[i - 1].z,
-              path[i].x,
-              path[i].y,
-              path[i].z,
-            );
+    // On a flat map both streams use the same ground coordinates. Keep the
+    // exact positions the user saw when fading a matching simplified chain.
+    const flat = this.mode === "map" && !this.physicalAltitude;
+    const positionsByPoint = new Map<Point, Cartesian3>();
+    if (flat && edges === priorEdges) {
+      for (const batch of this.trailBatches) {
+        if (!batch.ready || positionsByPoint.has(batch.points[0])) continue;
+        const path = batch.line.positions;
+        if (path.length !== batch.points.length) continue;
+        batch.points.forEach((p, i) => positionsByPoint.set(p, path[i]));
+      }
+    }
+    for (const [entity, group] of groups) {
+      let flatLines: Float64Array | undefined;
+      if (flat) {
+        flatLines = new Float64Array(group.edges.length * 6);
+        let offset = 0;
+        for (const edge of group.edges) {
+          for (const p of edge) {
+            const point = positionsByPoint.get(p) || this.pos(p);
+            flatLines[offset++] = point.x;
+            flatLines[offset++] = point.y;
+            flatLines[offset++] = point.z;
+          }
         }
-        if (!positions.length) continue;
+      }
+      for (const kind of streams) {
+        let values = flatLines;
+        if (!values) {
+          const positions: number[] = [];
+          for (const [p, q] of group.edges) {
+            const ends =
+              kind === "tracks"
+                ? [this.pos(p), this.pos(q)]
+                : [
+                    this.groundPosition(p.lat, p.lon),
+                    this.groundPosition(q.lat, q.lon),
+                  ];
+            const path =
+              this.mode === "globe"
+                ? geodesicPositions(ends, 200000, budget)
+                : ends;
+            for (let i = 1; i < path.length; i++)
+              positions.push(
+                path[i - 1].x,
+                path[i - 1].y,
+                path[i - 1].z,
+                path[i].x,
+                path[i].y,
+                path[i].z,
+              );
+          }
+          values = new Float64Array(positions);
+        } else if (kind !== streams[0]) {
+          // Cesium takes ownership of the geometry's mutable typed array.
+          values = values.slice();
+        }
+        if (!values.length) continue;
         const color = (
           entity === -1
             ? Color.fromCssColorString(
@@ -2210,13 +2421,14 @@ export class SpaceTimeView {
             : 0.55 * this.display.trail_opacity,
         );
         this.addFadeLines(
-          new Float64Array(positions),
+          values,
           color,
           group.ids,
           started,
           kind,
         );
       }
+    }
   }
   private addFlatLines(values: Float64Array, material: Material): Primitive {
     return this.scene.primitives.add(
@@ -2258,7 +2470,7 @@ export class SpaceTimeView {
       kind,
     });
   }
-  private pruneFades(now: number, current?: Set<string>) {
+  private pruneFades(now: number, current?: Pick<Set<string>, "has">) {
     const excess = Math.max(0, this.outgoing.length - this.resourceLimits.afterimages);
     this.outgoing = this.outgoing.filter((entry, index) => {
       if (
@@ -2277,8 +2489,12 @@ export class SpaceTimeView {
     );
     const excessBatches = Math.max(0, this.fadeTrails.length - this.resourceLimits.fadeCohorts);
     this.fadeTrails = this.fadeTrails.filter((cohort, index) => {
-      const reentered =
-        current && [...cohort.ids].some((id) => current.has(id));
+      let reentered = false;
+      if (current) {
+        for (const id of cohort.ids) {
+          if (current.has(id)) { reentered = true; break; }
+        }
+      }
       if (
         index >= excessBatches &&
         now - cohort.started < this.fadeDepartureMs &&
@@ -2646,14 +2862,7 @@ export class SpaceTimeView {
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
     });
   }
-  rebuildTrails() {
-    if (this.resident) return;
-    if (!this.trails || this.disposed) return;
-    const mask =
-      Number(this.display.show_tracks && this.display.track_opacity > 0) |
-      (Number(this.display.show_trails && this.display.trail_opacity > 0) << 1);
-    // Simplification depends on the actual camera, viewport, selected anchors
-    // and data generation. A repeated refresh with identical inputs is a no-op.
+  private trailPose() {
     const key = JSON.stringify([
       this.generation,
       Matrix4.toArray(this.camera.frustum.projectionMatrix),
@@ -2673,6 +2882,54 @@ export class SpaceTimeView {
       (value, i) =>
         Math.abs(value - matrix[i]) <= (i >= 12 && i <= 14 ? 1e-5 : 1e-12),
     );
+    return { key, matrix, sameCamera, matches: sameCamera && key === this.trailRenderKey };
+  }
+
+  private trailProjector(points: Point[], current: boolean): (i: number) => [number, number, number] {
+    const flat = this.mapProjector();
+    return i => {
+      const point = points[i];
+      const xy = flat?.(point.lon, point.lat);
+      if (xy) return [xy.x, xy.y, 0];
+      const pixel = this.project(current ? this.trackEventPosition(point) : this.pos(point));
+      return pixel ? [pixel.x, pixel.y, 0] : [0, 0, 2];
+    };
+  }
+
+  /** Equivalent of Cesium's centered 2D window transform for a whole packet.
+   * SceneTransforms maps a geographic point to (0, longitude * R, latitude * R).
+   * Use its full implementation when a viewport straddles the map seam. */
+  mapProjector() {
+    if (this.mode !== "map" || this.scene.mode !== SceneMode.SCENE2D ||
+        !(this.scene.mapProjection instanceof GeographicProjection)) return;
+    const camera = this.camera;
+    const projection = camera.frustum.projectionMatrix;
+    const x = camera.positionWC.y;
+    const radius = Ellipsoid.WGS84.maximumRadius;
+    const seam = (Math.sign(x) * Math.PI * radius - x) * projection[0] + projection[12];
+    if (x !== 0 && Math.abs(seam) <= 1) return;
+    const matrix = Matrix4.multiply(projection, camera.viewMatrix, new Matrix4());
+    const w = this.viewer.canvas.clientWidth / 2, h = this.viewer.canvas.clientHeight / 2;
+    const scale = radius * Math.PI / 180;
+    return (lon: number, lat: number) => {
+      if (Math.abs(lon) >= 180 || Math.abs(lat) >= 90) return;
+      const y = lon * scale, z = lat * scale;
+      return {
+        x: w * (matrix[4] * y + matrix[8] * z + matrix[12] + 1),
+        y: h * (1 - matrix[5] * y - matrix[9] * z - matrix[13]),
+      };
+    };
+  }
+
+  rebuildTrails(prepared?: ClusterTrails) {
+    if (this.resident) return;
+    if (!this.trails || this.disposed) return;
+    const mask =
+      Number(this.display.show_tracks && this.display.track_opacity > 0) |
+      (Number(this.display.show_trails && this.display.trail_opacity > 0) << 1);
+    // Simplification depends on the actual camera, viewport, selected anchors
+    // and data generation. A repeated refresh with identical inputs is a no-op.
+    const { key, matrix, sameCamera } = this.trailPose();
     // Hidden globe streams still affect Cesium command bounds/depth sorting,
     // and curved streams share an interpolation budget. Rebuild when switching
     // individual globe layers so appearance and curve detail stay unchanged.
@@ -2693,6 +2950,7 @@ export class SpaceTimeView {
     this.trailViewMatrix = matrix;
     this.trails.removeAll();
     this.trailBatches = [];
+    this.mapTrailEdges = undefined;
     this.trailGeometryReady = false;
     this.trailGeometryLimited = false;
     this.trailStyleKey = "";
@@ -2709,10 +2967,7 @@ export class SpaceTimeView {
     // entity/time/ID ordering is invariant until the event generation changes.
     if (this.trailOrderGeneration !== this.generation) {
       const orderingStart = performance.now();
-      this.trailOrder = [...this.renderPoints].sort(
-        (a, b) =>
-          a.entity - b.entity || a.time - b.time || a.id.localeCompare(b.id),
-      );
+      this.trailOrder = prepared?.sorted ?? [...this.renderPoints].sort(byTrack);
       if (this.trailOrder.length > 100000) this.trailOrder.length = 100000;
       this.trailOrderGeneration = this.generation;
       this.trailSorts++;
@@ -2725,17 +2980,15 @@ export class SpaceTimeView {
       sorted.length - new Set(sorted.map((p) => p.entity)).size,
     );
     const projectionStart = performance.now();
-    const edges = trailEdges(
+    const edges = prepared?.edges ?? trailEdges(
       sorted,
-      (i) => {
-        const p = this.project(this.trackEventPosition(sorted[i]));
-        return p ? [p.x, p.y, 0] : [0, 0, 2];
-      },
+      this.trailProjector(sorted, true),
       this.selected,
       this.display.trail_pixels,
       this.display.trail_gap_minutes,
     );
     this.recordTrackCpu("projectionSimplification", projectionStart);
+    this.mapTrailEdges = this.mode === "map" ? edges : undefined;
     this.trailOutputEdges = edges.length;
     const runsStart = performance.now();
     // One polyline per contiguous entity chain, rather than one draw object per edge.
@@ -2822,7 +3075,7 @@ export class SpaceTimeView {
     let index = 0;
     while (index < primitives.length && primitives.get(index) !== this.trails) index++;
     primitives.remove(this.trails);
-    this.trails = primitives.add(new PolylineCollection(), index);
+    this.trails = primitives.add(decorativeLines(), index);
   }
   private styleTrails(mask: number) {
     const key = `${mask}:${this.display.track_opacity}:${this.display.trail_opacity}`;
@@ -3034,7 +3287,7 @@ export class SpaceTimeView {
   }
   private startPointerOrbit(pixel: Cartesian2): PointerOrbit | undefined {
     const picked =
-      (this.scene.pickPositionSupported && this.scene.pickPosition(pixel)) ||
+      (!webGPU && this.scene.pickPositionSupported && this.scene.pickPosition(pixel)) ||
       this.groundAt(pixel);
     if (!picked) return;
     const pivot = this.cameraWorldPosition(picked);
@@ -4140,8 +4393,9 @@ export class SpaceTimeView {
       this.glyphById.has(p.id),
     ).length;
     // Query only on explicit diagnostics requests, outside per-frame telemetry.
-    const gl = this.viewer.canvas.getContext("webgl2");
+    const gl = webGPU ? null : this.viewer.canvas.getContext("webgl2");
     const debug = gl?.getExtension("WEBGL_debug_renderer_info");
+    const adapter = pilot.graphics?.(this.viewer);
     return {
       engine: "CesiumJS",
       geometryReuse: {
@@ -4159,14 +4413,14 @@ export class SpaceTimeView {
         terrainSamples: this.residentTerrainSamples,
       },
       graphics: {
-        renderer:
+        renderer: adapter?.renderer ??
           gl?.getParameter(
             debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER,
           ) ?? null,
-        vendor:
+        vendor: adapter?.vendor ??
           gl?.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR) ??
           null,
-        version: gl?.getParameter(gl.VERSION) ?? null,
+        version: webGPU ? rendererName : gl?.getParameter(gl.VERSION) ?? null,
         framebuffer: [this.viewer.canvas.width, this.viewer.canvas.height],
         resolutionScale: this.viewer.resolutionScale,
       },
@@ -4341,7 +4595,7 @@ export class SpaceTimeView {
     }
   }
   requestRender() {
-    if (this.viewer && !this.disposed) {
+    if (this.viewer && !this.disposed && !this.viewer.isDestroyed()) {
       this.idleUpdates?.wake();
       this.renderQueued = true;
       this.scene.requestRender();
@@ -4362,29 +4616,27 @@ export class SpaceTimeView {
       this.onViewportChange();
     }, 160);
   }
-  private pickId(x: number, y: number): PickId | undefined {
-    try {
-      const pixel = new Cartesian2(x, y),
-        hit = this.scene.pick(pixel, 7, 7),
-        first = hit?.id as PickId | undefined;
-      const isHex = (id: PickId | undefined) =>
-        id?.kind === "cluster" && !!id.bin.cell.hex_id;
+  private pickRevision = 0;
+  private pickId(x: number, y: number, press?: PressPick) {
+    const pixel = new Cartesian2(x, y);
+    const scene = this.scene;
+    const isHex = (id: PickId | undefined) =>
+      id?.kind === "cluster" && !!id.bin.cell.hex_id;
+    const firstHit = (hit: ReturnType<typeof scene.pick>, exact?: PickId): PickId | undefined => {
+      const first = hit?.id as PickId | undefined;
       // The wider event hit target can overlap a neighboring H3 cell. Test
       // the actual pixel for density geometry before accepting a hex hit.
-      if (this.displayLayer.hasHexDensity) {
-        const exact = this.scene.pick(pixel, 1, 1)?.id as PickId | undefined;
-        if (isHex(exact)) return exact;
-      }
+      if (isHex(exact)) return exact;
       if (this.resident && hit?.id?.residentEntity !== undefined) {
         const id = this.resident.pick(hit.id.residentEntity, x, y, p => this.project(this.resident!.pointPosition(p.id) || this.pos(p)),!!hit.id.residentSelection);
         if (id) return { kind: "event", id };
       }
       if (first?.kind && !isHex(first)) return first;
-      const gis = this.gis.pick(hit);
-      if (gis) return gis;
+      return this.gis.pick(hit);
+    };
+    const fromStack = (stack: ReturnType<typeof scene.drillPick>): PickId | undefined => {
       // Track/axis strokes can be nearer than their coincident marker. Walk the real GPU pick stack;
       // never invent an event ID for a whole entity's track.
-      const stack = this.scene.drillPick(pixel, 16, 7, 7);
       if (this.resident) for (const candidate of stack) {
         if (candidate.id?.residentEntity === undefined) continue;
         const id=this.resident.pick(candidate.id.residentEntity,x,y,p => this.project(this.resident!.pointPosition(p.id) || this.pos(p)),!!candidate.id.residentSelection);
@@ -4397,17 +4649,40 @@ export class SpaceTimeView {
           (hit.id?.kind === "cluster" && !isHex(hit.id)),
       );
       if (item) return item.id as PickId;
-    } catch {
-      /* Context loss does not turn navigation into an unhandled error. */
+    };
+    const projected = (): PickId | undefined => {
+      const r = this.viewer.canvas.getBoundingClientRect(),
+        bin = this.displayLayer.pick(x + r.left, y + r.top);
+      return bin ? { kind: "cluster", bin } : undefined;
+    };
+    if (webGPU) {
+      const signal = this.abort.signal;
+      const read = async () => {
+        const { hit, exact } = await this.stationaryPicks!.pick(
+          pixel, 7, this.displayLayer.hasHexDensity, press,
+        );
+        if (signal.aborted) return;
+        const picked = firstHit(hit, exact?.id);
+        if (picked) return picked;
+        if (!hit) return projected();
+        const stack = await scene.drillPick(pixel, 16, 7, 7);
+        if (!signal.aborted) return fromStack(stack) ?? projected();
+      };
+      return read().catch(() => signal.aborted ? undefined : projected());
     }
-    const r = this.viewer.canvas.getBoundingClientRect(),
-      bin = this.displayLayer.pick(x + r.left, y + r.top);
-    return bin ? { kind: "cluster", bin } : undefined;
+    try {
+      const hit = scene.pick(pixel, 7, 7);
+      const exact = this.displayLayer.hasHexDensity ? scene.pick(pixel, 1, 1)?.id : undefined;
+      return firstHit(hit, exact) ?? (hit && fromStack(scene.drillPick(pixel, 16, 7, 7))) ?? projected();
+    } catch {
+      return projected();
+    }
   }
 
   private flushPendingPick() {
     clearTimeout(this.pendingPick);
     this.pendingPick = undefined;
+    this.pickGesture = undefined;
     const action = this.pendingPickAction;
     this.pendingPickAction = undefined;
     action?.();
@@ -4419,6 +4694,8 @@ export class SpaceTimeView {
     this.tooltip.style.display = "none";
   }
   private cancelPendingPick(restore = false) {
+    this.pickRevision++;
+    this.pickGesture = undefined;
     this.pendingPickAction = undefined;
     clearTimeout(this.pendingPick);
     this.pendingPick = undefined;
@@ -4462,13 +4739,14 @@ export class SpaceTimeView {
       const dy = locked ? event.movementY : last ? event.clientY - last.y : 0;
       this.stepGlobeFlight(0, 0, 0, dx * 0.15, -dy * 0.15);
     }, { signal });
-    // click.detail follows the platform's double-click recognition. Cesium
-    // suppresses compatibility mousedown events, so sequence picks on click,
-    // after pointerup schedules feedback and before dblclick cancels it.
+    // The native click may arrive before the asynchronous WebGPU ID, or
+    // after a synchronous WebGL pick. Commit reversible evidence as soon as
+    // both arrive. The second click leaves the first rollback receipt intact.
     canvas.addEventListener(
       "click",
       (event) => {
-        if (event.button !== 0 || !this.pendingPickAction) return;
+        const gesture = this.pickGesture;
+        if (event.button !== 0 || !gesture) return;
         if (
           !this.clickSequence ||
           event.detail <= 1 ||
@@ -4483,6 +4761,8 @@ export class SpaceTimeView {
             x: event.clientX,
             y: event.clientY,
           };
+          gesture.clicked = true;
+          if (gesture.reversible) this.flushPendingPick();
         }
       },
       { signal },
@@ -4550,9 +4830,15 @@ export class SpaceTimeView {
       },
       { signal },
     );
+    let orderedPicks: Promise<void> | undefined;
     canvas.addEventListener(
       "pointerdown",
       (e) => {
+        if (e.button !== 0 || !(e.shiftKey || e.ctrlKey || e.metaKey)) {
+          this.pickRevision++;
+          orderedPicks = undefined;
+        }
+        this.pickGesture = undefined;
         this.hideTooltip();
         if (e.button > 2 || this.recovering) return;
         if (this.flightActive) {
@@ -4605,6 +4891,8 @@ export class SpaceTimeView {
           button: e.button,
           navigation,
           anchor,
+          press: e.button === 0 && e.pointerType === "mouse" && !this.boxMode && !navigation && !sameClick
+            ? this.stationaryPicks?.press(anchor, 7) : undefined,
           pointerOrbit,
           rotation:
             this.mode !== "map" && navigation && !pointerOrbit
@@ -4696,7 +4984,7 @@ export class SpaceTimeView {
         this.hoverHintKey = hoverKey;
         // Hover hints already wait a second. Do the expensive GPU pick once,
         // at that point, so crossing the canvas to start a pan cannot block it.
-        this.hoverHintTimer = setTimeout(() => {
+        this.hoverHintTimer = setTimeout(async () => {
           if (
             this.disposed ||
             this.recovering ||
@@ -4704,7 +4992,9 @@ export class SpaceTimeView {
             this.hoverHintKey !== hoverKey
           )
             return;
-          const id = this.pickId(x, y);
+          const result = this.pickId(x, y);
+          const id = result instanceof Promise ? await result : result;
+          if (signal.aborted || this.drag || this.hoverHintKey !== hoverKey) return;
           const point =
             id && (id.kind === "event" || id.kind === "geometry")
               ? this.resident?.point(id.id) || this.pointById.get(id.id)
@@ -4722,7 +5012,7 @@ export class SpaceTimeView {
       },
       { signal },
     );
-    const up = (e: PointerEvent) => {
+    const up = async (e: PointerEvent) => {
       const drag = this.drag;
       if (!drag) {
         if (this.inputSuspended) {
@@ -4744,7 +5034,10 @@ export class SpaceTimeView {
       if (drag.button === 2) {
         if (!drag.moved && distance <= 5) {
           this.cancelPendingPick(true);
-          const id = this.pickId(e.clientX - r.left, e.clientY - r.top);
+          const revision = ++this.pickRevision;
+          const result = this.pickId(e.clientX - r.left, e.clientY - r.top);
+          const id = result instanceof Promise ? await result : result;
+          if (signal.aborted || revision !== this.pickRevision || this.recovering) return;
           if (id && (id.kind === "event" || id.kind === "geometry"))
             this.onContextPick(id.id);
           else if (id?.kind === "gis") this.onGisPick(id.layer, id.id);
@@ -4817,24 +5110,51 @@ export class SpaceTimeView {
       }
       // A pan can finish back where it began; it must not become a click.
       if (drag.moved || distance > 5) return;
-      const id = this.pickId(e.clientX - r.left, e.clientY - r.top);
-      clearTimeout(this.pendingPick);
-      this.pendingPickAction = () => {
-        if (this.disposed) return;
-        const sequence = this.clickSequence;
-        if (id?.kind === "cluster") {
-          if (drag.add) this.onClusters([id.bin.cell], true, []);
-          else this.onCluster(id.bin);
-        } else if (id && (id.kind === "event" || id.kind === "geometry")) {
-          const restore = this.onPick([id.id], drag.add);
-          if (sequence) sequence.restore = restore || undefined;
-        } else if (id?.kind === "gis") this.onGisPick(id.layer, id.id);
-        else if (!drag.add) {
-          const restore = this.onPick([], false);
-          if (sequence) sequence.restore = restore || undefined;
+      const gesture = { clicked: false, reversible: false };
+      this.pickGesture = gesture;
+      const revision = this.pickRevision;
+      const result = this.pickId(e.clientX - r.left, e.clientY - r.top, drag.press);
+      const commit = (id: PickId | undefined) => {
+        if (signal.aborted || revision !== this.pickRevision || this.recovering) return;
+        const apply = (superseded = false) => {
+          if (this.disposed) return;
+          const sequence = this.clickSequence;
+          if (id?.kind === "cluster") {
+            if (drag.add) this.onClusters([id.bin.cell], true, []);
+            else this.onCluster(id.bin);
+          } else if (id && (id.kind === "event" || id.kind === "geometry")) {
+            const restore = this.onPick([id.id], drag.add);
+            if (sequence && !superseded) sequence.restore = restore || undefined;
+          } else if (id?.kind === "gis") this.onGisPick(id.layer, id.id);
+          else if (!drag.add) {
+            const restore = this.onPick([], false);
+            if (sequence && !superseded) sequence.restore = restore || undefined;
+          }
+        };
+        // A second additive press can arrive before the first GPU read.
+        // Finish the earlier click without clearing the new gesture or timer.
+        if (this.pickGesture !== gesture) {
+          if (gesture.clicked) apply(true);
+          return;
         }
+        clearTimeout(this.pendingPick);
+        this.pendingPickAction = apply;
+        gesture.reversible = !drag.add && (id?.kind === "event" || id?.kind === "geometry");
+        if (gesture.clicked && gesture.reversible) this.flushPendingPick();
+        else this.pendingPick = setTimeout(() => this.flushPendingPick(), 250);
       };
-      this.pendingPick = setTimeout(() => this.flushPendingPick(), 250);
+      if (result instanceof Promise) {
+        // Issue reads in parallel but commit a Shift/Ctrl selection in input order.
+        const pending = orderedPicks
+          ? Promise.all([orderedPicks, result]).then(([, id]) => commit(id))
+          : result.then(commit);
+        orderedPicks = pending;
+        try {
+          await pending;
+        } finally {
+          if (orderedPicks === pending) orderedPicks = undefined;
+        }
+      } else commit(result);
     };
     canvas.addEventListener("pointerup", up, { signal });
     window.addEventListener("pointerup", up, { signal });

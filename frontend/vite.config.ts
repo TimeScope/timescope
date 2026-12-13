@@ -1,5 +1,8 @@
 import { defineConfig } from "vite";
 
+// The pilot imports a prebundled renderer. Apply the same guarded
+// substitution to its embedded copy of Knockout.
+const cesiumBundle = /[/\\]Build[/\\]Cesium[/\\]index\.js$/;
 const knockoutPath =
   /[/\\]@cesium[/\\]widgets[/\\]Source[/\\]ThirdParty[/\\]knockout-3\.5\.1\.js$/;
 function cspSafeKnockout(code: string) {
@@ -16,7 +19,7 @@ const knockoutCspPlugin = {
   name: "cesium-knockout-csp-global",
   enforce: "pre" as const,
   transform(code: string, id: string) {
-    if (!knockoutPath.test(id)) return;
+    if (!knockoutPath.test(id) && !cesiumBundle.test(id)) return;
     return { code: cspSafeKnockout(code), map: null };
   },
 };
@@ -29,7 +32,11 @@ export default defineConfig({
       plugins: [knockoutCspPlugin],
     },
   },
-  define: { CESIUM_BASE_URL: JSON.stringify("./cesium/") },
+  define: {
+    CESIUM_BASE_URL: JSON.stringify("./cesium/"),
+    // The comparison build enables the lazy GPU module in webgpu-pilot.mjs.
+    __TIMESCOPE_WEBGPU__: "false",
+  },
   build: {
     // Keep the previous browser targets for older system WebViews.
     target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],

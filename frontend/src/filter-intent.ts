@@ -1,4 +1,11 @@
+interface FilterState<T> {
+  filter: T;
+  revision: number;
+  workspace?: string;
+}
+
 interface Intent<T> {
+  observed?: FilterState<T>;
   workspace: string | undefined;
   delta: Partial<T>;
 }
@@ -17,7 +24,7 @@ export class FilterIntent<T extends object> {
   private failure: unknown;
   private refreshPending = false;
   constructor(
-    private read: () => Promise<{ filter: T; revision: number; workspace?: string }>,
+    private read: () => Promise<FilterState<T>>,
     private write: (filter: T, revision: number, workspace?: string) => Promise<unknown>,
     private applied: () => Promise<void>,
     private workspace: () => string | undefined = () => undefined,
@@ -34,10 +41,11 @@ export class FilterIntent<T extends object> {
       (key in (this.current(this.pending) || {}) || key in (this.current(this.applying) || {}))
     );
   }
-  enqueue(delta: Partial<T>, delay = 0, progressive = false): Promise<void> {
+  enqueue(delta: Partial<T>, delay = 0, progressive = false, observed?: FilterState<T>): Promise<void> {
     this.progressive ||= progressive;
     this.pending = {
       workspace: this.workspace(),
+      observed: this.work || delay ? undefined : observed,
       delta: { ...this.current(this.pending), ...delta },
     };
     this.prepare();
@@ -51,6 +59,9 @@ export class FilterIntent<T extends object> {
       this.work ||
       (this.failure ? Promise.reject(this.failure) : Promise.resolve())
     );
+  }
+  get active() {
+    return !!(this.work || this.pending || this.refreshPending);
   }
   flush(): Promise<void> {
     clearTimeout(this.timer);
@@ -84,7 +95,12 @@ export class FilterIntent<T extends object> {
         this.applying = intent;
         try {
           for (let attempt = 0; ; attempt++) {
-            const state = await this.read();
+            // A just-published snapshot already carries the engine's revision.
+            // The same conditional write fences external edits. Rebase on a
+            // fresh read after a conflict or when replaying a failed write.
+            const state = intent.observed?.workspace === intent.workspace && intent.observed
+              ? intent.observed : await this.read();
+            intent.observed = undefined;
             if (intent.workspace !== state.workspace) break;
             try {
               await this.write(

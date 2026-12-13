@@ -8,7 +8,6 @@ import {
   GeometryAttributes,
   GeometryInstance,
   Material,
-  MaterialAppearance,
   Primitive,
   PrimitiveType,
   type Cartesian3,
@@ -17,6 +16,7 @@ import {
 } from "cesium";
 import type { EventCircleOutline } from "./scene-appearance";
 import type { Point } from "./types";
+import { timedAppearance } from "./cesium-appearances";
 import { ResidentLines } from "./resident-lines";
 import { timeParts, orderedTrackIndices } from "./resident-track-math";
 
@@ -36,59 +36,11 @@ interface ResidentOptions {
   selection?: boolean;
 }
 
-const timeWindowShader = `
-uniform vec4 residentWindow;
-float timeDifference(vec2 time, vec2 bound) {
-  return (time.x - bound.x) + (time.y - bound.y);
-}`;
-
-const vertexShader = `
-in vec3 position3DHigh;
-in vec3 position3DLow;
-in float batchId;
-#ifdef RESIDENT_POINTS
-in vec2 sampleTimes;
-#else
-in vec4 sampleTimes;
-out vec2 v_sampleTime;
-#endif
-in vec4 sampleColor;
-${timeWindowShader}
-out vec3 v_positionEC;
-out vec3 v_normalEC;
-out vec4 v_sampleColor;
-void main() {
-#ifdef RESIDENT_POINTS
-  bool hidden = timeDifference(sampleTimes, residentWindow.xy) < 0.0 ||
-                timeDifference(sampleTimes, residentWindow.zw) > 0.0;
-#else
-  // Reject an entire segment only when both ends are outside on the same
-  // side. Leave room for float interpolation at the window boundary.
-  const float padding = 1.0e-7;
-  bool hidden =
-    (timeDifference(sampleTimes.xy, residentWindow.xy) < -padding &&
-     timeDifference(sampleTimes.zw, residentWindow.xy) < -padding) ||
-    (timeDifference(sampleTimes.xy, residentWindow.zw) > padding &&
-     timeDifference(sampleTimes.zw, residentWindow.zw) > padding);
-  v_sampleTime = sampleTimes.xy;
-#endif
-  if (hidden) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    gl_PointSize = 1.0;
-    return;
-  }
-  vec4 p = czm_computePosition();
-  v_positionEC = (czm_modelViewRelativeToEye * p).xyz;
-  v_normalEC = vec3(0.0, 0.0, 1.0);
-  v_sampleColor = sampleColor;
-  gl_Position = czm_modelViewProjectionRelativeToEye * p;
-  gl_PointSize = 7.0 * czm_pixelRatio;
-}`;
-
 export class ResidentPlayback {
   private primitives: Primitive[] = [];
   private materials: Material[] = [];
   private primitiveWindow = new Cartesian4(0, 0, 1, 0);
+  private lineCandidates = new Cartesian4(0, 0, 1, 0);
   private start = 0;
   private end = 1;
   readonly epoch: number;
@@ -216,13 +168,17 @@ export class ResidentPlayback {
           yield* lines.prepareStems(points, options.ground, position, options.stemOpacity ?? 0.15);
         lines.seal();
     }
+    // Stems and their ground tracks use the same Cartesian endpoints.
+    const groundPositions: Cartesian3[] = [];
     if (options.ground && !options.curvedTracks) {
       const stemPoints: Point[] = [],
         stemPositions: Cartesian3[] = [];
       for(let i=0;i<points.length;i++) {
         const p=points[i];
         stemPoints.push(p, p);
-        stemPositions.push(options.ground!(p), positions[i]);
+        const ground = options.ground(p);
+        stemPositions.push(ground, positions[i]);
+        if (options.groundTracks === options.ground) groundPositions.push(ground);
         if(i%512===511)yield;
       }
       this.preparedBytes += yield* this.add(
@@ -235,8 +191,10 @@ export class ResidentPlayback {
       );
     }
     if (options.groundTracks && !options.curvedTracks) {
-      const groundPositions: Cartesian3[]=[];
-      for(let i=0;i<points.length;i++){groundPositions.push(options.groundTracks(points[i]));if(i%512===511)yield;}
+      for (let i = groundPositions.length; i < points.length; i++) {
+        groundPositions.push(options.groundTracks(points[i]));
+        if (i % 512 === 511) yield;
+      }
       this.preparedBytes += yield* this.add(
         edges,
         PrimitiveType.LINES,
@@ -255,14 +213,17 @@ export class ResidentPlayback {
     const alive = () => accept() && !this.scene.isDestroyed();
     this.setWindow(this.epoch + this.span, this.epoch - this.span);
     if (this.pending) {
+      // Validate the full scene identity at task boundaries. A synchronous
+      // generator step cannot process input between two of these checks.
+      const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+      if (!alive()) return false;
       let deadline = performance.now() + 6;
-      while(true) {
+      while (!this.pending.next().done) {
+        if (performance.now() < deadline) continue;
+        if (scheduler?.yield) await scheduler.yield();
+        else await new Promise<void>(resolve => setTimeout(resolve, 0));
         if (!alive()) return false;
-        if(this.pending.next().done)break;
-        if (performance.now() >= deadline) {
-          await new Promise<void>(resolve => setTimeout(resolve, 0));
-          deadline = performance.now() + 6;
-        }
+        deadline = performance.now() + 6;
       }
       this.pending = undefined;
       this.preparedBytes += this.lines?.preparedBytes || 0;
@@ -275,18 +236,39 @@ export class ResidentPlayback {
     const limit = performance.now() + 5000;
     const ready = () => this.primitives.every(p => p.ready) && (!this.lines || this.lines.ready);
     const warmStarted = performance.now();
-    // One bounded upload at a time. Waking the view keeps the idle frame-rate
-    // reduction from delaying preparation; the old scene remains visible.
+    // Probe with one page, then amortize frame waits on responsive devices.
+    // Retain small cancellable buffers and keep the old scene until all are ready.
+    let pages = 1;
     do {
       if (!alive()) return false;
-      const upload = this.uploads.shift() || this.lines?.takeUpload();
-      upload?.();
+      const frameStart = performance.now();
+      for (let i = 0; i < pages; i++) {
+        const upload = this.uploads.shift() || this.lines?.takeUpload();
+        if (!upload) break;
+        upload();
+        if (!alive()) return false;
+        if (performance.now() - frameStart >= 5) break;
+      }
       do {
         if (!alive()) return false;
+        // Resume at the frame that uploaded this page. Polling every 16 ms
+        // can miss that frame and spend another refresh waiting per page.
         requestRender();
-        await new Promise<void>(resolve => setTimeout(resolve, 16));
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            remove();
+            clearTimeout(timer);
+            resolve();
+          };
+          const remove = this.scene.postRender.addEventListener(done);
+          // Recheck cancellation and the deadline in a throttled WebView.
+          const timer = setTimeout(done, 100);
+        });
         if (performance.now() > limit) throw Error("Prepared graphics timed out");
       } while (!this.primitives.every(p => p.ready) || (this.lines && !this.lines.uploadedReady));
+      const elapsed = performance.now() - frameStart;
+      if (elapsed < 24) pages = Math.min(6, pages + 1);
+      else if (elapsed > 40) pages = Math.max(1, Math.floor(pages / 2));
     } while (this.uploads.length || this.lines?.pendingUploads);
     this.uploadWarmupMs = performance.now() - warmStarted;
     if (alive() && ready()) {
@@ -306,61 +288,16 @@ export class ResidentPlayback {
   ): Generator<void,number> {
     if (!indices.length) return 0;
     const isPoint = primitiveType === PrimitiveType.POINTS;
-    const timeComponents = isPoint ? 2 : 4;
-    const outline = isPoint && !this.options.selection ? this.options.pointOutline : undefined;
+    const selection = !!this.options.selection;
+    const outline = isPoint && !selection ? this.options.pointOutline : undefined;
     const fillDiameter = 7 * this.options.pointScale;
-    const diameter = fillDiameter + (outline ? outline.width * 2 : this.options.selection ? 3 : 0);
-    let pointStyle = "";
-    if (this.options.selection) {
-      pointStyle = "float radius = length(gl_PointCoord - vec2(0.5)); if (radius > 0.5 || radius < 0.35) discard;";
-    } else if (outline) {
-      pointStyle = `
-        float radius = length(gl_PointCoord - vec2(0.5));
-        float edge = 0.5 * fwidth(radius);
-        float rim = smoothstep(innerRadius - edge, innerRadius + edge, radius);
-        m.diffuse = mix(m.diffuse, outlineColor.rgb, rim);
-        m.alpha = mix(m.alpha, outlineColor.a, rim) *
-                  (1.0 - smoothstep(0.5 - edge, 0.5 + edge, radius));`;
-    } else if (isPoint) {
-      pointStyle = `
-        float radius = length(gl_PointCoord - vec2(0.5));
-        if (radius > 0.5) discard;
-        m.alpha *= 1.0 - smoothstep(0.2, 0.5, radius);`;
-    }
-    const material = new Material({
-      fabric: {
-        type: this.options.selection
-          ? "ResidentSelectionRing"
-          : isPoint
-            ? outline ? "ResidentOutlinedPoints" : "ResidentPreviewPoints"
-            : "ResidentPreviewTracks",
-        ...(outline && {
-          uniforms: {
-            outlineColor: outline.color,
-            innerRadius: 0.5 * fillDiameter / diameter,
-          },
-        }),
-        source: `in vec4 v_sampleColor;
-      ${isPoint ? "" : `${timeWindowShader}\nin vec2 v_sampleTime;`}
-      czm_material czm_getMaterial(czm_materialInput materialInput) {
-        ${isPoint ? "" : `if (timeDifference(v_sampleTime, residentWindow.xy) < 0.0 ||
-                              timeDifference(v_sampleTime, residentWindow.zw) > 0.0) discard;`}
-        czm_material m = czm_getDefaultMaterial(materialInput);
-        m.diffuse = v_sampleColor.rgb;
-        m.alpha = v_sampleColor.a;
-        ${pointStyle}
-        return m;
-      }`,
-      },
-    });
+    const diameter = fillDiameter + (outline ? outline.width * 2 : selection ? 3 : 0);
+    const { material, appearance, timeAttribute, colorAttribute, timeComponents, primitiveOptions } =
+      timedAppearance({isPoint, selection, outline, fillDiameter, diameter, window: this.primitiveWindow, lineCandidates: this.lineCandidates});
+    // A compute page covers at most 16,384 independent segments. Keep
+    // entity-bearing point pages small for interactive picking and cancellation.
+    const pageSize = !isPoint && "timeWindow" in primitiveOptions ? 32768 : 8192;
     this.materials.push(material);
-    const vertexShaderSource = (isPoint ? "#define RESIDENT_POINTS\n" : "") +
-      vertexShader.replace("7.0 * czm_pixelRatio", `${diameter.toFixed(5)} * czm_pixelRatio`);
-    const appearance = Object.assign(new MaterialAppearance({
-      material, flat: true, translucent: true,
-      materialSupport: MaterialAppearance.MaterialSupport.BASIC,
-      vertexShaderSource,
-    }), { uniforms: { residentWindow: this.primitiveWindow } });
     const instances: {instance: GeometryInstance; count: number}[] = [];
     let bytes = 0;
     const geometryFor = (members: number[], entity?: number) => {
@@ -380,7 +317,7 @@ export class ResidentPlayback {
         xyz[i * 3 + 2] = position.z;
         const offset = i * timeComponents;
         storeTime(offset, point.time);
-        if (!isPoint) {
+        if (timeComponents === 4) {
           const partner = i % 2 === 0 ? i + 1 : i - 1;
           storeTime(offset + 2, points[members[partner]].time);
         }
@@ -393,8 +330,8 @@ export class ResidentPlayback {
       const geometry=new Geometry({
         attributes:Object.assign(new GeometryAttributes(),{
           position:new GeometryAttribute({componentDatatype:ComponentDatatype.DOUBLE,componentsPerAttribute:3,values:xyz}),
-          sampleTimes:new GeometryAttribute({componentDatatype:ComponentDatatype.FLOAT,componentsPerAttribute:timeComponents,values:times}),
-          sampleColor:new GeometryAttribute({componentDatatype:ComponentDatatype.UNSIGNED_BYTE,componentsPerAttribute:4,normalize:true,values:colors}),
+          [timeAttribute]:new GeometryAttribute({componentDatatype:ComponentDatatype.FLOAT,componentsPerAttribute:timeComponents,values:times}),
+          [colorAttribute]:new GeometryAttribute({componentDatatype:ComponentDatatype.UNSIGNED_BYTE,componentsPerAttribute:4,normalize:true,values:colors}),
         }),primitiveType,boundingSphere:BoundingSphere.fromVertices(xyz),
       });
       // Cesium's raw LINES longitude splitter copies positions/applyOffset,
@@ -413,19 +350,19 @@ export class ResidentPlayback {
       const grouped=new Map<number,number[]>();
       for(let i=0;i<indices.length;i++){const index=indices[i],e=points[index].entity,group=grouped.get(e)||[];group.push(index);grouped.set(e,group);if(i%512===511)yield;}
       for(const [entity,members] of grouped)for(let i=0;i<members.length;i+=8192){geometryFor(members.slice(i,i+8192),entity);yield;}
-    } else for(let i=0;i<indices.length;i+=8192){geometryFor(indices.slice(i,i+8192));yield;}
+    } else for(let i=0;i<indices.length;i+=pageSize){geometryFor(indices.slice(i,i+pageSize));yield;}
     let page: GeometryInstance[]=[],count=0;
     const flush=()=>{
       if(!page.length)return;
       const geometryInstances=page,vertices=count;
       const upload=()=>this.primitives.push(this.scene.primitives.add(new Primitive({
-        geometryInstances,appearance,asynchronous:false,allowPicking:isPoint,compressVertices:false,
+        geometryInstances,appearance,asynchronous:false,allowPicking:isPoint,compressVertices:false,...primitiveOptions,
       })));
       if(this.incremental)this.uploads.push(upload);else upload();
       this.uploadBatches++;this.largestUploadVertices=Math.max(this.largestUploadVertices,vertices);
       page=[];count=0;
     };
-    for(const item of instances){if(count+item.count>8192)flush();page.push(item.instance);count+=item.count;}
+    for(const item of instances){if(count+item.count>pageSize)flush();page.push(item.instance);count+=item.count;}
     flush();
     return bytes;
   }
@@ -434,8 +371,14 @@ export class ResidentPlayback {
     this.start = start;
     this.end = end;
     const bounds = this.primitiveWindow;
-    [bounds.x, bounds.y] = timeParts((start - this.epoch) / this.span);
-    [bounds.z, bounds.w] = timeParts((end - this.epoch) / this.span);
+    const first = (start - this.epoch) / this.span;
+    const last = (end - this.epoch) / this.span;
+    [bounds.x, bounds.y] = timeParts(first);
+    [bounds.z, bounds.w] = timeParts(last);
+    // Round outward in normalized time. Consecutive frames usually share
+    // one GPU index stream. The fragment test uses the exact bounds above.
+    this.lineCandidates.x = first > last ? 1 : Math.floor(first * 256) / 256;
+    this.lineCandidates.z = first > last ? 0 : Math.ceil(last * 256) / 256;
     this.lines?.setWindow(start, end);
     this.selection?.setWindow(start, end);
     this.scene.requestRender();
@@ -519,6 +462,8 @@ export class ResidentPlayback {
       preparationMs: this.preparationMs,
       selectedCount: this.selection?.pointCount || 0,
       window: [this.start, this.end],
+      computeLinePages: this.primitives.reduce((sum, primitive) => sum +
+        ((primitive as Primitive & { _temporalIndices?: unknown[] })._temporalIndices?.filter(Boolean).length || 0), 0),
       drawPrimitives: this.primitives.length + (this.lines?.batches || 0),
       curvedTracks: this.lines
         ? {

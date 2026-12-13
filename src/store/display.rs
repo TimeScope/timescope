@@ -240,8 +240,27 @@ impl DataStore {
             } else {
                 "CAST(COUNT(*) AS REAL)"
             };
+            let timeline = if shape == DensityShape::Square
+                && minutes == 0
+                && weight == "count"
+                && level <= 24
+            {
+                self.timeline(filter)?
+            } else {
+                None
+            };
             let mut bins;
             loop {
+                if let Some(index) = timeline.as_ref().filter(|_| level > 0) {
+                    if let Some(result) =
+                        index.square_bins(filter, viewport, level, partition, limit)?
+                    {
+                        bins = result;
+                        break;
+                    }
+                    level -= 1;
+                    continue;
+                }
                 crate::operation::check()?;
                 let (x, y) = grid_axes(shape, level);
                 let slab = if minutes == 0 {

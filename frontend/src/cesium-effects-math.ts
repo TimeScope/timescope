@@ -22,6 +22,8 @@ export interface GroundEffectRequest {
   bloomExposure?: number;
 }
 
+export type GroundEffectResult = ReturnType<typeof renderGroundEffects>;
+
 /** Rasterize count-conserving bilinear splats before the compact kernel. */
 export function splatGround(
   points: GroundContribution[],

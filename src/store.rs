@@ -17,6 +17,7 @@ mod display;
 mod spatial;
 pub mod statistics;
 mod summary;
+mod timeline;
 mod validation;
 
 // Indexed workspaces can retain the original serialized location kind.
@@ -223,6 +224,7 @@ pub struct DataStore {
     selection_revision: u64,
     previous_selection: RefCell<EventIds>,
     summary_cache: RefCell<BTreeMap<String, Value>>,
+    timeline_cache: RefCell<timeline::Cache>,
     dataset_summary_cache: RefCell<Option<Value>>,
     dataset_summary_cache_bytes: std::cell::Cell<usize>,
     selection_summary_cache: RefCell<BTreeMap<String, Value>>,
@@ -298,6 +300,7 @@ impl DataStore {
             selection_revision: 1,
             previous_selection: RefCell::default(),
             summary_cache: RefCell::default(),
+            timeline_cache: RefCell::default(),
             dataset_summary_cache: RefCell::default(),
             dataset_summary_cache_bytes: std::cell::Cell::new(0),
             selection_summary_cache: RefCell::default(),
@@ -1258,6 +1261,7 @@ impl DataStore {
         Ok(())
     }
     fn clear_cache(&self) -> Result<(), String> {
+        self.timeline_cache.take();
         self.dataset_summary_cache.borrow_mut().take();
         self.dataset_summary_cache_bytes.set(0);
         self.summary_cache.borrow_mut().clear();
@@ -2213,6 +2217,9 @@ impl DataStore {
         budget: usize,
         viewport: Option<&GeoBounds>,
     ) -> Result<(Vec<Event>, usize), String> {
+        if let Some(timeline) = self.timeline(filter)? {
+            return timeline.sample(filter, budget, viewport);
+        }
         let mut f = filter.clone();
         f.located_only = true;
         f.predicates.push(Predicate {
@@ -2250,7 +2257,7 @@ impl DataStore {
         filter: &Filter,
         budget: usize,
     ) -> Result<(Vec<Event>, usize, Vec<crate::api::InferredMarker>), String> {
-        if filter.located_only {
+        if filter.located_only || self.has_point_timeline(filter)? {
             return Ok((vec![], 0, vec![]));
         }
         let mut missing = filter.clone();

@@ -549,11 +549,17 @@ fn entity_selection_summary_is_exact_beyond_id_limits_and_tracks_edits() {
         engine.invoke("snapshot", json!({})).unwrap()["selected_entities"],
         snapshot["selected_entities"]
     );
+    engine
+        .invoke("select", json!({"ids":["21002","1","21001"]}))
+        .unwrap();
+    let few = engine.invoke("snapshot", json!({})).unwrap();
+    assert_eq!(few["selected_entities"], json!({"Atlas":1,"Beacon":2}));
+    assert_eq!(few["selected_histogram"], json!(vec![0; 100]));
     engine.invoke("select", json!({"ids":[]})).unwrap();
-    assert_eq!(
-        engine.invoke("snapshot", json!({})).unwrap()["selected_entities"],
-        json!({})
-    );
+    let empty = engine.invoke("snapshot", json!({})).unwrap();
+    assert_eq!(empty["selected_entities"], json!({}));
+    assert_eq!(empty["selected_sources"], json!({}));
+    assert_eq!(empty["selected_histogram"], json!(vec![0; 100]));
 }
 
 #[test]

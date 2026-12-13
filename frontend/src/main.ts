@@ -1,3 +1,4 @@
+import { installRendererSwitch } from "./renderer-choice";
 import { assistantName, assistantWording, bindAssistantWording, setAssistantWording } from "./assistant-wording";
 import { buildSnapshotData, SnapshotRequests, type SnapshotModel, type SnapshotData, type SnapshotApplication } from "./view-snapshot";
 import { SceneTransitions, type RestoreCommit } from "./scene-transitions";
@@ -41,6 +42,7 @@ import { FilterIntent } from "./filter-intent";
 import { ViewportRefresh } from "./viewport-refresh";
 import { boundsOverlap } from "./geographic";
 import { TimeRange } from "./time-range";
+import { TimeHistogram } from "./time-histogram";
 import { DialogController } from "./dialog-controller";
 import { createPreferencesController } from "./preferences-controller";
 import { globeElevationScale, globeElevationSlider } from "./time-elevation";
@@ -214,10 +216,21 @@ function residentWindow() {
 }
 async function prepareInteraction(purpose:"playback"|"navigation") {
   if(!snapshot || !smoothPlaybackEnabled || view.resourceLimits.name!=="full" || snapshot.selection_limited || !snapshot.count || view.residentPlaybackReason()) return false;
-  if(view.smoothPlaybackActive && !(purpose==="playback" && residentPurpose==="navigation" && mode==="space-time")) {
+  // Only a cropped Time pool needs rebuilding for full-study playback.
+  const cropped = mode === "space-time" && (
+    view.lo !== snapshot.time_bounds[0] || view.hi !== snapshot.time_bounds[1] ||
+    (snapshot.filter.start ?? -Infinity) > snapshot.time_bounds[0] ||
+    (snapshot.filter.end ?? Infinity) < snapshot.time_bounds[1]
+  );
+  if(view.smoothPlaybackActive && !(purpose==="playback" && residentPurpose==="navigation" && cropped)) {
     residentPurpose=purpose;return true;
   }
-  if(interactionWork) { await interactionWork;return prepareInteraction(purpose); }
+  if (interactionWork) {
+    // Let any pending decode finish. The upload guard below drops a cropped
+    // navigation frame as soon as Play needs the full study.
+    await interactionWork;
+    return prepareInteraction(purpose);
+  }
   const identity=playbackIdentity(snapshot),stamp=currentDataIdentity,key=identity+stamp;
   if(interactionBlocked===key) return false;
   const generation=++interactionGeneration;
@@ -235,9 +248,11 @@ async function prepareInteraction(purpose:"playback"|"navigation") {
           preparedPool=pool={key,data:stamp,points,names:[...packed.entities]};
         }
         const fixedTime=purpose==="navigation" && mode==="space-time";
+        const uploadAccepted = () => !(fixedTime && cropped && playbackPreparing) && accepted();
+        if (!uploadAccepted()) return false;
         const bounds=fixedTime ? [view.lo,view.hi] as [number,number] : snapshot.time_bounds;
         const points=fixedTime ? pool.points.filter(p=>p.time>=(snapshot.filter.start ?? -Infinity) && p.time<=(snapshot.filter.end ?? Infinity)) : pool.points;
-        if(!points.length || !await view.beginResidentPlayback(points,pool.names,bounds,accepted,snapshot.revision)) return false;
+        if(!points.length || !await view.beginResidentPlayback(points,pool.names,bounds,uploadAccepted,snapshot.revision)) return false;
       }
       if(!accepted()) return false;
       residentIdentity=identity;residentDataIdentity=stamp;residentPurpose=purpose;
@@ -275,6 +290,9 @@ async function prepareInteraction(purpose:"playback"|"navigation") {
   }
 }
 function scheduleInteraction() {
+  // An aggregated layer cannot enter resident playback. Do not repeatedly
+  // pause its filter stream waiting on an upload that cannot run.
+  if (view.playback && view.residentPlaybackReason()) return;
   if (interactionTimer !== undefined || interactionRecovery || !smoothPlaybackEnabled || view.resourceLimits.name!=="full" || view.smoothPlaybackActive || playbackPreparing || timeScrubbing || restoringScene) return;
   interactionTimer=setTimeout(()=>{
     interactionTimer=undefined;
@@ -596,27 +614,35 @@ const sidebarFields = new SidebarFields(
   (error) => toast(String(error), true),
 );
 const entityLegend = new LegendPanel($("#legend"), "Legend");
+let lastLegendMarkup: string | undefined;
 const measurementLegend = new MeasurementLegend($("#scene"));
 entityLegend.content.addEventListener("click", (event) => {
   if ((event.target as Element).closest("#saved-color-scale"))
     measurementSettings();
 });
+const timeHistogram = new TimeHistogram($("#histogram"));
+const rangeLabel = document.createTextNode("");
+$("#range-label").append(rangeLabel);
+function paintLiveTimeWindow(lo: number, hi: number, start: number, end: number) {
+  if (rangeLabel.textContent !== timeRange.label)
+    rangeLabel.textContent = timeRange.label;
+  timeRail.update(lo, hi, lo + (hi - lo) * start, lo + (hi - lo) * end, snapshot.count > 0);
+  timeHistogram.setWindow(start, end, focus);
+}
 const timeRange = new TimeRange(
   $("#time-range-track"),
   (start, end, final) => {
     const [lo, hi] = snapshot.time_bounds;
-    $("#range-label").textContent =
-      `${displayTime(lo + (hi - lo) * start)} — ${displayTime(lo + (hi - lo) * end)} UTC`;
-    timeRail.update(lo, hi, lo + (hi - lo) * start, lo + (hi - lo) * end, snapshot.count > 0);
     focus = (start + end) / 2;
     updateTimeFocus();
-    const cursor = $("#histogram").querySelector<HTMLElement>(".cursor");
-    if (cursor) cursor.style.top = `${focus * 100}%`;
+    paintLiveTimeWindow(lo, hi, start, end);
     const generation = timeScrubGeneration;
-    if(mode!=="space-time") view.residentPlaybackWindow(lo+(hi-lo)*start,lo+(hi-lo)*end);
-    const now=performance.now();
-    const update=final || now-timeScrubCommit>=250
-      ? (timeScrubCommit=now,timeWindow(start,end,0,true)) : Promise.resolve();
+    const now = performance.now();
+    const commit = final || now - timeScrubCommit >= 250;
+    if (!commit && mode !== "space-time")
+      view.residentPlaybackWindow(lo + (hi - lo) * start, lo + (hi - lo) * end);
+    if (commit) timeScrubCommit = now;
+    const update = commit ? timeWindow(start, end, 0, true) : Promise.resolve();
     void (
       final
         ? update.finally(async () => {
@@ -815,6 +841,7 @@ let renderLOD = false,
   renderedCount = 0;
 const snapshotRequests = new SnapshotRequests();
 let cameraSaveWork: Promise<unknown> = Promise.resolve();
+let sceneSyncPending = false;
 let flushSceneSync: () => Promise<unknown> = async () => {};
 let settleCameraSave = async () => {};
 function snapshotApplication(model: SnapshotModel, data: SnapshotData | null, rebuild = false): SnapshotApplication {
@@ -829,6 +856,13 @@ function snapshotApplication(model: SnapshotModel, data: SnapshotData | null, re
 }
 function refresh(render = true, resources = true, canonical = false): Promise<void> {
   return snapshotRequests.track(runRefresh(render, resources, canonical));
+}
+function renderRequest() {
+  return {
+    display_level: displayLevel(),
+    resource_max_points: view.resourceLimits.maxPoints,
+    resource_max_vertices: view.resourceLimits.arcVertices,
+  };
 }
 async function runRefresh(render = true, resources = true,canonical=false) {
   if(canonical) interactionGeneration++;
@@ -850,14 +884,13 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     renderLOD ||
     geometryLOD ||
     view.displayLayer.active));
+  const request = renderRequest();
   const model = await view.requestSnapshot({
     version: 1,
     generation: String(generation),
     include_render: includeRender,
     include_display: view.smoothHeatmapActive || view.residentEffectsActive,
-    resource_max_points: view.resourceLimits.maxPoints,
-    resource_max_vertices: view.resourceLimits.arcVertices,
-    display_level: displayLevel(),
+    ...request,
     include_inspector: tab === "inspect",
     include_statistics: false,
     // Render snapshots already include selection membership for every returned
@@ -895,6 +928,15 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   if (view.smoothPlaybackActive && !canonical && (residentIdentity !== playbackIdentity(s) || residentDataIdentity!==stamp || s.selection_limited || (residentPurpose==="navigation" && (mode==="space-time" || (mode==="globe" && view.globeTime && !timeScrubbing && !view.playback)) && residentTimeFilter!==JSON.stringify([s.filter.start,s.filter.end])) || (view.smoothHeatmapActive && s.selected_count>0))) {
     return runRefresh(true, resources,true);
   }
+  if (view.playback && decoded && model.display?.aggregated && !canonical) {
+    await view.prepareClusterTrails(decoded, current);
+    if (!current()) return;
+  }
+  // The store's unselected sidebar counts are keyed by data revision and
+  // field, independent of the time window. Unstamped results cannot be reused.
+  if (model.stamp?.store_id == null || model.stamp.data_revision == null ||
+      currentDataIdentity !== stamp || snapshot?.workspace_id !== s.workspace_id)
+    facetOrder = {};
   currentDataIdentity=stamp;
   if(preparedPool && preparedPool.data!==stamp) preparedPool=undefined;
   snapshot = { ...s };
@@ -945,18 +987,6 @@ async function runRefresh(render = true, resources = true,canonical=false) {
   )
     ($("#search") as HTMLInputElement).value = s.filter.search;
   ($("#selected-only") as HTMLInputElement).checked = s.filter.selected_only;
-  const [lo, hi] = s.time_bounds;
-  const desiredTime = filterIntent.desired(s.filter);
-  if (playTimer === undefined)
-    timeRange.set(
-      desiredTime.start === null
-        ? 0
-        : (desiredTime.start - lo) / Math.max(1e-9, hi - lo),
-      desiredTime.end === null
-        ? 1
-        : (desiredTime.end - lo) / Math.max(1e-9, hi - lo),
-      [lo, hi],
-    );
   ($("#exact-start") as HTMLInputElement).value =
     s.filter.start === null ? "" : time(s.filter.start);
   ($("#exact-end") as HTMLInputElement).value =
@@ -986,32 +1016,37 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     const points = decoded!;
     const geometries = model.geometries;
     if (!current()) return;
-    const coverage: { lat: number; lon: number }[] = [...points];
-    if (model.display?.bounds) {
-      const b = model.display.bounds;
-      coverage.push(
-        { lat: b[1], lon: b[0] },
-        { lat: b[3], lon: b[2] },
-      );
-    }
-    for (const feature of geometries.features) {
-      const b = feature.shape.bounds;
-      if (b)
+    // A pinned frame already has its extent. Skip copying the marker packet
+    // and walking the geometry layers on every moving-window refresh.
+    let studyBounds = overrideBounds ||
+      (playbackPreserveFrame || timeScrubbing || displayPreserveFrame ? view.bounds : undefined);
+    if (!studyBounds) {
+      const coverage: { lat: number; lon: number }[] = [...points];
+      if (model.display?.bounds) {
+        const b = model.display.bounds;
         coverage.push(
           { lat: b[1], lon: b[0] },
           { lat: b[3], lon: b[2] },
         );
-    }
-    for (const layer of s.gis_layers || [])
-      if (layer.enabled && layer.bounds) {
-        const [w, south, e, n] = layer.bounds;
-        coverage.push({ lat: south, lon: w }, { lat: n, lon: e });
       }
+      for (const feature of geometries.features) {
+        const b = feature.shape.bounds;
+        if (b)
+          coverage.push(
+            { lat: b[1], lon: b[0] },
+            { lat: b[3], lon: b[2] },
+          );
+      }
+      for (const layer of s.gis_layers || [])
+        if (layer.enabled && layer.bounds) {
+          const [w, south, e, n] = layer.bounds;
+          coverage.push({ lat: south, lon: w }, { lat: n, lon: e });
+        }
+      studyBounds = bounds(coverage);
+    }
     geometryLOD = geometries.limited;
     view.geometryLimited = geometries.limited;
     view.renderLOD = packed.lod;
-    const studyBounds = overrideBounds ||
-      (playbackPreserveFrame || timeScrubbing || displayPreserveFrame ? view.bounds : bounds(coverage));
     data = buildSnapshotData(points, packed.entities, geometries.features, studyBounds, sceneTimeBounds(s));
   }
   const publication = await view.publishSnapshot(model, snapshotApplication(model, data, colorChanged || dateDisplayChanged), current);
@@ -1045,7 +1080,7 @@ async function runRefresh(render = true, resources = true,canonical=false) {
     .filter(layer => layer.enabled && Object.hasOwn(layerStyles, layer.source))
     .map(layer => layerSymbolLegend(layer.source, layerStyles[layer.source]))
     .join("");
-  entityLegend.content.innerHTML =
+  const legendMarkup =
     layerLegends + (s.scene.measurement
       ? '<button type="button" class="secondary" id="saved-color-scale">Saved color scale…</button>'
       : Object.keys(s.entities)
@@ -1056,9 +1091,14 @@ async function runRefresh(render = true, resources = true,canonical=false) {
           )
           .join("") +
         '<span class="legend-item" title="Triangles have no observed coordinates. Their trail position is estimated between visible located events of the same entity and source."><span class="legend-label">● Source location · △ Time only (estimated position)</span></span>');
+  if (legendMarkup !== lastLegendMarkup) {
+    entityLegend.content.innerHTML = legendMarkup;
+    lastLegendMarkup = legendMarkup;
+  }
   status(
     `${s.visible.toLocaleString()} matching events · ${view.displayLayer.active ? `${view.displayLayer.packet!.bins.length} display cells + selected evidence` : renderedCount.toLocaleString() + " markers"} · budget ${renderBudget.toLocaleString()}${view.geometryLimited ? " · geometry budget reached; refine filters" : ""}${renderLOD ? ` · ${renderedCount.toLocaleString()} representative markers · backend queries and Select visible remain exact` : view.trailsLimited ? " · stem/track geometry limited; refine filters" : ""}`,
   );
+  if (data) snapshotRequests.markRendered(intent, s, request);
   scheduleInteraction();
 }
 function facetField(kind: "entity" | "category") {
@@ -1077,6 +1117,42 @@ const facetCollator = new Intl.Collator(undefined, {
   numeric: true,
   sensitivity: "base",
 });
+let facetOrder: Partial<Record<"entity" | "category", {
+  field: string;
+  sort: string;
+  search: string;
+  rows: [string, number][];
+}>> = {};
+function sortedFacetRows(
+  kind: "entity" | "category",
+  counts: Record<string, number>,
+  sort: string,
+  query: string,
+) {
+  const field = snapshot.facets?.[kind]?.field ?? kind;
+  const search = query.toLowerCase();
+  const cached = facetOrder[kind];
+  if (cached?.field === field && cached.sort === sort && cached.search === search)
+    return cached.rows;
+  let rows = Object.entries(counts);
+  if (search) rows = rows.filter(([name]) => name.toLowerCase().includes(search));
+  const compareNames = (a: string, b: string) =>
+    facetCollator.compare(
+      kind === "category" ? a || "Uncategorized" : a,
+      kind === "category" ? b || "Uncategorized" : b,
+    );
+  rows.sort(
+    ([a, ac], [b, bc]) =>
+      (sort.startsWith("count")
+        ? sort === "count-desc"
+          ? bc - ac
+          : ac - bc
+        : (sort === "name-desc" ? -1 : 1) * compareNames(a, b)) ||
+      compareNames(a, b),
+  );
+  facetOrder[kind] = { field, sort, search, rows };
+  return rows;
+}
 function facetRows(
   kind: "entity" | "category",
   counts: Record<string, number>,
@@ -1097,23 +1173,7 @@ function facetRows(
     button.setAttribute("aria-label", label);
     button.dataset.tooltip = label;
   }
-  const rows = Object.entries(counts).filter(([name]) =>
-    name.toLowerCase().includes(query.toLowerCase()),
-  );
-  const compareNames = (a: string, b: string) =>
-    facetCollator.compare(
-      kind === "category" ? a || "Uncategorized" : a,
-      kind === "category" ? b || "Uncategorized" : b,
-    );
-  rows.sort(
-    ([a, ac], [b, bc]) =>
-      (sort.startsWith("count")
-        ? sort === "count-desc"
-          ? bc - ac
-          : ac - bc
-        : (sort === "name-desc" ? -1 : 1) * compareNames(a, b)) ||
-      compareNames(a, b),
-  );
+  const rows = sortedFacetRows(kind, counts, sort, query);
   const visible = facetExpanded[kind] ? rows : rows.slice(0, 10);
   $(`#${kind}-list-count`).textContent =
     `${visible.length} of ${rows.length.toLocaleString()}${snapshot.facets?.[kind]?.limited ? " · list limited; use attribute rules" : ""}`;
@@ -1166,7 +1226,10 @@ function categories() {
     .join("");
 }
 function histogram() {
-  const max = Math.max(1, ...snapshot.histogram);
+  timeHistogram.setData(snapshot.histogram, snapshot.selected_histogram);
+  // A delayed engine result owns the counts, but the handles, cursor and
+  // collapsed rail must continue to show the latest drag or playback frame.
+  if (playTimer !== undefined || timeScrubbing) return;
   const [lo, hi] = snapshot.time_bounds;
   const desiredTime = filterIntent.desired(snapshot.filter);
   const start =
@@ -1177,14 +1240,9 @@ function histogram() {
       desiredTime.end === null
         ? 1
         : (desiredTime.end - lo) / Math.max(1e-9, hi - lo);
-  $("#histogram").innerHTML =
-    snapshot.histogram
-      .map(
-        (n, i) =>
-          `<div data-bin="${i}" class="bar ${snapshot.selected_histogram[i] ? "selected" : ""} ${i / 100 < start || i / 100 > end ? "dim" : ""}" style="width:${Math.max((n / max) * 100, 2)}%" title="${n} events"></div>`,
-      )
-      .join("") + `<div class="cursor" style="top:${focus * 100}%"></div>`;
-  $("#range-label").textContent =
+  timeRange.set(start, end, [lo, hi]);
+  timeHistogram.setWindow(start, end, focus);
+  rangeLabel.textContent =
     `${displayTime(desiredTime.start ?? lo)} — ${displayTime(desiredTime.end ?? hi)} UTC`;
   timeRail.update(lo, hi, desiredTime.start, desiredTime.end, snapshot.count > 0);
 }
@@ -1732,7 +1790,10 @@ const filterIntent = new FilterIntent<Filter>(
       tableSelection.activeId = null;
       tables.resetTableScroll();
     }
-    await refresh(!view.smoothPlaybackActive);
+    // The final filter publication also installs the stopped Time geometry.
+    // Keep the same refresh fence for overlapping selection or camera work.
+    const stopping = playbackPreserveFrame && playTimer === undefined;
+    await refresh(!view.smoothPlaybackActive, !stopping, stopping && hasTimeElevation());
   },
   () => snapshot?.workspace_id,
 );
@@ -2816,15 +2877,15 @@ async function runViewportData(
     return !!visible && boundsOverlap(bounds, visible);
   };
   try {
+    const request = renderRequest();
+    const cropped = displayOptions.spatial_culling && !!bounds;
     const model = await view.requestSnapshot({
       version: 1,
       generation: String(intent.viewport_generation),
       include_render: true,
-      display_level: displayLevel(),
+      ...request,
       max_points: renderBudget,
-      resource_max_points: view.resourceLimits.maxPoints,
-      resource_max_vertices: view.resourceLimits.arcVertices,
-      ...(displayOptions.spatial_culling && bounds ? { bounds } : {}),
+      ...(cropped && bounds ? { bounds } : {}),
       selection_ids: [],
     }, intent);
     if (!current() || model.snapshot.revision !== intent.expected_revision || model.snapshot.workspace_id !== intent.expected_workspace) return;
@@ -2846,6 +2907,7 @@ async function runViewportData(
         ? `${model.display.count.toLocaleString()} located records · ${model.display.bins.length.toLocaleString()} display cells · exact source records retained`
         : `${snapshot.visible.toLocaleString()} visible events · ${renderedCount.toLocaleString()} viewport markers`,
     );
+    if (!cropped && !superseded()) snapshotRequests.markRendered(intent, model.snapshot, request);
     scheduleInteraction();
   } catch (e) {
     if (!superseded() && current()) throw e;
@@ -3269,13 +3331,14 @@ function timeWindow(
     interactionGeneration++;endSmoothPlayback();
   }
   if(mode!=="space-time" || playback) view.residentPlaybackWindow(lo+(hi-lo)*start,lo+(hi-lo)*end);
-  return filter(
+  return filterIntent.enqueue(
     {
       start: start === 0 ? null : lo + (hi - lo) * start,
       end: end === 1 ? null : lo + (hi - lo) * end,
     },
     delay,
     progressive,
+    playback ? { filter: snapshot.filter, revision: snapshot.revision, workspace: snapshot.workspace_id } : undefined,
   );
 }
 $("#search").addEventListener("input", () => {
@@ -3547,11 +3610,11 @@ function updateNavigationControls() {
   ($("#globe-time-height") as HTMLInputElement).value = String(globeElevationSlider(view.globeTime || altitude, view.globeTimeScale));
   const height = view.timeHeightMeters;
   const formatHeight = (h: number) => Math.abs(h) >= 1000 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h)} m`;
-  const summary = view.altitudeSummary();
-  $("#time-elevation-value").textContent = altitude
+  const summary = altitude ? view.altitudeSummary() : undefined;
+  $("#time-elevation-value").textContent = summary
     ? summary.known ? `${formatHeight(summary.minimum)} – ${formatHeight(summary.maximum)}` : "No altitude"
     : !time ? "Ground" : spaceTime ? `${view.timeHeight.toFixed(1)}×` : formatHeight(height);
-  $("#height-mode-note").textContent = altitude
+  $("#height-mode-note").textContent = summary
     ? `Physical height in metres; no time scaling. ${summary.known.toLocaleString()} loaded points. ${summary.approximate ? "Reported heights are approximate because their vertical reference is unknown. " : ""}Points without a usable altitude are omitted. Ground display effects are paused.`
     : "Time Height raises Events by timestamp. Altitude uses imported physical heights in Time and Globe. Set Time Height to zero to place Events on the ground.";
   ($(mode === "globe" ? "#globe-time-height" : "#time-height") as HTMLInputElement).setAttribute("aria-valuetext", altitude ? `${formatHeight(height)} (Time Height only)` : $("#time-elevation-value").textContent || "Ground");
@@ -4315,6 +4378,7 @@ $("#histogram").addEventListener("pointerdown", async (e) => {
   await refresh(false);
 });
 let playbackUpdating = false;
+let playbackStopping: Promise<void> | undefined;
 let playbackWindow: [number, number] | null = null;
 let playbackClock: PlaybackClock | undefined;
 async function setSmoothGraphicsForTesting(enabled: boolean) {
@@ -4356,7 +4420,32 @@ $("#playback-fade").addEventListener("input", () => {
   updatePlaybackFadeControl();
   view.onSceneChange();
 });
+async function preparePlaybackSource(preparation: number) {
+  // Fence local writes before testing whether the last accepted packet can
+  // be used directly. An LOD "metadata" refresh otherwise renders it again.
+  await filterIntent.flush();
+  await sceneIdle();
+  if (preparation !== playbackPreparation) return;
+  const reusable = () => {
+    if (!snapshot || busy || restoringScene || timeScrubbing || displayPreserveFrame ||
+        viewsPanel.liveOptions || filterIntent.active || entitySelectionIntents.size ||
+        sceneSyncPending || representationGoal || view.mapPanActive || view.flightActive || view.displayLayer.updating)
+      return undefined;
+    return snapshotRequests.renderedIntent(snapshot, mode, renderRequest());
+  };
+  const previous = reusable();
+  if (previous) {
+    const viewport = viewportDataRefresh.generation, scene = sceneSyncWork, camera = cameraSaveWork;
+    const observed = await call("revision").catch(() => undefined);
+    if (preparation !== playbackPreparation) return;
+    if (observed?.revision === snapshot.revision && previous === reusable() &&
+        viewport === viewportDataRefresh.generation && scene === sceneSyncWork && camera === cameraSaveWork)
+      return;
+  }
+  await refresh(false, false);
+}
 async function togglePlayback() {
+  if (playbackStopping) await playbackStopping;
   if (playbackPreparing) {
     playbackPreparation++;
     interactionGeneration++;
@@ -4370,22 +4459,32 @@ async function togglePlayback() {
     playbackClock = undefined;
     view.setPlayback(false);
     $("#play").innerHTML = icon("play") + " Play";
-    if(playbackWindow && (playbackWindow[0]!==0 || playbackWindow[1]!==1)) await timeWindow(...playbackWindow,0,false,true);
-    await filterIntent.flush();
-    await refresh(hasTimeElevation(),false,hasTimeElevation());
-    playbackPreserveFrame=false;
-    if(view.smoothPlaybackActive) residentPurpose="navigation";
-    scheduleInteraction();
+    // Capture the last displayed clock position before yielding. Enqueue it
+    // behind any in-flight update, coalescing older work in FilterIntent.
+    const lastWindow = playbackWindow;
+    playbackStopping = (async () => {
+      if (lastWindow && (lastWindow[0] !== 0 || lastWindow[1] !== 1)) {
+        await timeWindow(...lastWindow, 0, false, true);
+      } else {
+        await filterIntent.flush();
+        await refresh(hasTimeElevation(), false, hasTimeElevation());
+      }
+      if (view.smoothPlaybackActive) residentPurpose = "navigation";
+    })();
+    try {
+      await playbackStopping;
+    } finally {
+      playbackStopping = undefined;
+      playbackPreserveFrame = false;
+      scheduleInteraction();
+    }
     return;
   }
   const preparation = ++playbackPreparation;
   playbackPreparing = true;
   $("#play").innerHTML = icon("pause") + " Preparing…";
   try {
-    await filterIntent.flush();
-    // Fence settings and camera writes before requesting a revision-bound pool.
-    await sceneIdle();
-    await refresh(false, false);
+    await preparePlaybackSource(preparation);
   } catch (error) {
     if (preparation === playbackPreparation) {
       playbackPreparing = false;
@@ -4455,25 +4554,18 @@ async function togglePlayback() {
       view.playbackFadeAmount > 50 ? end
         : travel > 1e-9 ? movingStart + width / 2 : (initialFocus + phase) % 1;
     updateTimeFocus();
-    const cursor = $("#histogram").querySelector<HTMLElement>(".cursor");
-    if (cursor) cursor.style.top = `${focus * 100}%`;
     timeRange.set(start, end, [lo, hi]);
-    timeRail.update(lo, hi, lo + span * start, lo + span * end, snapshot.count > 0);
+    paintLiveTimeWindow(lo, hi, start, end);
     // A full-range cursor sweep does not change the evidence. Avoid decoding
     // and republishing the same large packet just because another tick elapsed.
-    const current = filterIntent.desired(snapshot.filter);
     const nextStart = start === 0 ? null : lo + (hi - lo) * start;
     const nextEnd = end === 1 ? null : lo + (hi - lo) * end;
-    view.residentPlaybackWindow(lo + span * start, lo + span * end);
     playbackHistory = { workspace: snapshot.workspace_id, width, last: [nextStart, nextEnd], bounds: [lo, hi] };
     // One data refresh at a time. Never accumulate work behind the render clock.
-    if (
-      !playbackUpdating &&
-      !interactionRecovery &&
-      !busy &&
-      now - lastUpdate >= (view.smoothPlaybackActive ? 250 : 50) &&
-      (current.start !== nextStart || current.end !== nextEnd)
-    ) {
+    const current = !playbackUpdating && !interactionRecovery && !busy &&
+      now - lastUpdate >= view.playbackRefreshMs
+      ? filterIntent.desired(snapshot.filter) : undefined;
+    if (current && (current.start !== nextStart || current.end !== nextEnd)) {
       lastUpdate = now;
       playbackUpdating = true;
       void timeWindow(start, end, 0, false, true)
@@ -4484,14 +4576,37 @@ async function togglePlayback() {
         .finally(() => {
           playbackUpdating = false;
         });
+    } else {
+      // timeWindow already applies the resident window on a commit tick.
+      view.residentPlaybackWindow(lo + (hi - lo) * start, lo + (hi - lo) * end);
     }
     playTimer = requestAnimationFrame(frame);
   };
   playTimer = requestAnimationFrame(frame);
 }
 on("#play", togglePlayback);
+async function configurePlaybackFade(value: number | boolean, workspace: string) {
+  const previous = view.playbackFadeAmount;
+  view.setPlaybackFade(value);
+  updatePlaybackFadeControl();
+  const amount = view.playbackFadeAmount;
+  const saved = snapshot.scene;
+  // Reapplying the saved setting must not create a new workspace revision.
+  // Confirm that the local scene is still authoritative before skipping a write.
+  if (previous === amount && saved && snapshot.workspace_id === workspace &&
+      amount === (saved.playback_fade_amount ?? (saved.playback_fade === false ? 0 : 50))) {
+    const pending = sceneSyncWork, model = snapshot;
+    await pending.catch(() => {});
+    const observed = await call("revision").catch(() => undefined);
+    if (model === snapshot && pending === sceneSyncWork &&
+        observed?.revision === model.revision && view.playbackFadeAmount === amount)
+      return;
+  }
+  await syncScene(captureScene(), undefined, workspace);
+}
 async function agentPlayback(args: Record<string, any>) {
   const workspace = snapshot.workspace_id;
+  if (playbackStopping) await playbackStopping;
   if (args.action === "play" && playTimer === undefined) await togglePlayback();
   else if (args.action === "pause" && playTimer !== undefined)
     await togglePlayback();
@@ -4500,9 +4615,7 @@ async function agentPlayback(args: Record<string, any>) {
     if (args.increment_seconds !== undefined)
       playbackIncrement.setValue(args.increment_seconds);
     if (args.fade_amount !== undefined || args.fade !== undefined) {
-      view.setPlaybackFade(args.fade_amount ?? args.fade);
-      updatePlaybackFadeControl();
-      await syncScene(captureScene(), undefined, workspace);
+      await configurePlaybackFade(args.fade_amount ?? args.fade, workspace);
     }
   } else if (args.action === "seek" || args.action === "step") {
     if (playTimer !== undefined) await togglePlayback();
@@ -4595,7 +4708,7 @@ function helpMenu() {
   on("#check-updates", checkForUpdates);
   on("#about-app", () =>
     modal(
-      `${head(`TimeScope ${appVersion}`)}<p class="description">Rust engine · CesiumJS WebGL2 renderer · Tauri desktop.</p><p class="description">TimeScope is MIT licensed. CesiumJS and other dependency licenses, notices and public-data credits are bundled with the app.</p>`,
+      `${head(`TimeScope ${appVersion}`)}<p class="description">Rust engine · CesiumJS ${view.rendererBackend} renderer · Tauri desktop.</p><p class="description">TimeScope is MIT licensed. CesiumJS and other dependency licenses, notices and public-data credits are bundled with the app.</p>`,
       true,
     ),
   );
@@ -4822,6 +4935,23 @@ async function sceneIdle() {
       && generation === viewportDataRefresh.generation && !representationGoal) return;
   }
 }
+async function loadInitialScene() {
+  // Restore applies mode, display, budgets and bounds before its own full
+  // refresh. Requesting markers for the default view first doubles the work.
+  await refresh(view.nativeSnapshots, false);
+  if (snapshot.scene) {
+    await restoreScene(snapshot.scene, snapshot.revision);
+    return;
+  }
+  terrainInfo = await call("terrain_info");
+  if (terrainInfo && !preferences.terrain_builtin)
+    overrideBounds = terrainInfo.bounds;
+  await refresh(true, false);
+  view.fit();
+  if (terrainInfo) await rebuildTerrain();
+  else if (mapsEnabled())
+    void loadRasters().catch((e) => toast(String(e), true));
+}
 async function initialize() {
   if (native) {
     const { listen } = await import("@tauri-apps/api/event");
@@ -4838,25 +4968,17 @@ async function initialize() {
     });
     await invoke("desktop_close_ready");
   }
-  await view.ready;
-  projectPath = (await call("workspace_status")).source;
-  [preferences, mapPresets] = await Promise.all([
+  const [workspaceStatus, initialPreferences, presets] = await Promise.all([
+    call("workspace_status"),
     call("preferences"),
     call("wmts_servers").then((c) => c.presets),
+    view.ready,
   ]);
+  projectPath = workspaceStatus.source;
+  preferences = initialPreferences;
+  mapPresets = presets;
   theme();
-  terrainInfo = await call("terrain_info");
-  if (terrainInfo && !preferences.terrain_builtin)
-    overrideBounds = terrainInfo.bounds;
-  await refresh(true, false);
-  layers();
-  if (snapshot.scene) await restoreScene(snapshot.scene, snapshot.revision);
-  else {
-    view.fit();
-    if (terrainInfo) await rebuildTerrain();
-    else if (mapsEnabled())
-      void loadRasters().catch((e) => toast(String(e), true));
-  }
+  await loadInitialScene();
   await installFileDrops(paths => droppedFiles.open(paths), message => toast(message, true)).catch(error => toast(`File dropping is unavailable: ${error}`, true));
   if (native) {
     const { listen } = await import("@tauri-apps/api/event");
@@ -4865,7 +4987,7 @@ async function initialize() {
       else if (e.payload === "help-shortcuts") showHelp(true);
     });
     let syncTimer: ReturnType<typeof setTimeout>;
-    let sceneSyncGeneration = 0, sceneSyncPending = false;
+    let sceneSyncGeneration = 0;
     const cancelSceneSync = () => { sceneSyncGeneration++; sceneSyncPending = false; clearTimeout(syncTimer); };
     const runSceneSync = () => {
       if (!sceneSyncPending) return cameraSaveWork;
@@ -5210,6 +5332,20 @@ async function initialize() {
   }
 }
 const ready = initialize();
+installRendererSwitch($("#notifications"), async () => {
+  await ready;
+  const checkWorkspace = () => {
+    if (busy || dialogs.node || restoringScene || timeScrubbing)
+      throw Error("Finish the current action before changing renderers.");
+  };
+  checkWorkspace();
+  const workspace = snapshot.workspace_id;
+  if (playbackPreparing || playTimer !== undefined) await togglePlayback();
+  await filterIntent.flush();
+  await sceneIdle();
+  checkWorkspace();
+  await syncScene(captureScene(), snapshot.revision, workspace);
+}, message => toast(message, true));
 void ready.then(() => { if (native) releaseUpdates.start(); }).catch(() => {});
 window.addEventListener("pagehide", () => releaseUpdates.stop());
 ready.catch((e) => {

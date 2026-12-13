@@ -71,6 +71,9 @@ try {
     await c.view.ready;
     c.view.onViewportChange = () => {};
   });
+  if (process.env.CHRONOSCOPE_QA_WEBGPU === "1") {
+    assert(await page.evaluate(() => window.__chronoscope.view.renderer.backend.isWebGPUBackend));
+  }
   // A background refresh can supersede refresh() and leave the previous scene
   // in the UI snapshot. Restore the scene committed by this command directly.
   const restore = async (command, args) => {
@@ -296,6 +299,14 @@ try {
   await api("filter", {
     filter: { start: Date.parse("2021-01-01T00:00Z") / 1000 },
   });
+  // The Rust bridge opened a different workspace. Bring the app off the
+  // twelve-point fixture before restoring the hurricane camera and filters.
+  await page.evaluate(async () => {
+    const app = window.__chronoscope;
+    await app.refresh();
+    await app.sceneIdle();
+  });
+  await page.waitForFunction(() => window.__chronoscope.snapshot?.count > 100);
   await restore("view_set", {
     mode: "globe",
     globe_time: true,

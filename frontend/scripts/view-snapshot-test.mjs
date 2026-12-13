@@ -101,8 +101,12 @@ function harness() {
     clearTimeout,
     console,
     snapshot: initial,
+    busy: 0,
+    playbackPreparation: 1,
+    entitySelectionIntents: new Map(),
     interactionGeneration: 0,
     currentDataIdentity: "",
+    facetOrder: {},
     preparedPool: undefined,
     residentWindow() {},
     scheduleInteraction() {},
@@ -110,6 +114,7 @@ function harness() {
     mode: "map",
     snapshotRequests: new SnapshotRequests(),
     sceneSyncWork: Promise.resolve(),
+    sceneSyncPending: false,
     cameraSaveWork: Promise.resolve(),
     flushSceneSync: async () => {},
     representationGoal: undefined,
@@ -149,13 +154,14 @@ function harness() {
     welcome: { update() {} },
     measurementLegend: { update() {} },
     entityLegend: { element: {}, content: {} },
+    lastLegendMarkup: undefined,
     sidebarFields: { render: async () => {} },
     document: { activeElement: null },
     $: element,
     setEntityColors() {},
     updateNavigationControls() {},
     setDateTimeDisplay: () => false,
-    filterIntent: { desired: (filter) => filter, protects: () => false },
+    filterIntent: { desired: (filter) => filter, protects: () => false, flush: async () => {} },
     timeRange: { set() {} },
     time: String,
     entities() {},
@@ -237,6 +243,10 @@ function harness() {
     "bounds",
     "sceneTimeBounds",
     "snapshotApplication",
+    "renderRequest",
+    "loadInitialScene",
+    "preparePlaybackSource",
+    "configurePlaybackFade",
     "refresh",
     "runRefresh",
     "displayLevel",
@@ -300,6 +310,243 @@ test("actual initial refresh publishes one complete application and never aliase
   assert(Object.isFrozen(application.data.studyBounds));
   assert.equal(h.requests[0].intent.lane, "refresh");
   assert.equal(h.requests[0].args.include_render, true);
+});
+
+test("pinned playback reuses scene extent and legend while updating evidence", async () => {
+  const h = harness(), c = h.context;
+  const writes = [];
+  let reads = 0;
+  c.entityLegend.content = { set innerHTML(value) { writes.push(value); } };
+  c.view.requestSnapshot = async () => {
+    const m = model(h.publications.length + 1);
+    m.snapshot.scene.measurement = null;
+    m.snapshot.entities.literal = m.snapshot.revision;
+    m.geometries.features.push({
+      get shape() { reads++; return { bounds: [-40, -20, 40, 20] }; },
+    });
+    return m;
+  };
+  c.playbackPreserveFrame = true;
+  await h.refresh();
+  await h.refresh();
+  assert.equal(h.publications.length, 2);
+  assert.deepEqual([...h.publications[1].application.data.studyBounds], [-20, -10, 20, 10]);
+  assert.equal(reads, 0);
+  assert.equal(writes.length, 1);
+  c.entityColor = () => "#abcdef";
+  c.playbackPreserveFrame = false;
+  await h.refresh();
+  assert.equal(reads, 1);
+  assert(h.publications[2].application.data.studyBounds[0] < -40);
+  assert.equal(writes.length, 2);
+  assert.match(writes[1], /#abcdef/);
+});
+
+test("startup waits for saved mode before requesting its first full marker packet", async () => {
+  const h = harness(), c = h.context;
+  c.view.nativeSnapshots = false;
+  const requests = [];
+  c.view.requestSnapshot = async (args, intent) => {
+    requests.push([intent.mode, args.include_render]);
+    const m = model(5, args.include_render);
+    m.snapshot.scene.mode = "globe";
+    return m;
+  };
+  c.restoreScene = async (scene, revision) => {
+    assert.equal(revision, 5);
+    c.mode = scene.mode;
+    await h.refresh(true, false);
+  };
+  await c.loadInitialScene();
+  assert.deepEqual(requests, [["map", false], ["globe", true]]);
+  assert.equal(h.publications[0].application.data, null);
+  assert.equal(h.publications[1].application.data.points[0].id, "1");
+});
+
+test("reconfiguring an unchanged playback fade preserves only a confirmed scene revision", async () => {
+  const {context: c} = harness();
+  c.snapshot.scene = {playback_fade: true};
+  const workspace = c.snapshot.workspace_id;
+  let writes = 0, revision = c.snapshot.revision;
+  c.view.playbackFadeAmount = 50;
+  c.view.setPlaybackFade = value => { c.view.playbackFadeAmount = value; };
+  c.updatePlaybackFadeControl = () => {};
+  c.call = async () => ({revision});
+  c.captureScene = () => c.snapshot.scene;
+  c.syncScene = async () => { writes++; };
+  await c.configurePlaybackFade(50, workspace);
+  assert.equal(writes, 0);
+  revision++;
+  await c.configurePlaybackFade(50, workspace);
+  assert.equal(writes, 1);
+  revision = c.snapshot.revision;
+  await c.configurePlaybackFade(75, workspace);
+  assert.equal(writes, 2);
+  await c.configurePlaybackFade(75, workspace);
+  assert.equal(writes, 3);
+  c.snapshot.scene.playback_fade_amount = 75;
+  await c.configurePlaybackFade(75, workspace);
+  assert.equal(writes, 3);
+  c.call = async () => { throw Error("revision unavailable"); };
+  await c.configurePlaybackFade(75, workspace);
+  assert.equal(writes, 4);
+});
+
+test("Play reuses a settled full LOD publication only after checking its engine revision", async () => {
+  const h = harness(), c = h.context;
+  let revision = 1, renders = 0, reads = 0;
+  c.view.requestSnapshot = async () => {
+    renders++;
+    const m = model(revision);
+    m.render.lod = true;
+    m.render.points[0].id = "18446744073709551614";
+    return m;
+  };
+  c.call = async command => {
+    assert.equal(command, "revision");
+    reads++;
+    return { revision };
+  };
+  await h.refresh();
+  await c.preparePlaybackSource(1);
+  assert.equal(reads, 1);
+  assert.equal(renders, 1);
+  assert.equal(c.view.points[0].id, "18446744073709551614");
+  revision++;
+  await c.preparePlaybackSource(1);
+  assert.equal(c.snapshot.revision, 2);
+  assert.equal(renders, 2);
+  c.call = async () => { throw Error("revision unavailable"); };
+  await c.preparePlaybackSource(1);
+  assert.equal(renders, 3);
+  c.snapshot.revision = ++revision;
+  c.call = async () => ({ revision });
+  await c.preparePlaybackSource(1);
+  assert.equal(renders, 4, "a local camera ACK cannot retag a previous publication");
+});
+
+test("Play refreshes on uncertain UI, changed limits, cropped viewports or failed publications", async () => {
+  const h = harness(), c = h.context;
+  c.call = async () => ({ revision: 1 });
+  await h.refresh();
+  for (const [target, field] of [
+    [c.view, "mapPanActive"], [c.viewsPanel, "liveOptions"],
+    [c, "timeScrubbing"], [c, "sceneSyncPending"], [c.filterIntent, "active"], [c.view.displayLayer, "updating"],
+  ]) {
+    const before = h.requests.length;
+    target[field] = true;
+    await c.preparePlaybackSource(1);
+    target[field] = false;
+    assert.equal(h.requests.length, before + 1, field);
+  }
+  c.view.resourceLimits.maxPoints = 5000;
+  let before = h.requests.length;
+  await c.preparePlaybackSource(1);
+  assert.equal(h.requests.length, before + 1);
+  c.displayOptions.spatial_culling = true;
+  await c.runViewportData([-1, -2, 1, 2], true);
+  before = h.requests.length;
+  await c.preparePlaybackSource(1);
+  assert.equal(h.requests.length, before + 1);
+  const publish = c.view.publishSnapshot;
+  c.view.publishSnapshot = async () => { throw Error("rejected"); };
+  await assert.rejects(h.refresh(), /rejected/);
+  c.view.publishSnapshot = publish;
+  before = h.requests.length;
+  await c.preparePlaybackSource(1);
+  assert.equal(h.requests.length, before + 1);
+});
+
+test("a camera change or cancellation during the revision read cannot bless old work", async () => {
+  const h = harness(), c = h.context;
+  await h.refresh();
+  c.call = async () => {
+    c.cameraSaveWork = Promise.resolve();
+    return { revision: 1 };
+  };
+  await c.preparePlaybackSource(1);
+  assert.equal(h.requests.length, 2);
+  c.call = async () => {
+    c.playbackPreparation++;
+    return { revision: 2 };
+  };
+  await c.preparePlaybackSource(1);
+  assert.equal(h.requests.length, 2);
+});
+
+test("sidebar order survives time edits and expires on data, field, search and sort changes", async () => {
+  const h = harness(), c = h.context;
+  let revision = 1, stamped = true;
+  c.view.requestSnapshot = async () => {
+    const m = model(h.publications.length + 1);
+    if (stamped) m.stamp = { store_id: "test", data_revision: revision };
+    m.snapshot.filter.start = m.snapshot.revision;
+    m.snapshot.entities = { Alpha2: revision, Alpha10: 2, Beta: 3 };
+    return m;
+  };
+  vm.runInContext(transpile(`const facetCollator = ${init("facetCollator")};
+    ${fn("sortedFacetRows")}`), c);
+  const rows = (sort = "count-desc", search = "") =>
+    c.sortedFacetRows("entity", c.snapshot.facets?.entity.counts ?? c.snapshot.entities, sort, search);
+  await h.refresh();
+  const original = rows();
+  assert.deepEqual(Array.from(original, r => r[0]), ["Beta", "Alpha10", "Alpha2"]);
+  await h.refresh();
+  assert.equal(rows(), original);
+  assert.equal(rows("name-asc")[0][0], "Alpha2");
+  assert.equal(rows("name-asc", "ALPHA").length, 2);
+  c.snapshot.facets = { entity: { field: "team", counts: { Alpha: 4 } } };
+  assert.equal(rows("name-asc", "alpha")[0][0], "Alpha");
+  await h.refresh();
+  const beforeData = rows();
+  revision = 4;
+  await h.refresh();
+  assert.notEqual(rows(), beforeData);
+  assert.equal(rows()[0][0], "Alpha2");
+  stamped = false;
+  await h.refresh();
+  const unstamped = rows();
+  await h.refresh();
+  assert.notEqual(rows(), unstamped);
+});
+
+test("delayed snapshots update counts without rewinding playback or scrub controls", async () => {
+  const h = harness(), c = h.context;
+  const bins = [], rail = [], handles = [], windows = [];
+  c.timeRange = { set: (...args) => handles.push(args), label: "live window" };
+  c.timeRail = { update: (...args) => rail.push(args) };
+  c.timeHistogram = {
+    setData: (counts) => bins.push(counts[0]),
+    setWindow: (...args) => windows.push(args),
+  };
+  c.rangeLabel = {};
+  c.displayTime = String;
+  c.view.requestSnapshot = async () => {
+    const m = model(bins.length + 1);
+    m.snapshot.histogram = [m.snapshot.revision];
+    m.snapshot.selected_histogram = [0];
+    m.snapshot.filter.start = 1;
+    m.snapshot.filter.end = 4;
+    return m;
+  };
+  vm.runInContext(transpile(fn("histogram") + "\n" + fn("paintLiveTimeWindow")), c);
+  c.playTimer = 1;
+  c.paintLiveTimeWindow(0, 10, 0.3, 0.7);
+  await h.refresh();
+  c.playTimer = undefined;
+  c.timeScrubbing = true;
+  await h.refresh();
+  assert.deepEqual(bins, [1, 2]);
+  assert.deepEqual(rail, [[0, 10, 3, 7, true]]);
+  assert.deepEqual(windows, [[0.3, 0.7, 0.5]]);
+  assert.equal(c.rangeLabel.textContent, "live window");
+  assert.equal(handles.length, 0);
+  c.timeScrubbing = false;
+  await h.refresh();
+  assert.deepEqual(rail[1], [0, 10, 1, 4, true]);
+  assert.deepEqual(windows[1], [0.1, 0.4, 0.5]);
+  assert.equal(c.rangeLabel.textContent, "1 — 4 UTC");
+  assert.equal(handles.length, 1);
 });
 
 test("held old inspector cannot publish after a newer full refresh has accepted", async () => {
@@ -587,9 +834,162 @@ test("real camera-save ACK forces new evidence with no LOD/bounds and aggregate 
 const classicAst = parseSource("view");
 const classicMethod = (name) =>
   requireNode(classicAst, (n) => ts.isMethodDeclaration(n) && n.name.getText() === name).getText(classicAst);
+test("cluster preparation only combines cheap default-budget stages and drops superseded work", async () => {
+  let elapsed = 0, frames = 0, edges = 0;
+  const context = vm.createContext({
+    performance: { now: () => elapsed },
+    nextPlaybackFrame: async () => { frames++; },
+    byTrack: (a, b) => a.time - b.time,
+    trailEdges: () => { edges++; return []; },
+  });
+  vm.runInContext(transpile(`class Actual { ${classicMethod("prepareClusterTrails")} };
+    view = new Actual();`), context);
+  const view = Object.assign(context.view, {
+    mode: "map", playback: true, selected: new Set(), clusterTrails: new WeakMap(),
+    displayLayer: { replacesEvents: true }, display: { show_tracks: true },
+    mapProjector: () => true, trailProjector() {}, trailPose: () => ({ key: "pose", matrix: [] }),
+  });
+  for (const [count, cost, expectedFrames] of [[10000, 1, 2], [20000, 4, 3], [20001, 1, 3]]) {
+    frames = 0;
+    const points = Array.from({ length: count }, (_, i) => ({ id: String(i), time: count - i }));
+    points[0].id = "18446744073709551615";
+    let clock = 0;
+    context.performance.now = () => (clock++ ? cost : 0);
+    await view.prepareClusterTrails(points, () => true);
+    const plan = view.clusterTrails.get(points);
+    assert.equal(frames, expectedFrames);
+    assert.equal(plan.byId.size, count);
+    assert.equal(plan.byId.get("18446744073709551615"), points[0]);
+    assert.equal(plan.sorted.at(-1), points[0]);
+    frames = 0;
+    const stale = points.slice();
+    let checks = 0;
+    await view.prepareClusterTrails(stale, () => ++checks < 2);
+    assert(!view.clusterTrails.has(stale));
+  }
+  assert.equal(edges, 3);
+});
+test("Play reuses an in-flight navigation decode without uploading the cropped frame", async () => {
+  const decodeGate = deferred(), uploads = [];
+  let reads = 0;
+  const view = {
+    lo: 1, hi: 3, resourceLimits: { name: "full" },
+    residentPlaybackReason: () => undefined, canSmoothHeatmap: () => false,
+    async beginResidentPlayback(points, _names, bounds, accepted) {
+      assert.equal(accepted(), true);
+      uploads.push([points.length, ...bounds]);
+      return true;
+    },
+    setSelection() {},
+  };
+  const context = vm.createContext({
+    view, mode: "space-time", smoothPlaybackEnabled: true, playbackPreparing: false,
+    snapshot: { count: 3, revision: 1, filter: { start: 1, end: 3 }, time_bounds: [0, 10] },
+    playbackIdentity: () => "same", currentDataIdentity: "source", interactionGeneration: 0,
+    call: async () => { reads++; return decodeGate.promise; }, decode: (pack) => pack.points,
+    scheduleInteraction() {}, residentWindow() {}, interactionRecovery: false,
+  });
+  vm.runInContext(transpile(`
+    let preparedPool, interactionWork, interactionBlocked, interactionRetry, residentIdentity,
+        residentPurpose, residentTimeFilter, residentDataIdentity, graphicsStatus;
+    ${fn("prepareInteraction")}
+  `), context);
+  const navigation = context.prepareInteraction("navigation");
+  context.playbackPreparing = true;
+  const play = context.prepareInteraction("playback");
+  decodeGate.resolve({ points: [{ time: 1 }, { time: 2 }, { time: 8 }], entities: ["A"] });
+  assert.equal(await navigation, false);
+  assert.equal(await play, true);
+  assert.equal(reads, 1);
+  assert.deepEqual(uploads, [[3, 0, 10]]);
+});
+
+test("clock previews once per frame and pause submits the latest window behind a slow write", async () => {
+  const { PlaybackWindow } = await loadModule("playback-window");
+  const { FilterIntent } = await loadModule("filter-intent");
+  const writes = [], windows = [], gate = deferred();
+  const snapshot = model().snapshot;
+  Object.assign(snapshot.filter, { start: 2, end: 5 });
+  const filterIntent = new FilterIntent(
+    async () => ({ filter: snapshot.filter, revision: snapshot.revision, workspace: snapshot.workspace_id }),
+    async filter => {
+      writes.push([filter.start, filter.end]);
+      await gate.promise;
+      snapshot.filter = filter;
+      snapshot.revision++;
+    },
+    async () => {},
+    () => snapshot.workspace_id,
+  );
+  let tick;
+  const c = vm.createContext({
+    snapshot, filterIntent, PlaybackWindow, mode: "map", focus: 0.5, busy: false,
+    PlaybackClock: class { seconds(ms) { return ms / 1000; } },
+    playbackSpeed: { value: 1 }, playbackIncrement: { value: 1 }, performance: { now: () => 0 },
+    playbackPreparation: 0, playbackPreparing: false, smoothPlaybackEnabled: false,
+    playbackUpdating: false, interactionRecovery: false, playTimer: undefined,
+    requestAnimationFrame(frame) { tick = frame; return 1; }, cancelAnimationFrame() {},
+    view: {
+      playbackRefreshMs: 100, playbackFadeAmount: 50, playbackHistorySpan: 1,
+      setPlayback() {}, residentPlaybackWindow(start, end) { windows.push([start, end]); },
+    },
+    preparePlaybackSource() {}, updateTimeFocus() {}, timeRange: { set() {} },
+    paintLiveTimeWindow() {}, icon: () => "", $: () => ({}), scheduleInteraction() {},
+  });
+  vm.runInContext(transpile(`
+    let playbackStopping, playbackHistory, playbackWindow, playbackClock, playbackPreserveFrame,
+        residentIdentity, graphicsStatus;
+    ${fn("timeWindow")}
+    ${fn("togglePlayback")}
+  `), c);
+  await c.togglePlayback();
+  for (const now of [1000, 1050, 2000]) tick(now);
+  assert.equal(windows.length, 3);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0], windows[0]);
+  const pause = c.togglePlayback();
+  gate.resolve();
+  await bounded(pause);
+  assert.equal(c.playTimer, undefined);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[1], windows[2]);
+  assert.deepEqual(writes[1], [4, 7]);
+});
+
+test("cluster refresh pacing follows publication cost and preserves the resident clock", () => {
+  const getter = requireNode(classicAst, n => ts.isGetAccessorDeclaration(n) &&
+    n.name.getText() === "playbackRefreshMs").getText(classicAst);
+  const context = vm.createContext({});
+  vm.runInContext(transpile(`class Actual { ${getter} }; view = new Actual();`), context);
+  const {view} = context;
+  for (const [cost, expected] of [[0, 50], [20, 100], [60, 300], [300, 400]]) {
+    view.clusterCost = cost;
+    assert.equal(view.playbackRefreshMs, expected);
+  }
+  view.stagedClusterPlayback = true;
+  view.clusterCost = 15;
+  assert.equal(view.playbackRefreshMs, 270);
+  view.clusterCost = 65;
+  assert.equal(view.playbackRefreshMs, 325);
+  view.smoothPlaybackActive = true;
+  assert.equal(view.playbackRefreshMs, 250);
+  view.residentPlaybackActive = true;
+  assert.equal(view.playbackRefreshMs, 100);
+  view.residentEffectsActive = true;
+  view.display = { mode: "points", bloom: true };
+  assert.equal(view.playbackRefreshMs, 140);
+  view.display.mode = "heatmap";
+  assert.equal(view.playbackRefreshMs, 250);
+  view.displayLayer = { fastGroundEffects: true };
+  assert.equal(view.playbackRefreshMs, 100);
+  view.displayLayer.fastGroundEffects = false;
+  assert.equal(view.playbackRefreshMs, 250);
+});
+
 test("classic wrapper preserves data/effects/selection order and uses original Engine request", async () => {
   const calls = [],
     context = vm.createContext({
+      performance,
       call: async (name, args) => {
         calls.push(name);
         return args;

@@ -1,6 +1,6 @@
 # Chronoscope CesiumJS renderer: scope and verification
 
-TimeScope uses the shared Rust engine, Tauri host and application controls. It replaces geographic rendering with CesiumJS **WebGL**, including the globe, top-down 2D map and Columbus-view space-time display. It does not add a second independent data model or require Cesium ion. WebGPU is outside the current renderer's scope.
+TimeScope uses the shared Rust engine, Tauri host and application controls. It replaces geographic rendering with CesiumJS **WebGL**, including the globe, top-down 2D map and Columbus-view space-time display. It does not add a second independent data model or require Cesium ion. The [dual renderer build](WEBGPU-PILOT.md) also offers WebGPU for all three views.
 
 The source baseline is original TimeScope commit `74a3a59a67d2bc250169a9702335b9bf03ee03bc`. The current TimeScope main branch contains the CesiumJS implementation.
 
