@@ -1,4 +1,4 @@
-import { holdFullGraphicsProfile } from "./workspace-qa-helpers.mjs";
+import { holdFullGraphicsProfile, importPlaybackTracks } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,16 +30,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
       JSON.stringify(report, null, 2),
     );
   try {
-    const csv = path.join(out, "regional-100k.csv");
-    const rows = ["entity,timestamp,latitude,longitude,category"];
-    for (let t = 0; t < 1000; t++)
-      for (let e = 0; e < 100; e++)
-        rows.push(
-          `Track ${String(e).padStart(3, "0")},${new Date(1735689600000 + t * 1000).toISOString()},${32 + e * 0.004 + Math.sin(t / 35) * 0.025},${-80 + t * 0.0005 + Math.cos(t / 35) * 0.025},C${e % 5}`,
-        );
-    fs.writeFileSync(csv, rows.join("\n"));
-    const preview = await api("import_preview", { path: csv, storage: "disk" });
-    await api("import_commit", { import_id: preview.import_id });
+    await importPlaybackTracks(api, out);
     await api("filter", { filter: { start: 1735689600, end: 1735689799 } });
     await page.evaluate(async () => {
       const c = window.__chronoscope;
@@ -179,7 +170,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
     pass(
       "GPU clock stays active while the authoritative engine publishes changing time filters",
     );
-    const point = await page.evaluate(() => {
+    const point = await page.evaluate(async () => {
       const v = window.__chronoscope.view;
       for (const p of v.resident.visiblePoints()) {
         const pixel = v.project(v.pos(p));
@@ -191,7 +182,7 @@ await withLocalApp("vfx-full-app", async ({ page, api, out, root, pass }) => {
           pixel.y > v.host.clientHeight - 80
         )
           continue;
-        const hit = v.pickId(pixel.x, pixel.y);
+        const hit = await v.pickId(pixel.x, pixel.y);
         if (hit?.kind === "event") {
           const selected = v.resident.point(hit.id);
           const [start, end] = v.resident.diagnostics().window;

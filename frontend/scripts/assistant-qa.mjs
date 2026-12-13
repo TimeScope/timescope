@@ -1,4 +1,4 @@
-import { expandRightPane } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, waitForPick } from "./workspace-qa-helpers.mjs";
 import { chromium, startLocalServer, root } from "./qa-runtime.mjs";
 // Offline integration: actual Rust bridge + browser renderer + local SI fixture.
 import fs from "node:fs";
@@ -121,7 +121,7 @@ try {
     glyphs.renderedCircleIds.every((id) => !glyphs.inferredIds.includes(id)),
   );
   await page.screenshot({ path: path.join(out, "time-only-triangles.png") });
-  const targetHandle = await page.waitForFunction((id) => {
+  const target = await waitForPick(page, async (id) => {
     const v = window.__chronoscope.view;
     const canvas = v.viewer.canvas;
     v.viewer.render();
@@ -131,11 +131,9 @@ try {
     const x = Math.round(rect.left + pixel.x);
     const y = Math.round(rect.top + pixel.y);
     if (document.elementFromPoint(x, y) !== canvas) return false;
-    const picked = v.pickId(x - rect.left, y - rect.top);
+    const picked = await v.pickId(x - rect.left, y - rect.top);
     return picked?.kind === "event" && picked.id === id && { x, y, id };
   }, glyphs.inferredIds[0]);
-  const target = await targetHandle.jsonValue();
-  await targetHandle.dispose();
   await page.mouse.move(target.x, target.y);
   await page.waitForFunction(() => {
     const tooltip = window.__chronoscope.view.tooltip;
@@ -800,19 +798,17 @@ try {
   const linkedID = (await api("query", { limit: 100 })).events.find(
     (e) => e.label === "Linked 58",
   ).id;
-  const linkedPick = await page.waitForFunction((id) => {
+  const linkedTarget = await waitForPick(page, async (id) => {
     const v = window.__chronoscope.view;
     const pixel = v.projectEvent(id);
     if (!pixel) return false;
     v.viewer.render();
-    const picked = v.viewer.scene
-      .drillPick(pixel, 16, 7, 7)
+    const picked = (await v.viewer.scene.drillPick(pixel, 16, 7, 7))
       .some((hit) => hit.id?.kind === "event" && hit.id.id === id);
     if (!picked) return false;
     const rect = v.host.getBoundingClientRect();
     return { id, x: rect.x + pixel.x, y: rect.y + pixel.y };
   }, linkedID);
-  const linkedTarget = await linkedPick.jsonValue();
   await page.mouse.click(linkedTarget.x, linkedTarget.y);
   await page.waitForSelector(
     `#table-body tr[data-event="${linkedTarget.id}"].selected`,

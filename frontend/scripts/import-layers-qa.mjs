@@ -169,11 +169,11 @@ async function importDmsLayer({ page, api, out, pass }, open, commit) {
   await canvas.focus();
   await page.keyboard.press("f");
   await page.waitForTimeout(600);
-  const event = await page.evaluate(() => {
+  const event = await page.evaluate(async () => {
     const v=window.__chronoscope.view, r=v.viewer.canvas.getBoundingClientRect();
     for (const p of v.points) {
       const pixel=v.project(v.pos(p));
-      if (pixel && v.pickId(pixel.x,pixel.y)?.kind === "event") return {x:r.left+pixel.x,y:r.top+pixel.y};
+      if (pixel && (await v.pickId(pixel.x,pixel.y))?.kind === "event") return {x:r.left+pixel.x,y:r.top+pixel.y};
     }
   });
   assert(event);
@@ -182,10 +182,10 @@ async function importDmsLayer({ page, api, out, pass }, open, commit) {
   assert.match(await page.locator("#inspector-content").innerText(),/73°59′06.000″W/);
   await page.screenshot({path:path.join(out,"dms-properties.png")});
   pass("DMS preference and event properties use hemisphere-formatted DMS");
-  const ground=await page.evaluate(() => {
+  const ground=await page.evaluate(async () => {
     const v=window.__chronoscope.view,r=v.viewer.canvas.getBoundingClientRect();
     for(let y=40;y<r.height-40;y+=40) for(let x=40;x<r.width-40;x+=40)
-      if(!v.pickId(x,y) && v.groundAt({x,y})) return {x:r.left+x,y:r.top+y};
+      if(!(await v.pickId(x,y)) && v.groundAt({x,y})) return {x:r.left+x,y:r.top+y};
   });
   assert(ground);
   await page.mouse.click(ground.x,ground.y,{button:"right"});

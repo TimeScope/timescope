@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { waitForPick } from "./workspace-qa-helpers.mjs";
 import { withLocalApp } from "./local-browser.mjs";
 await withLocalApp(
   "view-sync",
@@ -198,26 +199,21 @@ async function checkRadius(page, pass, switchMode) {
   for (const mode of ["map", "space-time", "globe"]) {
     await switchMode(mode);
     await page.evaluate(() => window.__chronoscope.view.fit());
-    const target = await page.waitForFunction(
-      () => {
-        const v = window.__chronoscope.view,
-          r = v.viewer.canvas.getBoundingClientRect();
-        for (const p of v.renderPoints) {
-          if (p.inferred) continue;
-          const s = v.project(v.groundPosition(p.lat, p.lon));
-          if (!s || s.x < 40 || s.y < 40 || s.x > r.width - 100 || s.y > r.height - 40) continue;
-          for (const dx of [8, 9, 10, 11, -8, -9, -10, -11]) {
-            if (v.pickId(s.x + dx, s.y)) continue;
-            const ground = v.radiusGroundAt({ x: s.x + dx, y: s.y });
-            if (!ground) continue;
-            return { x: r.left + s.x + dx, y: r.top + s.y };
-          }
+    const click = await waitForPick(page, async () => {
+      const v = window.__chronoscope.view,
+        r = v.viewer.canvas.getBoundingClientRect();
+      for (const p of v.renderPoints) {
+        if (p.inferred) continue;
+        const s = v.project(v.groundPosition(p.lat, p.lon));
+        if (!s || s.x < 40 || s.y < 40 || s.x > r.width - 100 || s.y > r.height - 40) continue;
+        for (const dx of [8, 9, 10, 11, -8, -9, -10, -11]) {
+          if (await v.pickId(s.x + dx, s.y)) continue;
+          const ground = v.radiusGroundAt({ x: s.x + dx, y: s.y });
+          if (!ground) continue;
+          return { x: r.left + s.x + dx, y: r.top + s.y };
         }
-      },
-      null,
-      { polling: 100 },
-    );
-    const click = await target.jsonValue();
+      }
+    });
     await page.mouse.click(click.x, click.y, { button: "right" });
     await page.waitForSelector("#radius-query");
     await page.locator("#query-radius").fill("0.001");

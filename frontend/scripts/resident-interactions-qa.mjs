@@ -1,3 +1,4 @@
+import { importPlaybackTracks } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -75,14 +76,11 @@ await withLocalApp(
       return s;
     }
     try {
+      const workspace = path.join(out, "resident-tracks.timescope");
+      await importPlaybackTracks(api, out);
+      await api("save", { path: workspace });
       for (const mode of ["map", "globe", "space-time"]) {
-        await open(
-          path.resolve(
-            root,
-            "../chronoscope-vfx-local/.qa/full-app-2026-10-30/browser/full-app-vfx.chronoscope",
-          ),
-          mode,
-        );
+        await open(workspace, mode);
         await page.evaluate(async () => {
           const c = window.__chronoscope,
             v = c.view;
@@ -209,7 +207,7 @@ await withLocalApp(
           await c.sceneIdle();
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         });
-        const picked = await page.evaluate(() => {
+        const picked = await page.evaluate(async () => {
           const v = window.__chronoscope.view;
           const visible = v.resident.visiblePoints(), step = Math.max(1, Math.floor(visible.length / 300));
           for (let i=0; i<visible.length; i+=step) {
@@ -223,7 +221,7 @@ await withLocalApp(
               xy.y > v.host.clientHeight - 10
             )
               continue;
-            const hit = v.pickId(xy.x, xy.y);
+            const hit = await v.pickId(xy.x, xy.y);
             if (hit?.kind === "event" && v.resident.visiblePoint(hit.id))
               return hit.id;
           }
@@ -331,11 +329,11 @@ await withLocalApp(
         v.lookAtGeographic([-79.5, 32, 0], 300000, 0, 0);
         await new Promise((r) => setTimeout(r, 250));
         v.viewer.render();
-        const hit = (lon) => {
+        const hit = async (lon) => {
           const xy = v.project(v.position(32, lon));
-          return { xy, hit: !!v.scene.pick(xy, 3, 3) };
+          return { xy, hit: !!(await v.scene.pick(xy, 3, 3)) };
         };
-        return { included: hit(-80), excluded: hit(-79) };
+        return { included: await hit(-80), excluded: await hit(-79) };
       });
       assert(precisionHits.included.hit, JSON.stringify(precisionHits));
       assert(!precisionHits.excluded.hit, JSON.stringify(precisionHits));
@@ -481,7 +479,7 @@ await withLocalApp(
           builds,
           after: v.diagnostics().geometryReuse,
           retained: v.geometryFill === window.__polygonFill,
-          holeHit: !!v.scene.pick(hole, 3, 3),
+          holeHit: !!(await v.scene.pick(hole, 3, 3)),
         };
       }, polygonId);
       assert(styled.retained);

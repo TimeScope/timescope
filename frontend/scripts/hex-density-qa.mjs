@@ -1,4 +1,4 @@
-import { expandRightPane } from "./workspace-qa-helpers.mjs";
+import { expandRightPane, waitForPick } from "./workspace-qa-helpers.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -76,7 +76,7 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     "2D Map defaults to Square and switches to real H3 boundaries without changing event totals",
   );
 
-  const exactPick = await page.waitForFunction(() => {
+  const { x, y, bin } = await waitForPick(page, async () => {
     const view = window.__chronoscope.view;
     const rect = view.viewer.canvas.getBoundingClientRect();
     view.viewer.render();
@@ -87,7 +87,7 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
           view.viewer.canvas
       )
         continue;
-      const picked = view.pickId(hit.x, hit.y);
+      const picked = await view.pickId(hit.x, hit.y);
       if (picked?.bin?.cell.hex_id === hit.bin.cell.hex_id) {
         window.hexPrimitive = view.displayLayer.hexDensity.primitive;
         return { x: hit.x + rect.left, y: hit.y + rect.top, bin: hit.bin };
@@ -95,7 +95,6 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     }
     return false;
   });
-  const { x, y, bin } = await exactPick.jsonValue();
   await page.screenshot({ path: path.join(out, "hex-density.png") });
   await page.mouse.click(x, y);
   await page.waitForSelector("#cell-select");
@@ -158,25 +157,16 @@ await withLocalApp("hex-density", async ({ page, api, out, pass }) => {
     await page.evaluate(() => window.__chronoscope.sceneIdle());
   }
   await setTimeWindow(false, firstCount);
-  const filtered = await page.evaluate(
-    ({ x, y, id }) => {
-      const view = window.__chronoscope.view;
-      const rect = view.viewer.canvas.getBoundingClientRect();
-      view.viewer.render();
-      const picked = view.pickId(x - rect.left, y - rect.top)?.bin;
-      if (
-        view.displayLayer.hexDensity.primitive !== window.hexPrimitive ||
-        picked?.cell.hex_id !== id
-      )
-        return null;
-      return picked;
-    },
-    { x, y, id: bin.cell.hex_id },
-  );
-  assert(
-    filtered,
-    "A time-filter change with the same cells retains geometry and picking",
-  );
+  const { bin: filtered } = await waitForPick(page, async ({ x, y }) => {
+    const view = window.__chronoscope.view;
+    const rect = view.viewer.canvas.getBoundingClientRect();
+    view.viewer.render();
+    const hit = await view.pickId(x - rect.left, y - rect.top);
+    if (view.displayLayer.hexDensity.primitive !== window.hexPrimitive)
+      throw Error("A time-filter change rebuilt the hex geometry");
+    return hit && { bin: hit.bin };
+  }, { x, y });
+  assert.equal(filtered?.cell.hex_id, bin.cell.hex_id);
   assert.equal(filtered.count, bin.count / 2);
   assert.equal(
     (
