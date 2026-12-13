@@ -1098,7 +1098,7 @@ test("actual restore callback graph keeps chart/display/camera notifications out
   });
   vm.runInContext(
     transpile(
-      ["updatePlaybackFadeControl", "applyRestoredScene"].map((name) =>
+      ["updatePlaybackFadeControl", "sceneTimeScales", "applyRestoredScene"].map((name) =>
         originalMainNode((node) => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(),
       ).join("\n"),
     ),

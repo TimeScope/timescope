@@ -23,6 +23,21 @@ const display = {
   heat_radius: 20,
   heat_reference_zoom: null,
 };
+test("saving camera defaults keeps the playback pool but a changed scale invalidates it", () => {
+  const identity = vm.runInNewContext(
+    transpile([fn("sceneTimeScales"), fn("playbackIdentity"), "playbackIdentity"].join("\n")),
+  );
+  const key = scene => identity({
+    workspace_id: "demo", count: 2, layers: [], filter: {}, scene,
+  });
+  const base = key({});
+  assert.equal(key({ time_height: null, globe_time_scale: null }), base);
+  assert.equal(key({ time_height: 2.8, globe_time_scale: 1, camera: { zoom: 2 } }), base);
+  assert.notEqual(key({ time_height: 0 }), base);
+  assert.notEqual(key({ globe_time_scale: 1.2 }), base);
+  assert.notEqual(key({ globe_altitude: true }), base);
+});
+
 function model(revision = 1, render = true) {
   return {
     version: 1,

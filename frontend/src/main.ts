@@ -181,12 +181,20 @@ let interactionRecovery = false;
 let interactionRetry = false;
 let interactionBlocked = "";
 let preparedPool: { key:string; data:string; points: ReturnType<typeof decode>; names:string[] } | undefined;
+// A camera save writes explicit values for defaults omitted by older workspaces.
+// Use the same values for playback reuse and for rendering the restored scene.
+function sceneTimeScales(scene: SceneState) {
+  return {
+    globe_time_scale: scene.globe_time_scale ?? 1,
+    time_height: scene.time_height ?? 2.8,
+  };
+}
 function playbackIdentity(state: Snapshot) {
   const { start: _start, end: _end, ...filter } = state.filter;
   // Camera navigation is allowed; changes to evidence, styling or selection
   // return to the canonical renderer before the next snapshot is published.
-  const { mode, display, measurement, globe_time, globe_altitude, time_altitude, globe_time_scale, time_height, entity_colors, layer_styles, bounds } = state.scene;
-  const scene = { mode, display, measurement, globe_time, globe_altitude, time_altitude, globe_time_scale, time_height, entity_colors, layer_styles, bounds };
+  const { mode, display, measurement, globe_time, globe_altitude, time_altitude, entity_colors, layer_styles, bounds } = state.scene;
+  const scene = { mode, display, measurement, globe_time, globe_altitude, time_altitude, ...sceneTimeScales(state.scene), entity_colors, layer_styles, bounds };
   return JSON.stringify([state.workspace_id, state.count, filter, scene,
     state.filter.selected_only || state.selection_limited ? [state.selected,state.selected_count] : null,
     state.layers.map(({ visible: _visible, ...layer }) => layer), state.preferences]);
@@ -3910,11 +3918,12 @@ async function applyRestoredScene(scene: SceneState) {
     mode = scene.mode || "space-time";
     view.restoreViewStates(scene.view_states || {});
     renderBudget = scene.render_budget === 100000 ? 100000 : 20000;
-    view.timeHeight = scene.time_height ?? 2.8;
+    const scales = sceneTimeScales(scene);
+    view.timeHeight = scales.time_height;
     view.setTimeControls(scene.show_grab_handles !== false, scene.time_axis_anchor ?? null);
     view.setPlaybackFade(scene.playback_fade_amount ?? (scene.playback_fade === false ? 0 : 50));
     updatePlaybackFadeControl();
-    view.setGlobeTimeScale(scene.globe_time_scale ?? 1);
+    view.setGlobeTimeScale(scales.globe_time_scale);
     view.setGlobeTime(!!scene.globe_time);
     view.setGlobeAltitude(!!scene.globe_altitude);
     view.setTimeAltitude(!!scene.time_altitude);

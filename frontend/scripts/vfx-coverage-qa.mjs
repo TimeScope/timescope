@@ -185,6 +185,7 @@ await withLocalApp(
             () => window.__chronoscope.view.smoothPlaybackActive,
           ),
         );
+        const resident = await page.evaluateHandle(() => window.__chronoscope.view.resident);
         await page.evaluate(async () => {
           const app = window.__chronoscope;
           // Playback can commit a new filter between preparing and dispatching
@@ -206,6 +207,11 @@ await withLocalApp(
           ),
           "Navigation must retain prepared playback",
         );
+        assert(
+          await page.evaluate(previous => window.__chronoscope.view.resident === previous, resident),
+          "Camera navigation must reuse the same prepared playback data",
+        );
+        await resident.dispose();
         await page.screenshot({ path: path.join(out, entry.key + ".png") });
         details.push({ key: entry.key, ...state });
         save();
@@ -242,13 +248,17 @@ await withLocalApp(
         const v = window.__chronoscope.view,
           layer = v.displayLayer;
         const captures = [];
-        for (const optimized of [false, true]) {
-          layer.setOptimizedPlayback(optimized);
-          await layer.rebuild();
-          await new Promise((r) => setTimeout(r, 1000));
-          captures.push(await v.screenshot());
+        try {
+          for (const optimized of [false, true]) {
+            layer.setOptimizedPlayback(optimized);
+            await layer.rebuild();
+            await new Promise((r) => setTimeout(r, 1000));
+            captures.push(await v.screenshot());
+          }
+        } finally {
+          // Navigation can prepare the heatmap while we take the screenshots.
+          layer.setOptimizedPlayback(v.smoothPlaybackActive);
         }
-        layer.setOptimizedPlayback(false);
         return captures;
       });
       const a = PNG.sync.read(Buffer.from(images[0].split(",")[1], "base64")),
@@ -278,6 +288,7 @@ await withLocalApp(
       }));
       assert.equal(heat.diag.experimentalPlayback.kind, "heatmap");
       assert.equal(heat.diag.renderErrorCount, 0);
+      assert.equal(heat.layer.optimizedPlayback, true);
       assert(heat.layer.groundEffectBuilds > first.groundEffectBuilds);
       assert.equal(heat.layer.workerStarts, first.workerStarts);
       await page.screenshot({ path: path.join(out, "heatmap.png") });
