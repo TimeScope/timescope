@@ -9,7 +9,7 @@ docker run --rm --pull=never --network=none --platform linux/amd64 \
     --env CI_COMMIT_SHA="$(git rev-parse HEAD)" --env TS_TARGET=quick \
     --mount "type=bind,src=$PWD,dst=/source,readonly" \
     --entrypoint /bin/bash "$image" -ec '
-        git config --global --add safe.directory /source
+        git config --global --add safe.directory /source/.git
         git init -q /builds/example/project
         cd /builds/example/project
         git fetch -q --depth=1 /source "$CI_COMMIT_SHA"
