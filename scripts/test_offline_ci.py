@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -36,6 +37,51 @@ class PipelineTests(unittest.TestCase):
                 if 'python3 -B scripts/ci_inputs.py ' in line:
                     ci_inputs.main(shlex.split(line.split('scripts/ci_inputs.py ', 1)[1]))
             self.assertCountEqual(freeze.call_args_list, [call('quick'), call('common'), call('windows')])
+
+    def test_export_requires_a_successful_cold_offline_build(self):
+        script = self.put('ci/export-quick.sh', (ci.ROOT / 'ci/export-quick.sh').read_bytes())
+        docker = self.put('bin/docker', b"""#!/bin/sh
+set -eu
+echo "$@" >> "$HOME/commands"
+case "$1" in
+    build)
+        while [ "$1" != --iidfile ]; do shift; done
+        echo sha256:fixture > "$2"
+        test ! -e "$3/.qa"
+        ;;
+    run)
+        case "$*" in
+            *--pull=never*--network=none*sha256:fixture*"python3 -B scripts/ci.py quick"*) ;;
+            *) exit 2 ;;
+        esac
+        exit "$RESULT" ;;
+    image) echo sha256:fixture ;;
+    save) echo image > "$3" ;;
+    *) exit 3 ;;
+esac
+""")
+        docker.chmod(0o755)
+        env = dict(os.environ, HOME=str(self.inputs), PATH=f"{docker.parent}:{os.environ['PATH']}")
+        self.inputs.mkdir()
+        # Keep the fake Docker log outside the tracked working tree.
+        self.put('.gitignore', b'.qa/\ninputs/\n')
+
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=self.root, env=env, text=True).strip()
+
+        git('init', '-q')
+        git('add', '.')
+        git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'fixture')
+        export = self.root / '.qa/exports' / git('rev-parse', 'HEAD')
+        self.put('.qa/stale-file')
+        for result in (7, 0):
+            run = subprocess.run(['sh', script], env=dict(env, RESULT=str(result)), capture_output=True)
+            self.assertEqual(run.returncode, result, run.stderr)
+            if result:
+                self.assertFalse(export.exists())
+                self.assertNotIn('save -o', (self.inputs / 'commands').read_text())
+        subprocess.run(['sha256sum', '-c', 'timescope-quick.tar.sha256'], cwd=export,
+                       check=True, capture_output=True)
 
     def test_gnu_target_and_frozen_optimized_builds(self):
         self.assertEqual(ci.JOBS['quick'], ['quick'])

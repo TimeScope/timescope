@@ -5,7 +5,7 @@ ARG UBUNTU=ubuntu:24.04@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c7
 FROM ${SEED} AS seed
 
 # Copy only build inputs. Changing application code does not invalidate this layer.
-FROM seed AS dependencies
+FROM scratch AS manifests
 WORKDIR /recipe
 COPY Cargo.toml Cargo.lock ./
 COPY src-tauri/Cargo.toml src-tauri/
@@ -14,8 +14,13 @@ COPY src-tauri/dock-icon/Cargo.toml src-tauri/dock-icon/
 COPY src-tauri/window-capture/Cargo.toml src-tauri/window-capture/
 COPY vendor/ vendor/
 COPY frontend/package.json frontend/package-lock.json frontend/
+
+FROM seed AS dependencies
+WORKDIR /recipe
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-RUN mkdir -p examples src-tauri/examples src src-tauri/src src-tauri/{window-capture,dock-icon,apple-intents}/src && \
+RUN --mount=type=bind,from=manifests,source=/recipe,target=/manifests \
+    cp -a /manifests/. . && \
+    mkdir -p examples src-tauri/examples src src-tauri/src src-tauri/{window-capture,dock-icon,apple-intents}/src && \
     touch src/lib.rs src-tauri/{window-capture,dock-icon,apple-intents}/src/lib.rs && \
     for stub in build.rs src/main.rs src-tauri/src/main.rs src-tauri/build.rs \
         src-tauri/{apple-intents,window-capture}/build.rs examples/{profile_open,profile_overview}.rs \
@@ -31,10 +36,23 @@ RUN --network=none --mount=type=bind,from=dependencies,source=/opt/timescope,tar
     cp -a /seed/cargo/registry/index/. "$CARGO_HOME/registry/index/" && \
     cp -an /seed/npm-cache/. "$npm_config_cache/"
 
+# The renderer upstream disables lockfiles. Use our reviewed dependency graph
+# and keep the source, dev tools and npm cache out of both Windows images.
+FROM seed AS renderer
+RUN --mount=type=bind,source=ci/renderer-lock.json,target=/renderer-lock.json \
+    mkdir /renderer && cd /renderer && git init -q && \
+    revision=c50fe5306bbfaa8b865135adb52eb576254cc9c7 && \
+    git fetch --depth=1 https://github.com/dev1837457/Cesium-Renderer-WebGPU.git "$revision" && \
+    git checkout -q --detach "$revision" && \
+    cp /renderer-lock.json package-lock.json && \
+    npm_config_offline=false npm ci --package-lock=true --ignore-scripts --no-audit --no-fund
+RUN --network=none cd /renderer && node_modules/.bin/gulp prepare && npm run pack-webgpu && \
+    mv Build/WebGPU/*.tgz /cesium-renderer-webgpu.tgz
+
 # Build-only image. Reuse the seed's terrain in place and skip the verification stages.
 FROM cross AS quick
 ENV TIMESCOPE_INPUTS=/opt/timescope/assets
-COPY .qa/cesium-renderer-webgpu.tgz /opt/timescope/assets/
+COPY --from=renderer /cesium-renderer-webgpu.tgz /opt/timescope/assets/
 RUN --network=none --mount=type=bind,source=.,target=/recipe \
     cd /recipe && python3 -B scripts/ci_inputs.py quick
 ENV TIMESCOPE_OFFLINE=1
@@ -105,7 +123,7 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     python3 -B scripts/ci_inputs.py windows
 
 FROM cross AS windows
-COPY .qa/cesium-renderer-webgpu.tgz /opt/timescope/inputs/
+COPY --from=renderer /cesium-renderer-webgpu.tgz /opt/timescope/inputs/
 RUN rustup component add clippy rustfmt --toolchain 1.100.1
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     xz-utils python-is-python3 procps && rm -rf /var/lib/apt/lists/*
@@ -118,7 +136,9 @@ RUN curl --fail --silent --show-error --location --retry 3 \
     ln -s /usr/local/lib/7zip/7zz /usr/local/bin/7z && rm /tmp/7zip.tar.xz
 COPY --from=inputs /opt/timescope/inputs/common.json /opt/timescope/inputs/balanced.cterrain /opt/timescope/inputs/
 COPY --from=installer-sources /opt/timescope/inputs/windows.json /opt/timescope/inputs/chronoscope-windows-installer-sources.tar.xz /opt/timescope/inputs/
-RUN cargo clippy --version && makensis -VERSION && 7z i > /dev/null
+RUN --network=none --mount=type=bind,source=scripts,target=/checks \
+    PYTHONPATH=/checks python3 -B -c 'import ci_inputs as c; c.verified_renderer(c.INPUTS)' && \
+    cargo clippy --version && makensis -VERSION && 7z i > /dev/null
 ENV TIMESCOPE_OFFLINE=1
 ARG PRIME_AT=""
 RUN --network=none --mount=type=bind,from=recipe,source=/recipe,target=/recipe \
