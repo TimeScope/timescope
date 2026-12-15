@@ -10,9 +10,18 @@ connected environment.
 
 ### Precompiled image for slower runners
 
-Mirror the `quick-precompiled-<full public commit SHA>` tag from
-`ghcr.io/timescope/timescope-windows-gnu` when available. Use the SHA from
-a successful **Publish offline Windows build image** manual workflow run.
+On the connected machine, pull the latest verified image with
+
+```sh
+docker pull ghcr.io/timescope/timescope-windows-gnu:quick
+```
+
+Each successful **Publish offline Windows build image** run updates
+`:quick` and keeps the versioned `:quick-precompiled-<full public commit SHA>`
+tag. For a repeatable mirror, record the digest printed by Docker. The workflow
+normally builds and tests a new image. Its optional `verified_sha` input can
+restore the short tag from an existing versioned image without a rebuild.
+
 Only this image and the matching repository are required. Set
 `TS_WINDOWS_IMAGE` to the mirrored digest and run `TS_TARGET=quick` as below.
 The base image pinned inside the Dockerfile is only for preparing images.

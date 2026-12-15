@@ -6,6 +6,10 @@ on:
         description: Reviewed public main commit (40 hex characters)
         required: true
         type: string
+      verified_sha:
+        description: Optional full commit SHA of an already published, tested image to tag as quick without rebuilding
+        required: false
+        type: string
 permissions:
   contents: read
   packages: write
@@ -19,34 +23,50 @@ jobs:
     timeout-minutes: 120
     env:
       IMAGE: ghcr.io/timescope/timescope-windows-gnu
+      VERIFIED_SHA: ${{ inputs.verified_sha }}
     steps:
       - name: Require the requested commit
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-        run: test "$GITHUB_SHA" = "$EXPECTED_SHA"
+        run: |
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          [[ -z "$VERIFIED_SHA" || "$VERIFIED_SHA" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: inputs.verified_sha == ''
         with:
           persist-credentials: false
       - name: Prepare the cross compiler and Rust dependencies
+        if: inputs.verified_sha == ''
         run: |
           docker build --platform linux/amd64 -f ci/Dockerfile --target quick-precompiled \
             --label "org.opencontainers.image.source=https://github.com/TimeScope/timescope" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$IMAGE:quick-precompiled-$GITHUB_SHA" .
       - name: Build a Windows installer without networking or a runner cache
+        if: inputs.verified_sha == ''
         run: bash ci/test-precompiled.sh "$IMAGE:quick-precompiled-$GITHUB_SHA"
-      - name: Push the tested image and verify anonymous access
+      - name: Publish quick and verify both tags anonymously
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ref="$IMAGE:quick-precompiled-$GITHUB_SHA"
+          ref="$IMAGE:quick-precompiled-${VERIFIED_SHA:-$GITHUB_SHA}"
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          docker push "$ref"
-          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$ref")
+          if [[ -z "$VERIFIED_SHA" ]]; then
+            docker push "$ref"
+          fi
+          # Copy the exact single-platform manifest. Wrapping it in an index changes its digest.
+          manifest_hash() {
+            docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1
+          }
+          hash=$(manifest_hash "$ref")
+          digest="$IMAGE@sha256:$hash"
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:quick" "$digest"
           docker logout ghcr.io
           trap - EXIT
-          docker manifest inspect "$digest" >/dev/null
-          printf 'Public image: `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
+          test "$(manifest_hash "$ref")" = "$hash"
+          test "$(manifest_hash "$IMAGE:quick")" = "$hash"
+          printf 'Latest image: `%s:quick`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Versioned image: `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
           printf 'Mirror by digest: `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
