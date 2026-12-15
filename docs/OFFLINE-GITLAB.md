@@ -8,7 +8,42 @@ user. It starts in WebGL2 and offers the [WebGPU switch](WEBGPU-PILOT.md)
 beside Notifications. Only the Windows build image is needed. Run tests separately in your
 connected environment.
 
-### Prepare once on the connected machine
+### Precompiled image for slower runners
+
+Mirror the `quick-precompiled-<full public commit SHA>` tag from
+`ghcr.io/timescope/timescope-windows-gnu` when available. Use the SHA from
+a successful **Publish offline Windows build image** manual workflow run.
+Only this image and the matching repository are required. Set
+`TS_WINDOWS_IMAGE` to the mirrored digest and run `TS_TARGET=quick` as below.
+The base image pinned inside the Dockerfile is only for preparing images.
+
+To build this variant yourself on a connected Linux amd64 Docker host,
+start from a clean checkout and run
+
+```sh
+set -eu
+image="timescope-quick:precompiled-$(git rev-parse --short=12 HEAD)"
+docker build --platform linux/amd64 -f ci/Dockerfile --target quick-precompiled -t "$image" .
+bash ci/test-precompiled.sh "$image"
+docker save -o timescope-quick.tar "$image"
+sha256sum timescope-quick.tar > timescope-quick.tar.sha256
+```
+
+This variant spends more disk space to include compiled Rust dependencies
+for the Linux host and Windows target. TimeScope itself still compiles from
+source. The quick job checks out the same commit at `/tmp/timescope` inside
+the disposable container so Cargo sees the paths used during image preparation.
+Allow writable, executable space there. No custom GitLab checkout path or
+previously successful pipeline is required. The wrapper returns the installer
+and timing report to the original checkout.
+
+The quick job requests three hours. A lower runner maximum still applies.
+Check `.qa/offline-ci/timings/quick.json` for `"cache": "precompiled"`.
+A cold build indicates the image did not supply a matching cache. Check the
+image digest, compiler, manifests, lockfiles and build flags. Rebuild the
+image after dependency or build configuration changes.
+
+### Smaller alternative without precompiled Rust dependencies
 
 On a connected Linux x86-64 machine with Git, Docker BuildKit and enough
 space for a cold release build, run this from a clean TimeScope checkout.
@@ -24,7 +59,7 @@ export. On success, transfer `timescope-quick.tar` and
 `timescope-quick.tar.sha256` from the printed `.qa/exports/<commit>/`
 directory. The script leaves existing exports untouched.
 
-Both Windows image targets fetch the pinned
+All Windows image targets fetch the pinned
 [renderer revision](https://github.com/dev1837457/Cesium-Renderer-WebGPU/tree/c50fe5306bbfaa8b865135adb52eb576254cc9c7)
 during connected preparation. A separate Docker stage installs dependencies
 from `ci/renderer-lock.json` and runs the renderer preparation and packaging

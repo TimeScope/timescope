@@ -54,6 +54,7 @@ check:
       - .qa/offline-ci/timings/$CI_JOB_NAME.json
 
 quick:
+  timeout: 3h
   extends: .package
   needs: []
   image: &windows_image
@@ -62,7 +63,7 @@ quick:
   rules:
     - if: '$TS_TARGET == "quick"'
   script:
-    - python3 -B scripts/ci.py quick
+    - sh ci/quick.sh
 
 sources:
   extends: .package

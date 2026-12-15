@@ -12,6 +12,20 @@ if not workspace.is_absolute() or '..' in workspace.parts or workspace.exists():
 root = Path('/recipe')
 shutil.copytree(root, workspace, ignore=shutil.ignore_patterns('node_modules', '__pycache__'))
 os.chdir(workspace)
+# The quick recipe is a filtered Docker context containing manifests only.
+if not Path('src/lib.rs').exists():
+    for manifest in [Path('Cargo.toml'), *Path('src-tauri').rglob('Cargo.toml')]:
+        package = manifest.parent
+        (package / 'src').mkdir(exist_ok=True)
+        if package != Path('src-tauri'):
+            (package / 'src/lib.rs').touch()
+        for stub in ['build.rs', 'src/main.rs'] if package in (Path('.'), Path('src-tauri')) else ['build.rs']:
+            (package / stub).write_text('fn main() {}\n')
+    for stub in ['examples/profile_open.rs', 'examples/profile_overview.rs', 'src-tauri/examples/apple_intents_qa.rs']:
+        path = Path(stub)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('fn main() {}\n')
+
 sys.path.insert(0, str(workspace / 'scripts'))
 import ci
 

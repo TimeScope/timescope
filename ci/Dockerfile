@@ -57,6 +57,13 @@ RUN --network=none --mount=type=bind,source=.,target=/recipe \
     cd /recipe && python3 -B scripts/ci_inputs.py quick
 ENV TIMESCOPE_OFFLINE=1
 
+# The GitLab quick job uses the same fixed build path on every runner.
+FROM quick AS quick-precompiled
+RUN --network=none --mount=type=bind,source=.,target=/recipe \
+    --mount=type=tmpfs,target=/opt/timescope/cargo/registry/src \
+    python3 -B /recipe/ci/prime.py windows /tmp/timescope
+ENV TIMESCOPE_PRIMED_QUICK=1
+
 FROM dependencies AS inputs
 RUN rustup component add clippy rustfmt --toolchain 1.100.1
 COPY assets/data-assets.json assets/
