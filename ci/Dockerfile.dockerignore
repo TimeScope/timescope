@@ -22,3 +22,13 @@
 !frontend/src/release-packages.json
 !ci/prime.py
 !ci/renderer-lock.json
+# Local library inputs for the turbo image. The desktop source stays out.
+!src/**
+!build.rs
+!native/*.swift
+!src-tauri/window-capture/build.rs
+!src-tauri/window-capture/Recording.swift
+!src-tauri/window-capture/src/**
+!browser/webmcp-extension/**
+!samples/*.chronoscope
+!samples/columbia-river-gorge.timescope.zip

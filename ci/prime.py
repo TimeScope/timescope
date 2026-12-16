@@ -12,13 +12,16 @@ if not workspace.is_absolute() or '..' in workspace.parts or workspace.exists():
 root = Path('/recipe')
 shutil.copytree(root, workspace, ignore=shutil.ignore_patterns('node_modules', '__pycache__'))
 os.chdir(workspace)
-# The quick recipe is a filtered Docker context containing manifests only.
-if not Path('src/lib.rs').exists():
+# The turbo recipe includes the real local library inputs, never the desktop.
+turbo = os.environ.get('TIMESCOPE_TURBO') == '1'
+if not Path('src-tauri/src/main.rs').exists():
     for manifest in [Path('Cargo.toml'), *Path('src-tauri').rglob('Cargo.toml')]:
         package = manifest.parent
+        if turbo and package in (Path('.'), Path('src-tauri/window-capture')):
+            continue
         (package / 'src').mkdir(exist_ok=True)
         if package != Path('src-tauri'):
-            (package / 'src/lib.rs').touch()
+            (package / 'src/lib.rs').write_text('')
         for stub in ['build.rs', 'src/main.rs'] if package in (Path('.'), Path('src-tauri')) else ['build.rs']:
             (package / stub).write_text('fn main() {}\n')
     for stub in ['examples/profile_open.rs', 'examples/profile_overview.rs', 'src-tauri/examples/apple_intents_qa.rs']:
@@ -28,8 +31,9 @@ if not Path('src/lib.rs').exists():
 
 sys.path.insert(0, str(workspace / 'scripts'))
 import ci
+import ci_turbo
 
-# The recipe contains only workspace stubs. Their outputs never enter the dependency cache.
+# Use the same feature selection and compiler settings as the offline job.
 ci.environment()
 key = ci.profile_key(job, {'inputs': ci.inputs.locks()}, 'image-seed')
 command = ['cargo', 'build', '--frozen']
@@ -40,6 +44,10 @@ else:
     if job == 'windows':
         command += ['--target', ci.GNU]
 subprocess.run(command, check=True)
-ci.save_cache(key)
-shutil.move(ci.OUT / 'cache', '/opt/timescope/precompiled')
+if turbo:
+    ci_turbo.prepare(workspace, ci.GNU, ci.SEED)
+    ci.write_json(ci.SEED / 'identity.json', key)
+else:
+    ci.save_cache(key)
+    shutil.move(ci.OUT / 'cache', ci.SEED)
 shutil.rmtree(workspace)

@@ -15,6 +15,7 @@ import time
 import build_portable
 import ci_cache
 import ci_inputs as inputs
+import ci_turbo
 import ci_verification as verification
 import package_linux_deb as deb
 import package_source
@@ -26,6 +27,9 @@ OUT = ROOT / '.qa/offline-ci'
 SHARED = OUT / 'shared'
 DIST = ROOT / 'frontend/dist'
 GNU = 'x86_64-pc-windows-gnu'
+SEED = Path('/opt/timescope/precompiled')
+# Previous public quick image (097f6ae). The compile settings are unchanged.
+LEGACY_CI = 'f337137774c7d07e45659d22c4dc42614a8a1096f8627493da5ddabe6bc4825b'
 JOBS = {
     'quick': ['quick'],
     'check': ['check'],
@@ -66,30 +70,58 @@ def verify_shared(identity, shared=SHARED, dist=DIST):
 def profile_key(job, identity, image):
     # A source edit should not discard third-party objects. Cargo checks fingerprints too.
     config = {n: inputs.digest(ROOT / n) for n in
-              ('Cargo.toml', 'src-tauri/Cargo.toml', '.cargo/config.toml', 'scripts/ci.py')}
+              ('Cargo.toml', 'src-tauri/Cargo.toml', '.cargo/config.toml')}
+    # Edits to logging and packaging don't invalidate compiled libraries.
+    config['cargo-profile'] = ci_turbo.PROFILE if turbo() else 'v1'
     return {'job': job, 'inputs': identity['inputs'], 'config': config, 'image': image,
             'compiler': capture('rustc', '-Vv'), 'flags': os.environ['CARGO_ENCODED_RUSTFLAGS']}
 
 
-def matching_cache(cache, key):
+def cache_mismatch(cache, key):
     stamp = cache / 'identity.json'
     if cache.is_symlink() or stamp.is_symlink():
         raise ValueError('Refusing linked cache')
+    if not stamp.is_file():
+        return 'missing identity.json'
     try:
-        return stamp.is_file() and json.loads(stamp.read_text()) == key
+        actual = json.loads(stamp.read_text())
     except (OSError, ValueError):
-        return False
+        return 'unreadable identity.json'
+    if not isinstance(actual, dict):
+        return 'invalid identity.json'
+    config = actual.get('config')
+    if (cache == SEED and key['job'] == 'windows' and isinstance(config, dict)
+            and config.get('scripts/ci.py') == LEGACY_CI):
+        del config['scripts/ci.py']
+        config['cargo-profile'] = 'v1'
+    if actual != key:
+        return 'different ' + ', '.join(sorted(k for k in actual.keys() | key.keys()
+                                               if k not in key or k not in actual or actual[k] != key[k]))
+    if not (cache / 'objects').is_dir():
+        return 'missing compiled objects'
+    return None
+
+
+def turbo():
+    return os.environ.get('TIMESCOPE_TURBO') == '1'
 
 
 def restore_cache(key):
     cache = OUT / 'cache'
-    seed = Path('/opt/timescope/precompiled')
-    if matching_cache(cache, key):
+    if not turbo() and cache_mismatch(cache, key) is None:
         ci_cache.restore(cache / 'objects', job=key['job'])
         return 'restored'
-    if matching_cache(seed, dict(key, image='image-seed')):
-        ci_cache.restore(seed / 'objects', job=key['job'])
+    reason = cache_mismatch(SEED, dict(key, image='image-seed'))
+    if reason is None:
+        if turbo():
+            ci_turbo.restore(ROOT, GNU, SEED)
+        else:
+            ci_cache.restore(SEED / 'objects', job=key['job'])
         return 'precompiled'
+    if turbo():
+        raise ValueError(f'Incompatible turbo image ({reason}). Check the mirrored image and build inputs.')
+    print(f'Cold Rust build. Image cache unavailable ({reason}). '
+          'Check the mirrored image digest, checkout path and build inputs.', flush=True)
     return 'cold'
 
 
@@ -105,7 +137,10 @@ def windows_command(*, quick=False):
     # A standalone job prepares the web assets here. Full builds reuse check's output.
     hook = ('npm --prefix frontend run build:webgpu -- --dist ../.qa/offline-ci/renderer/package'
             if quick else 'python3 -B scripts/ci.py verify-frontend')
-    config = json.dumps({'build': {'beforeBuildCommand': hook}})
+    settings = {'build': {'beforeBuildCommand': hook}}
+    if quick and turbo():
+        settings['bundle'] = {'windows': {'nsis': {'compression': 'zlib'}}}
+    config = json.dumps(settings)
     return [*NPM, 'run', 'tauri', '--', 'build', '--target', GNU, '--bundles', 'nsis',
             '--config', config, '--', '--frozen', '--timings']
 
@@ -221,6 +256,11 @@ def environment():
                       npm_config_offline='true', npm_config_audit='false', npm_config_fund='false',
                       npm_config_update_notifier='false', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD='1',
                       PYTHONDONTWRITEBYTECODE='1')
+    if turbo():
+        # Keep HOME remapping identical even on runners with a custom user.
+        home = OUT / 'build-home'
+        home.mkdir(parents=True, exist_ok=True)
+        os.environ.update(ci_turbo.PROFILE, HOME=str(home))
     os.environ.update(build_portable.build_environment(os.environ))
     if not capture('rustc', '-V').startswith('rustc 1.100.1 ') or not capture('node', '-v').startswith('v26.'):
         raise ValueError('Expected image with Rust 1.100.1 and Node 26')
@@ -231,7 +271,15 @@ def execute(job):
     selection = os.environ.get('TS_TARGET')
     if selection is not None and job not in JOBS.get(selection, []):
         raise ValueError('Unexpected job for TS_TARGET')
+    if turbo() and job != 'quick':
+        raise ValueError('The turbo image supports TS_TARGET=quick only')
+    primed = job == 'quick' and os.environ.get('TIMESCOPE_PRIMED_QUICK') == '1'
+    if primed and ROOT != Path('/tmp/timescope'):
+        # Direct scripts/ci.py callers must use the same path as ci/quick.sh.
+        subprocess.run(['sh', 'ci/quick.sh'], cwd=ROOT, check=True)
+        return
     image = environment()
+    print(f'Building {job} with image {image} in {ROOT}', flush=True)
     identity = source_identity()
     payloads = inputs.prepare(job)
     report = {'identity': identity, 'image': image, 'job': job, 'passed': False, 'seconds': {}}
@@ -249,11 +297,13 @@ def execute(job):
         if job != 'sources':
             key = profile_key('windows' if job == 'quick' else job, identity, image)
             report['cache'] = restore_cache(key)
+            print(f"Rust cache = {report['cache']}", flush=True)
         if job == 'check':
             check(run, identity)
         else:
             stage(job, run, identity, payloads)
-        if job != 'sources':
+        # The primed quick workspace is disposable. Its cache never reaches GitLab.
+        if job != 'sources' and not primed:
             try:
                 report['cache_bytes'] = save_cache(key)
             except OSError as exc:

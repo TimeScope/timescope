@@ -12,6 +12,7 @@ from unittest.mock import call, patch
 import ci
 import ci_cache
 import ci_inputs
+import ci_turbo
 import fetch_data_assets
 import package_dependency_sources
 import windows_release
@@ -212,6 +213,81 @@ esac
             self.put('contracts.json', b'other')
             with self.assertRaisesRegex(ValueError, 'report'):
                 ci.verify_shared(identity, self.root, dist)
+
+    def test_quick_direct_call_uses_the_primed_checkout(self):
+        with patch.dict(os.environ, TIMESCOPE_PRIMED_QUICK='1', TS_TARGET='quick'), \
+                patch.object(ci, 'ROOT', self.root), patch('subprocess.run') as run:
+            ci.execute('quick')
+            run.assert_called_once_with(['sh', 'ci/quick.sh'], cwd=self.root, check=True)
+
+    def test_image_cache_keeps_the_previous_quick_build_compatible(self):
+        stamp = {'job': 'windows', 'image': 'image-seed', 'inputs': {'Cargo.lock': 'pinned'},
+                 'config': {'Cargo.toml': 'hash', 'scripts/ci.py': ci.LEGACY_CI}, 'flags': 'same'}
+        key = dict(stamp, image='local', config={'Cargo.toml': 'hash', 'cargo-profile': 'v1'})
+        with patch.object(ci, 'SEED', self.inputs), patch.object(ci, 'OUT', self.root / 'out'), \
+                patch.object(ci_cache, 'ROOT', self.root):
+            ci.write_json(self.inputs / 'identity.json', stamp)
+            self.assertEqual(ci.restore_cache(key), 'cold')
+            self.put('inputs/objects/release-1-deps/librawpointer.rlib')
+            self.assertEqual(ci.restore_cache(key), 'precompiled')
+            self.assertTrue((self.root / 'target' / ci.GNU / 'release/deps/librawpointer.rlib').is_file())
+            self.assertEqual(ci.restore_cache(dict(key, flags='different')), 'cold')
+            self.assertEqual(ci.restore_cache(dict(key, inputs={'Cargo.lock': 'changed'})), 'cold')
+            self.assertEqual(ci.restore_cache(dict(key, config={'cargo-profile': 'v2'})), 'cold')
+
+    def test_turbo_reuses_only_identical_local_libraries(self):
+        core = self.put('src/lib.rs')
+        self.put('samples/demo.chronoscope')
+        self.put('src-tauri/window-capture/src/lib.rs')
+        for package in ('argmin', 'calamine', 'rstar'):
+            self.put(f'vendor/{package}/src/lib.rs')
+        self.put('inputs/objects/release/build/host')
+        stamp = ci_turbo.sources(self.root)
+        self.assertTrue(all(stamp.values()))
+        ci.write_json(self.inputs / 'libraries.json', stamp)
+        # Changes to embedded assets and additions/removals matter even when
+        # checkout timestamps predate the image. Desktop changes are independent.
+        self.put('samples/demo.chronoscope', b'edited')
+        self.put('src-tauri/src/main.rs', b'new desktop')
+        self.put('vendor/argmin/src/new.rs')
+        (self.root / 'vendor/rstar/src/lib.rs').unlink()
+        os.utime(core, (123, 123))
+        with patch('subprocess.run') as run:
+            ci_turbo.restore(self.root, ci.GNU, self.inputs)
+        run.assert_called_once_with(
+            ['cargo', 'clean', '--frozen', '--release', '--target', ci.GNU,
+             '-p', 'timescope', '-p', 'argmin', '-p', 'rstar'], cwd=self.root, check=True)
+        self.assertEqual(core.stat().st_mtime, 123)
+        self.assertEqual((self.root / 'vendor/calamine/src/lib.rs').stat().st_mtime, 1)
+        self.assertTrue((self.root / 'target/release/build/host').is_file())
+
+    def test_turbo_does_not_export_desktop_outputs_or_linked_inputs(self):
+        with patch('ci_turbo.clean'):
+            for name in ('setup.EXE', 'setup.msi', 'timescope-desktop.d', 'timescope_desktop.d'):
+                path = self.put('target/release/' + name)
+                with self.assertRaisesRegex(ValueError, 'desktop output'):
+                    ci_turbo.prepare(self.root, ci.GNU, self.inputs)
+                path.unlink()
+        self.put('src/lib.rs')
+        (self.root / 'src/alias.rs').symlink_to('lib.rs')
+        with self.assertRaisesRegex(ValueError, 'Unexpected link'):
+            ci_turbo.sources(self.root)
+
+    def test_turbo_requires_compatible_objects_and_limits_zlib_to_quick(self):
+        key = {'job': 'windows', 'image': 'local', 'config': {'cargo-profile': ci_turbo.PROFILE}}
+        with patch.dict(os.environ, TIMESCOPE_TURBO='1'), patch.object(ci, 'SEED', self.inputs):
+            ci.write_json(self.inputs / 'identity.json', dict(key, image='image-seed'))
+            with self.assertRaisesRegex(ValueError, 'missing compiled objects'):
+                ci.restore_cache(key)
+            self.put('inputs/objects/release/build/host')
+            with self.assertRaisesRegex(ValueError, 'different config'):
+                ci.restore_cache(dict(key, config={'cargo-profile': 'v1'}))
+            with patch('ci_turbo.restore') as restore:
+                self.assertEqual(ci.restore_cache(key), 'precompiled')
+                restore.assert_called_once_with(ci.ROOT, ci.GNU, self.inputs)
+            self.assertNotIn('zlib', ' '.join(ci.windows_command()))
+            self.assertIn('zlib', ' '.join(ci.windows_command(quick=True)))
+        self.assertNotIn('zlib', ' '.join(ci.windows_command(quick=True)))
 
     def test_cross_cache_separates_host_and_target_and_omits_application(self):
         with patch.object(ci_cache, 'ROOT', self.root), patch.object(ci, 'OUT', self.inputs):

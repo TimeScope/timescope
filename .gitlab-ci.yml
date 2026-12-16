@@ -55,6 +55,10 @@ check:
 
 quick:
   timeout: 3h
+  # NSIS has already compressed the installer.
+  variables:
+    FF_USE_FASTZIP: "true"
+    ARTIFACT_COMPRESSION_LEVEL: "fastest"
   extends: .package
   needs: []
   image: &windows_image

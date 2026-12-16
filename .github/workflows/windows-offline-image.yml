@@ -6,8 +6,14 @@ on:
         description: Reviewed public main commit (40 hex characters)
         required: true
         type: string
+      variant:
+        description: Windows image to build or retag
+        type: choice
+        required: true
+        default: turbo
+        options: [turbo, quick]
       verified_sha:
-        description: Optional full commit SHA of an already published, tested image to tag as quick without rebuilding
+        description: Optional full commit SHA of an already tested image of this variant to retag
         required: false
         type: string
 permissions:
@@ -23,6 +29,7 @@ jobs:
     timeout-minutes: 120
     env:
       IMAGE: ghcr.io/timescope/timescope-windows-gnu
+      VARIANT: ${{ inputs.variant }}
       VERIFIED_SHA: ${{ inputs.verified_sha }}
     steps:
       - name: Require the requested commit
@@ -31,6 +38,11 @@ jobs:
         run: |
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
           [[ -z "$VERIFIED_SHA" || "$VERIFIED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          case "$VARIANT" in
+            quick) echo 'TARGET=quick-precompiled' >> "$GITHUB_ENV" ;;
+            turbo) echo 'TARGET=turbo' >> "$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: inputs.verified_sha == ''
         with:
@@ -38,19 +50,19 @@ jobs:
       - name: Prepare the cross compiler and Rust dependencies
         if: inputs.verified_sha == ''
         run: |
-          docker build --platform linux/amd64 -f ci/Dockerfile --target quick-precompiled \
+          docker build --platform linux/amd64 -f ci/Dockerfile --target "$TARGET" \
             --label "org.opencontainers.image.source=https://github.com/TimeScope/timescope" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$IMAGE:quick-precompiled-$GITHUB_SHA" .
+            --tag "$IMAGE:$TARGET-$GITHUB_SHA" .
       - name: Build a Windows installer without networking or a runner cache
         if: inputs.verified_sha == ''
-        run: bash ci/test-precompiled.sh "$IMAGE:quick-precompiled-$GITHUB_SHA"
-      - name: Publish quick and verify both tags anonymously
+        run: bash ci/test-precompiled.sh "$IMAGE:$TARGET-$GITHUB_SHA" "$VARIANT"
+      - name: Publish the selected image and verify both tags anonymously
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ref="$IMAGE:quick-precompiled-${VERIFIED_SHA:-$GITHUB_SHA}"
+          ref="$IMAGE:$TARGET-${VERIFIED_SHA:-$GITHUB_SHA}"
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           if [[ -z "$VERIFIED_SHA" ]]; then
@@ -62,11 +74,11 @@ jobs:
           }
           hash=$(manifest_hash "$ref")
           digest="$IMAGE@sha256:$hash"
-          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:quick" "$digest"
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$VARIANT" "$digest"
           docker logout ghcr.io
           trap - EXIT
           test "$(manifest_hash "$ref")" = "$hash"
-          test "$(manifest_hash "$IMAGE:quick")" = "$hash"
-          printf 'Latest image: `%s:quick`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          test "$(manifest_hash "$IMAGE:$VARIANT")" = "$hash"
+          printf 'Latest image: `%s:%s`\n' "$IMAGE" "$VARIANT" >> "$GITHUB_STEP_SUMMARY"
           printf 'Versioned image: `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
           printf 'Mirror by digest: `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"

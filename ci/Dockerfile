@@ -64,6 +64,14 @@ RUN --network=none --mount=type=bind,source=.,target=/recipe \
     python3 -B /recipe/ci/prime.py windows /tmp/timescope
 ENV TIMESCOPE_PRIMED_QUICK=1
 
+# Compile locked dependencies and matching local libraries together.
+# No desktop application, installer or source checkout survives this layer.
+FROM quick AS turbo
+ENV TIMESCOPE_PRIMED_QUICK=1 TIMESCOPE_TURBO=1
+RUN --network=none --mount=type=bind,source=.,target=/recipe \
+    --mount=type=tmpfs,target=/opt/timescope/cargo/registry/src \
+    python3 -B /recipe/ci/prime.py windows /tmp/timescope
+
 FROM dependencies AS inputs
 RUN rustup component add clippy rustfmt --toolchain 1.100.1
 COPY assets/data-assets.json assets/
