@@ -1609,8 +1609,8 @@
   },
   {
     "name": "semver",
-    "version": "7.8.5",
-    "archive_sha256": "d85045d4300d7d57c891336b95df532e73f34c22ffcd222452b6d08b9d127d5d",
+    "version": "7.8.6",
+    "archive_sha256": "c6584c324e8b1e5d0403c6c16ee2b25dd61567c13f0449a58820350c21cd71bf",
     "notices": [
       {
         "path": "package/LICENSE",

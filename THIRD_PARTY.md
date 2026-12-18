@@ -34,7 +34,7 @@ The root [MIT license](LICENSE) covers independent Chronoscope application code,
 
 ## Release version comparison
 
-The frontend update check uses npm `semver` 7.8.5 (ISC), by Isaac Z. Schlueter and contributors. Its [upstream source](https://github.com/npm/node-semver) and [bundled license](frontend/public/licenses/semver-LICENSE.txt) accompany the exact package identity in the frontend lockfile.
+The frontend update check uses npm `semver` 7.8.6 (ISC), by Isaac Z. Schlueter and contributors. Its [upstream source](https://github.com/npm/node-semver) and [bundled license](frontend/public/licenses/semver-LICENSE.txt) accompany the exact package identity in the frontend lockfile.
 
 ## OS memory sampling
 
