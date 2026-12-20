@@ -64,7 +64,7 @@ Native LGPL/MPL source-access and other dependency obligations must still be che
 
 `keyring` 4.2.0 (MIT OR Apache-2.0) selects the native credential store: Apple Keychain, Windows Credential Manager, or Linux Secret Service. New platform and cryptographic dependency notices and exact archive checksums are retained in `assets/licenses/locked-cargo/NOTICE-INVENTORY.json`. There is no plaintext-file fallback.
 
-Argmin 0.11.0 retains complete upstream source and licenses under `vendor/argmin`; its BACKPORT.md and per-file ledger document dependency-only migration from paste to pastey 0.2.3. The egui 0.37 migration removed the old Metal dependency and its compatibility patch.
+Argmin 0.11.0 retains its upstream source and licenses under `vendor/argmin`. Its [backport notes](vendor/argmin/BACKPORT.md) and per-file ledger document the switch to pastey 0.2.3 and the system Netlib backend for standalone tests. The egui 0.37 migration removed the old Metal dependency and its compatibility patch.
 
 ## Legacy renderer
 

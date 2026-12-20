@@ -133,4 +133,4 @@ features = ["serde-1"]
 
 [dev-dependencies.ndarray-linalg]
 version = "0.17"
-features = ["intel-mkl-static"]
+features = ["netlib-system"]

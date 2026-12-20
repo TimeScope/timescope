@@ -16,17 +16,17 @@
     {
       "path": "Cargo.lock",
       "upstream_sha256": "a89142c20924aeafbd616800ddc74138ad975f9e968f29b66eb9931c4a741b62",
-      "local_sha256": "a89142c20924aeafbd616800ddc74138ad975f9e968f29b66eb9931c4a741b62"
+      "local_sha256": "0901f67ed6ec4c241b5f68472a5fac12a7107ab56d3b559cc16d4e503b4b0816"
     },
     {
       "path": "Cargo.toml",
       "upstream_sha256": "bd698ca972e846d2369741d58c955d6fb21b0f76f52b46c0efb0bd0e45538750",
-      "local_sha256": "54ba39a003ef1e81b38970205a4d3382f077ab38bf807c6f12d4688044e6a97f"
+      "local_sha256": "9f91e93db3a155ef542371f33320e58485198f5616cbf4c774f143ccad125ffb"
     },
     {
       "path": "Cargo.toml.orig",
       "upstream_sha256": "e5b4260242d1227f7fcf93fd76a7a347fee9af716fa52c8c519eb4887b4f4c9f",
-      "local_sha256": "09e3a0a251df963eb88835d7da972b2502c2160a702b3e236bb2e6d6b80d64f5"
+      "local_sha256": "3d094572e0d6835fb43d1db73a3336a47164b8c223cef3bbbfa38958507e7391"
     },
     {
       "path": "README.md",
