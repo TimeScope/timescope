@@ -111,7 +111,7 @@ def freeze(kind):
         if digest(INPUTS / TERRAIN) != terrain['sha256']:
             raise ValueError('Image terrain mismatch')
         data = {'locks': locks()}
-        if kind == 'quick':
+        if kind == 'turbo':
             verify_installer_inputs()
             verified_renderer(INPUTS)
         else:
@@ -136,7 +136,7 @@ def prepare(job, inputs=INPUTS, root=ROOT):
         shutil.copyfile(source, target)
     if job == 'sources' and digest(inputs / DEPENDENCIES) != common['sources']:
         raise ValueError('Offline dependency source archive mismatch')
-    if job == 'quick':
+    if job == 'turbo':
         verify_installer_inputs()
         with tarfile.open(verified_renderer(inputs), 'r:gz') as archive:
             target = root / '.qa/offline-ci/renderer'
@@ -151,7 +151,7 @@ def prepare(job, inputs=INPUTS, root=ROOT):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('snapshot', choices=['quick', 'common', 'windows'])
+    parser.add_argument('snapshot', choices=['turbo', 'common', 'windows'])
     if os.environ.get('TIMESCOPE_OFFLINE') == '1':
         parser.error('Image preparation is separate from offline jobs')
     freeze(parser.parse_args(argv).snapshot)

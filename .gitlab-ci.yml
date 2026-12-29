@@ -5,9 +5,9 @@ workflow:
 
 variables:
   TS_TARGET:
-    value: "quick"
-    options: ["quick", "check", "windows", "linux", "both"]
-    description: "Leave quick selected to build just the Windows installer with Turbo. Other selections include verification."
+    value: "turbo"
+    options: ["turbo", "check", "windows", "linux", "both"]
+    description: "Turbo builds just the Windows installer. Other selections include verification."
   GIT_STRATEGY: clone
   CARGO_NET_OFFLINE: "true"
   npm_config_offline: "true"
@@ -53,7 +53,7 @@ check:
       - .qa/offline-ci/packages/$CI_JOB_NAME/
       - .qa/offline-ci/timings/$CI_JOB_NAME.json
 
-quick:
+turbo:
   timeout: 3h
   # NSIS has already compressed the installer.
   variables:
@@ -65,9 +65,9 @@ quick:
     name: "$TS_WINDOWS_IMAGE"
     entrypoint: [""]
   rules:
-    - if: '$TS_TARGET == "quick"'
+    - if: '$TS_TARGET == "turbo"'
   script:
-    - sh ci/quick.sh
+    - sh ci/turbo.sh
 
 sources:
   extends: .package

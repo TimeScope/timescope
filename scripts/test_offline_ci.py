@@ -37,7 +37,7 @@ class PipelineTests(unittest.TestCase):
             for line in recipe.splitlines():
                 if 'python3 -B scripts/ci_inputs.py ' in line:
                     ci_inputs.main(shlex.split(line.split('scripts/ci_inputs.py ', 1)[1]))
-            self.assertCountEqual(freeze.call_args_list, [call('quick'), call('common'), call('windows')])
+            self.assertCountEqual(freeze.call_args_list, [call('turbo'), call('common'), call('windows')])
 
     def test_webgpu_uses_the_same_sanitizer_as_the_frontend(self):
         frontend = json.loads((ci.ROOT / 'frontend/package-lock.json').read_text())
@@ -66,7 +66,7 @@ case "$1" in
         ;;
     run)
         case "$*" in
-            *--pull=never*--network=none*TS_TARGET=quick*sha256:fixture*TIMESCOPE_TURBO*"sh ci/quick.sh"*) ;;
+            *--pull=never*--network=none*TS_TARGET=turbo*sha256:fixture*TIMESCOPE_TURBO*"sh ci/turbo.sh"*) ;;
             *) exit 2 ;;
         esac
         echo "All local library sources match the image."
@@ -105,7 +105,8 @@ esac
                        check=True, capture_output=True)
 
     def test_gnu_target_and_frozen_optimized_builds(self):
-        self.assertEqual(ci.JOBS['quick'], ['quick'])
+        self.assertEqual(set(ci.JOBS), {'turbo', 'check', 'windows', 'linux', 'both'})
+        self.assertEqual(ci.JOBS['turbo'], ['turbo'])
         self.assertEqual(ci.JOBS['check'], ['check'])
         for job in ['linux', 'windows']:
             self.assertEqual(ci.JOBS[job], ['check', 'sources', job])
@@ -121,7 +122,7 @@ esac
                 self.assertIn('--release', build)
         self.assertCountEqual(ci.JOBS['both'], ['check', 'sources', 'linux', 'windows'])
 
-    def test_quick_build_is_standalone_and_stages_only_the_installer_and_hash_record(self):
+    def test_turbo_build_is_standalone_and_stages_only_the_installer_and_hash_record(self):
         setup = f'target/{ci.GNU}/release/bundle/nsis/TimeScope_1.0_x64-setup.exe'
         commands = {}
 
@@ -133,7 +134,7 @@ esac
         identity = {'revision': 'a' * 40}
         with patch.object(ci, 'ROOT', self.root), patch.object(ci, 'OUT', self.inputs), \
                 patch.object(ci, 'source_identity', return_value=identity):
-            ci.stage('quick', run, identity, None)
+            ci.stage('turbo', run, identity, None)
         self.assertEqual(list(commands), ['npm', 'desktop'])
         self.assertIn('--offline', commands['npm'])
         build = commands['desktop']
@@ -142,14 +143,15 @@ esac
         self.assertIn('--frozen', build)
         hook = json.loads(build[build.index('--config') + 1])['build']['beforeBuildCommand']
         self.assertIn('build:webgpu -- --dist ../.qa/offline-ci/renderer/package', hook)
-        output = self.inputs / 'packages/quick'
+        output = self.inputs / 'packages/turbo'
         name = Path(setup).name
         self.assertEqual({p.name for p in output.iterdir()}, {name, 'artifacts.json'})
         record = json.loads((output / 'artifacts.json').read_text())
+        self.assertEqual(record['job'], 'turbo')
         self.assertEqual(record['sha256'], {name: ci_inputs.digest(self.root / setup)})
         self.assertFalse(record['release_clearance'])
 
-    def test_quick_rejects_missing_empty_ambiguous_and_previous_installers(self):
+    def test_turbo_rejects_missing_empty_ambiguous_and_previous_installers(self):
         for case in ['missing', 'empty', 'multiple', 'previous']:
             with self.subTest(case=case), patch.object(ci, 'ROOT', self.root / case):
                 bundle = ci.ROOT / 'target' / ci.GNU / 'release/bundle/nsis'
@@ -165,7 +167,7 @@ esac
                         self.put(bundle / 'other.exe')
 
                 with self.assertRaisesRegex(ValueError, 'installer'):
-                    ci.quick_installer(run, self.inputs)
+                    ci.turbo_installer(run, self.inputs)
         self.assertFalse(self.inputs.exists())
 
     def test_offline_inputs_match_both_locks_and_terrain(self):
@@ -182,10 +184,10 @@ esac
             archive.add(lock, arcname='package/package.json')
         with patch.object(ci_inputs, 'verify_installer_inputs') as verify:
             with self.assertRaisesRegex(ValueError, 'WebGPU renderer'):
-                ci_inputs.prepare('quick', self.inputs, self.root)
+                ci_inputs.prepare('turbo', self.inputs, self.root)
             verify.reset_mock()
             with patch.object(ci_inputs, 'RENDERER_SHA256', ci_inputs.digest(renderer)):
-                ci_inputs.prepare('quick', self.inputs, self.root)
+                ci_inputs.prepare('turbo', self.inputs, self.root)
             verify.assert_called_once()
         path = self.root / '.qa/offline-ci/renderer/package/package.json'
         self.assertEqual(path.read_bytes(), lock.read_bytes())
@@ -234,17 +236,25 @@ esac
             with self.assertRaisesRegex(ValueError, 'report'):
                 ci.verify_shared(identity, self.root, dist)
 
-    def test_quick_direct_call_uses_the_primed_checkout(self):
-        with patch.dict(os.environ, TIMESCOPE_TURBO='1', TIMESCOPE_PRIMED_QUICK='1', TS_TARGET='quick'), \
+    def test_turbo_direct_call_uses_the_primed_checkout(self):
+        with patch.dict(os.environ, TIMESCOPE_TURBO='1', TS_TARGET='turbo'), \
                 patch.object(ci, 'ROOT', self.root), patch('subprocess.run') as run:
-            ci.execute('quick')
-            run.assert_called_once_with(['sh', 'ci/quick.sh'], cwd=self.root, check=True)
+            ci.execute('turbo')
+            run.assert_called_once_with(['sh', 'ci/turbo.sh'], cwd=self.root, check=True)
+
+    def test_turbo_requires_the_matching_image_and_job(self):
+        with patch.dict(os.environ, TIMESCOPE_TURBO='0', TS_TARGET='turbo'):
+            with self.assertRaisesRegex(ValueError, 'requires the Turbo image'):
+                ci.execute('turbo')
+        with patch.dict(os.environ, TIMESCOPE_TURBO='1', TS_TARGET='windows'):
+            with self.assertRaisesRegex(ValueError, 'supports TS_TARGET=turbo only'):
+                ci.execute('windows')
 
     @patch.dict(os.environ, TIMESCOPE_TURBO='0')
-    def test_image_cache_keeps_the_previous_quick_build_compatible(self):
+    def test_windows_image_cache_checks_the_full_build_profile(self):
         stamp = {'job': 'windows', 'image': 'image-seed', 'inputs': {'Cargo.lock': 'pinned'},
-                 'config': {'Cargo.toml': 'hash', 'scripts/ci.py': ci.LEGACY_CI}, 'flags': 'same'}
-        key = dict(stamp, image='local', config={'Cargo.toml': 'hash', 'cargo-profile': 'v1'})
+                 'config': {'Cargo.toml': 'hash', 'cargo-profile': 'v1'}, 'flags': 'same'}
+        key = dict(stamp, image='local')
         with patch.object(ci, 'SEED', self.inputs), patch.object(ci, 'OUT', self.root / 'out'), \
                 patch.object(ci_cache, 'ROOT', self.root):
             ci.write_json(self.inputs / 'identity.json', stamp)
@@ -298,7 +308,7 @@ esac
         with self.assertRaisesRegex(ValueError, 'Unexpected link'):
             ci_turbo.sources(self.root)
 
-    def test_turbo_requires_compatible_objects_and_limits_zlib_to_quick(self):
+    def test_turbo_requires_compatible_objects_and_limits_zlib_to_installer(self):
         key = {'job': 'windows', 'image': 'local', 'config': {'cargo-profile': ci_turbo.PROFILE}}
         with patch.dict(os.environ, TIMESCOPE_TURBO='1'), patch.object(ci, 'SEED', self.inputs):
             ci.write_json(self.inputs / 'identity.json', dict(key, image='image-seed'))
@@ -311,9 +321,9 @@ esac
                 self.assertEqual(ci.restore_cache(key), 'precompiled')
                 restore.assert_called_once_with(ci.ROOT, ci.GNU, self.inputs)
             self.assertNotIn('zlib', ' '.join(ci.windows_command()))
-            self.assertIn('zlib', ' '.join(ci.windows_command(quick=True)))
+            self.assertIn('zlib', ' '.join(ci.windows_command(installer_only=True)))
         with patch.dict(os.environ, TIMESCOPE_TURBO='0'):
-            self.assertNotIn('zlib', ' '.join(ci.windows_command(quick=True)))
+            self.assertNotIn('zlib', ' '.join(ci.windows_command(installer_only=True)))
 
     @patch.dict(os.environ, TIMESCOPE_TURBO='0')
     def test_cross_cache_separates_host_and_target_and_omits_application(self):

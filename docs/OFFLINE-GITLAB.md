@@ -8,9 +8,9 @@ executor. The installed app starts in WebGL2 and offers the
 [WebGPU switch](WEBGPU-PILOT.md) beside Notifications.
 
 **Set only `TS_WINDOWS_IMAGE`** to the mirrored Turbo image pinned by digest.
-Leave **`TS_TARGET`** at its default, **`quick`**. It selects the GitLab job
-that builds just the installer. Existing API callers can keep sending
-`TS_TARGET=quick`. There is no `turbo` job.
+The default `TS_TARGET=turbo` runs the `turbo` job and builds just the installer.
+You can omit `TS_TARGET` in the UI and API. Remove any old installer target
+override from your project variables or API requests, or set it to `turbo`.
 
 ### Get the image
 
@@ -96,14 +96,14 @@ container so Cargo sees the same paths as during image preparation. Allow
 writable, executable space there. The wrapper returns the installer and
 timing report to the original checkout.
 
-The `quick` job requests three hours. A lower runner maximum still applies.
+The `turbo` job requests three hours. A lower runner maximum still applies.
 It prints its image, working directory and Rust cache selection before
 installing packages. A fresh checkout starts without a `target` directory.
 The build restores compiled dependencies from the image before invoking Cargo.
 
 If you see hundreds of `Compiling` lines, check the following.
 
-1. Confirm the `quick` job ran `sh ci/quick.sh` from the repository root.
+1. Confirm the `turbo` job ran `sh ci/turbo.sh` from the repository root.
    A plain Cargo command bypasses the image cache. The `windows` job
    starts a separate verification build.
 2. Compare the job image to the current internal digest of the mirrored
@@ -118,7 +118,7 @@ If you see hundreds of `Compiling` lines, check the following.
 4. If Cargo still recompiles dependencies after restoring them, set
    `CARGO_LOG=cargo::core::compiler::fingerprint=info` for one diagnostic
    job and inspect the first rebuild reason. The job also writes the cache
-   selection to `.qa/offline-ci/timings/quick.json`.
+   selection to `.qa/offline-ci/timings/turbo.json`.
 
 ### Updating the renderer
 
@@ -129,7 +129,7 @@ during connected preparation. A separate Docker stage runs
 from `ci/renderer-lock.json`. It then runs the renderer preparation and packaging
 tasks without network access. Only the resulting `1.148.1-webgpu.b3a1a592034b2` tarball enters the image.
 No separate renderer checkout, archive transfer or GitLab credential is needed.
-The image build and quick job check the SHA-256 in `scripts/ci_inputs.py`.
+The image build and `turbo` job check the SHA-256 in `scripts/ci_inputs.py`.
 Review the commit, build dependencies, lock and package digest together.
 The upstream project disables lockfiles. In a fresh Linux renderer checkout
 with LF line endings, set `TIMESCOPE` to the absolute TimeScope checkout path.
@@ -165,8 +165,8 @@ when lockfiles, the renderer package, pinned data, installer inputs or build too
 3. Give the runner access to GitLab, the internal registry, the runner helper
    and local cache and artifact storage. External network access is unnecessary.
    Allow at least 200 MiB per job artifact for this version.
-4. Start a manual pipeline with the default **quick** job. In that job,
-   browse the artifacts under `.qa/offline-ci/packages/quick/` and download
+4. Start a manual pipeline with the default **turbo** job. In that job,
+   browse the artifacts under `.qa/offline-ci/packages/turbo/` and download
    `TimeScope_<version>_x64-setup.exe`. The adjacent `artifacts.json` records
    its SHA-256. Windows needs the WebView2 Evergreen Runtime already installed.
 
@@ -183,7 +183,7 @@ The pipeline also accepts a pipeline API request with the same variable.
 
 | Selection | Jobs | Result |
 | --- | --- | --- |
-| `quick` (default) | quick | Windows x64 setup EXE only, using Turbo |
+| `turbo` (default) | turbo | Windows x64 setup EXE only |
 | `check` | check | Test reports, timings and verified web UI |
 | `windows` | check, sources, windows | Windows x64 current-user NSIS installer in a ZIP |
 | `linux` | check, sources, linux | Ubuntu 24.04 amd64 .deb in a ZIP |
@@ -224,7 +224,7 @@ sha256sum timescope-ci.tar > timescope-ci.tar.sha256
 For a single platform, omit the other package image from both commands.
 These selections all require the check image. For `windows` or `both`,
 override `TS_WINDOWS_IMAGE` for that pipeline with the full `windows` image.
-Keep the project default pinned to Turbo for the installer-only `quick` job.
+Keep the project default pinned to Turbo for the installer-only `turbo` job.
 The prepared seed supplies the Rust
 toolchain, Node, MinGW, the terrain pack and the Tauri installer tools.
 Preparation refreshes locked caches and adds Clippy, rustfmt and Chromium for

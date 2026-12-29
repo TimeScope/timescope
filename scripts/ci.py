@@ -28,10 +28,8 @@ SHARED = OUT / 'shared'
 DIST = ROOT / 'frontend/dist'
 GNU = 'x86_64-pc-windows-gnu'
 SEED = Path('/opt/timescope/precompiled')
-# Previous public quick image (097f6ae). The compile settings are unchanged.
-LEGACY_CI = 'f337137774c7d07e45659d22c4dc42614a8a1096f8627493da5ddabe6bc4825b'
 JOBS = {
-    'quick': ['quick'],
+    'turbo': ['turbo'],
     'check': ['check'],
     'windows': ['check', 'sources', 'windows'],
     'linux': ['check', 'sources', 'linux'],
@@ -89,11 +87,6 @@ def cache_mismatch(cache, key):
         return 'unreadable identity.json'
     if not isinstance(actual, dict):
         return 'invalid identity.json'
-    config = actual.get('config')
-    if (cache == SEED and key['job'] == 'windows' and isinstance(config, dict)
-            and config.get('scripts/ci.py') == LEGACY_CI):
-        del config['scripts/ci.py']
-        config['cargo-profile'] = 'v1'
     if actual != key:
         return 'different ' + ', '.join(sorted(k for k in actual.keys() | key.keys()
                                                if k not in key or k not in actual or actual[k] != key[k]))
@@ -133,12 +126,12 @@ def save_cache(key):
     return used
 
 
-def windows_command(*, quick=False):
+def windows_command(*, installer_only=False):
     # A standalone job prepares the web assets here. Full builds reuse check's output.
     hook = ('npm --prefix frontend run build:webgpu -- --dist ../.qa/offline-ci/renderer/package'
-            if quick else 'python3 -B scripts/ci.py verify-frontend')
+            if installer_only else 'python3 -B scripts/ci.py verify-frontend')
     settings = {'build': {'beforeBuildCommand': hook}}
-    if quick and turbo():
+    if installer_only and turbo():
         settings['bundle'] = {'windows': {'nsis': {'compression': 'zlib'}}}
     config = json.dumps(settings)
     return [*NPM, 'run', 'tauri', '--', 'build', '--target', GNU, '--bundles', 'nsis',
@@ -186,12 +179,12 @@ def check(run, identity):
     })
 
 
-def quick_installer(run, output):
+def turbo_installer(run, output):
     bundle = ROOT / 'target' / GNU / 'release/bundle/nsis'
     if any(bundle.glob('*.exe')):
         raise ValueError('Use a clean workspace without previous installers')
     install_frontend(run)
-    run('desktop', windows_command(quick=True))
+    run('desktop', windows_command(installer_only=True))
     installers = list(bundle.glob('*.exe'))
     if len(installers) != 1 or not installers[0].name.endswith('_x64-setup.exe'):
         raise ValueError('Expected one Windows x64 installer')
@@ -206,12 +199,12 @@ def quick_installer(run, output):
 
 
 def stage(job, run, identity, payloads):
-    if job != 'quick':
+    if job != 'turbo':
         verify_shared(identity)
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / 'package'
-        if job == 'quick':
-            quick_installer(run, output)
+        if job == 'turbo':
+            turbo_installer(run, output)
         elif job == 'sources':
             output.mkdir()
             package_source.package_source(ROOT, output / 'chronoscope-source.zip')
@@ -271,12 +264,13 @@ def execute(job):
     selection = os.environ.get('TS_TARGET')
     if selection is not None and job not in JOBS.get(selection, []):
         raise ValueError('Unexpected job for TS_TARGET')
-    if turbo() and job != 'quick':
-        raise ValueError('The turbo image supports TS_TARGET=quick only')
-    primed = job == 'quick' and os.environ.get('TIMESCOPE_PRIMED_QUICK') == '1'
-    if primed and ROOT != Path('/tmp/timescope'):
-        # Direct scripts/ci.py callers must use the same path as ci/quick.sh.
-        subprocess.run(['sh', 'ci/quick.sh'], cwd=ROOT, check=True)
+    if job == 'turbo' and not turbo():
+        raise ValueError('TS_TARGET=turbo requires the Turbo image')
+    if turbo() and job != 'turbo':
+        raise ValueError('The Turbo image supports TS_TARGET=turbo only')
+    if job == 'turbo' and ROOT != Path('/tmp/timescope'):
+        # Direct scripts/ci.py callers must use the same path as ci/turbo.sh.
+        subprocess.run(['sh', 'ci/turbo.sh'], cwd=ROOT, check=True)
         return
     image = environment()
     print(f'Building {job} with image {image} in {ROOT}', flush=True)
@@ -295,15 +289,15 @@ def execute(job):
 
     try:
         if job != 'sources':
-            key = profile_key('windows' if job == 'quick' else job, identity, image)
+            key = profile_key('windows' if job == 'turbo' else job, identity, image)
             report['cache'] = restore_cache(key)
             print(f"Rust cache = {report['cache']}", flush=True)
         if job == 'check':
             check(run, identity)
         else:
             stage(job, run, identity, payloads)
-        # The primed quick workspace is disposable. Its cache never reaches GitLab.
-        if job != 'sources' and not primed:
+        # Turbo restores its libraries from the image in a disposable checkout.
+        if job not in ('sources', 'turbo'):
             try:
                 report['cache_bytes'] = save_cache(key)
             except OSError as exc:
@@ -317,7 +311,7 @@ def execute(job):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['plan', 'quick', 'check', 'sources', 'build', 'verify-frontend'])
+    parser.add_argument('action', choices=['plan', 'turbo', 'check', 'sources', 'build', 'verify-frontend'])
     parser.add_argument('target', nargs='?', choices=JOBS)
     args = parser.parse_args()
     if args.action == 'plan' and args.target:
@@ -326,10 +320,10 @@ def main():
         verify_shared(source_identity())
     elif args.action == 'build' and args.target in ('windows', 'linux'):
         execute(args.target)
-    elif args.action in ('quick', 'check', 'sources') and not args.target:
+    elif args.action in ('turbo', 'check', 'sources') and not args.target:
         execute(args.action)
     else:
-        parser.error('Use plan quick|check|windows|linux|both, quick, check, sources, or build windows|linux')
+        parser.error('Use plan turbo|check|windows|linux|both, turbo, check, sources, or build windows|linux')
 
 
 if __name__ == '__main__':

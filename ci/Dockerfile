@@ -51,17 +51,17 @@ RUN --mount=type=bind,source=ci/renderer-lock.json,target=/renderer-lock.json \
 RUN --network=none cd /renderer && node_modules/.bin/gulp prepare && npm run pack-webgpu && \
     mv Build/WebGPU/*.tgz /cesium-renderer-webgpu.tgz
 
-# Turbo supplies the installer-only GitLab job named quick.
+# Turbo builds the Windows installer without the verification stages.
 FROM cross AS turbo
 ENV TIMESCOPE_INPUTS=/opt/timescope/assets
 COPY --from=renderer /cesium-renderer-webgpu.tgz /opt/timescope/assets/
 RUN --network=none --mount=type=bind,source=.,target=/recipe \
-    cd /recipe && python3 -B scripts/ci_inputs.py quick
+    cd /recipe && python3 -B scripts/ci_inputs.py turbo
 ENV TIMESCOPE_OFFLINE=1
 
 # Compile locked dependencies and matching local libraries together.
 # No desktop application, installer or source checkout survives this layer.
-ENV TIMESCOPE_PRIMED_QUICK=1 TIMESCOPE_TURBO=1
+ENV TIMESCOPE_TURBO=1
 RUN --network=none --mount=type=bind,source=.,target=/recipe \
     --mount=type=tmpfs,target=/opt/timescope/cargo/registry/src \
     python3 -B /recipe/ci/prime.py windows /tmp/timescope
