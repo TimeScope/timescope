@@ -1,26 +1,40 @@
 # Offline GitLab builds on Linux
 
-## Quick Windows installer (default)
+## Windows installer with Turbo (default)
 
-Use one Linux x86-64 runner with a container executor. The default manual
-pipeline builds one optimized, unsigned Windows x64 setup EXE for the current
-user. It starts in WebGL2 and offers the [WebGPU switch](WEBGPU-PILOT.md)
-beside Notifications. Only the Windows build image is needed. Run tests separately in your
-connected environment.
+The default manual pipeline builds one optimized, unsigned Windows x64
+installer for the current user. Use a Linux x86-64 runner with a container
+executor. The installed app starts in WebGL2 and offers the
+[WebGPU switch](WEBGPU-PILOT.md) beside Notifications.
 
-### Fastest offline build
+**Set only `TS_WINDOWS_IMAGE`** to the mirrored Turbo image pinned by digest.
+Leave **`TS_TARGET`** at its default, **`quick`**. It selects the GitLab job
+that builds just the installer. Existing API callers can keep sending
+`TS_TARGET=quick`. There is no `turbo` job.
 
-Mirror the public [TimeScope repository](https://github.com/TimeScope/timescope)
-and this one Linux amd64 image. On a connected machine, pull it with
+### Get the image
+
+Mirror the [public TimeScope source](https://github.com/TimeScope/timescope)
+into GitLab. On a connected machine, pull the matching Linux amd64 image.
 
 ```sh
-docker pull ghcr.io/timescope/timescope-windows-gnu:turbo
+docker pull --platform linux/amd64 ghcr.io/timescope/timescope-windows-gnu:turbo
 ```
 
-Set **`TS_WINDOWS_IMAGE`** to the **internal** registry path and manifest
-digest after mirroring. Keep **`TS_TARGET=quick`**, the default GitLab job.
-The job uses the image automatically. No prior pipeline, external cache,
-WebGPU download or extra image is required.
+Mirror it into your internal registry. To transfer the published image by
+file instead, run these commands on the connected machine.
+
+```sh
+docker save -o timescope-turbo.tar ghcr.io/timescope/timescope-windows-gnu:turbo
+sha256sum timescope-turbo.tar > timescope-turbo.tar.sha256
+```
+
+Follow [the isolated network steps](#on-the-isolated-network) below.
+For an existing installation, replace the old digest in `TS_WINDOWS_IMAGE`
+with the new **internal** Turbo digest. No previous pipeline, external cache,
+separate WebGPU download or additional image is needed.
+
+### What Turbo precompiles
 
 The image includes compiled dependencies for Linux and Windows plus the
 TimeScope core and window capture libraries. It contains no built TimeScope
@@ -37,7 +51,7 @@ Rust cache = precompiled
 The job compares the contents of local library sources, build scripts,
 embedded resources and vendored crates to the image. It rebuilds changed
 libraries and their dependents. Refresh the image for new lockfiles, manifests,
-toolchain settings or pinned inputs. A mismatched turbo cache stops with a
+toolchain settings or pinned inputs. A mismatched Turbo cache stops with a
 diagnostic to prevent an unexpected full compile. A new image after a core
 source change restores the fastest path.
 
@@ -50,51 +64,55 @@ For repeat runs, the runner can retain the digest-pinned image locally if
 permitted by your registry policy. GitLab still needs the matching commit.
 The image pull, checkout and artifact upload are outside the build timings.
 
-### Building or publishing a precompiled image
+### Publish or build Turbo
 
-The manual **Publish offline Windows build image** workflow updates only the
-selected variant. For `turbo`, it builds and tests the image offline before
-publishing `:turbo` and `:turbo-<full public commit SHA>` with the same digest.
-The `quick` variant retains `:quick` and `:quick-precompiled-<full public commit SHA>`.
-That variant compiles the TimeScope libraries during the job. The optional
-`verified_sha` input restores the selected alias from a previously published
-version of that variant.
+Run [**Publish offline Windows build image**](https://github.com/TimeScope/timescope/actions/workflows/windows-offline-image.yml)
+manually on the public repository's `main` branch. Set `expected_sha` to the
+reviewed 40-character public commit SHA. Leave `verified_sha` empty for a new
+build. The workflow prepares Turbo, builds a Windows installer with networking
+disabled and no runner cache, then publishes `:turbo` and
+`:turbo-<full public commit SHA>`. It verifies both tags anonymously against
+the same manifest digest. To restore a previously tested Turbo image without
+rebuilding, supply its full public commit SHA in `verified_sha`.
 
-To build locally from a clean checkout on a connected Linux amd64 Docker host,
-run the following commands. The base image is only needed during preparation.
+To build a transfer archive locally, use a clean checkout on a connected
+Linux amd64 host with Git, Bash and Docker BuildKit.
 
 ```sh
-set -eu
-image="timescope-turbo:$(git rev-parse --short=12 HEAD)"
-docker build --platform linux/amd64 -f ci/Dockerfile --target turbo -t "$image" .
-bash ci/test-precompiled.sh "$image"
-docker save -o timescope-turbo.tar "$image"
-sha256sum timescope-turbo.tar > timescope-turbo.tar.sha256
+./ci/export-turbo.sh
 ```
 
-Both precompiled images use a disposable checkout at `/tmp/timescope`
-inside the job container so Cargo sees the same paths as during image
-preparation. Allow writable, executable space there. The wrapper returns the
-installer and timing report to the original checkout.
+The script runs `docker build --target turbo` from the selected Git commit
+and runs the same offline installer test as the workflow. The test requires
+matching local libraries and exactly one compiled crate, `timescope-desktop`.
+On success, transfer `timescope-turbo.tar` and `timescope-turbo.tar.sha256`
+from `.qa/exports/<commit>/` with the matching source. Existing exports are
+left untouched.
 
-The quick job requests three hours. A lower runner maximum still applies.
-The quick job prints its image, working directory and Rust cache selection
-before installing packages. A fresh checkout starts without a `target`
-directory. The build restores compiled dependencies from the image before
-invoking Cargo. An empty checkout by itself is expected.
+### Troubleshooting
+
+The GitLab job uses a disposable checkout at `/tmp/timescope` inside the
+container so Cargo sees the same paths as during image preparation. Allow
+writable, executable space there. The wrapper returns the installer and
+timing report to the original checkout.
+
+The `quick` job requests three hours. A lower runner maximum still applies.
+It prints its image, working directory and Rust cache selection before
+installing packages. A fresh checkout starts without a `target` directory.
+The build restores compiled dependencies from the image before invoking Cargo.
 
 If you see hundreds of `Compiling` lines, check the following.
 
-1. Select `TS_TARGET=quick` and run `sh ci/quick.sh` from the repository root.
-   A plain Cargo command bypasses the image cache. The `windows` target
+1. Confirm the `quick` job ran `sh ci/quick.sh` from the repository root.
+   A plain Cargo command bypasses the image cache. The `windows` job
    starts a separate verification build.
-2. Compare the job image to the internal registry digest for the current
-   mirrored `:turbo` or `:quick` tag. Updating a mirrored tag does not update a digest
-   already pinned in `TS_WINDOWS_IMAGE`. A missing `identity.json` means
-   the image's precompiled cache is unavailable. The smaller `quick` Docker
-   target and the base cross compiler do not include that cache.
+2. Compare the job image to the current internal digest of the mirrored
+   `:turbo` tag. A tag update leaves the digest pinned in `TS_WINDOWS_IMAGE`
+   unchanged. A missing `identity.json` means the precompiled cache is
+   unavailable. Check that the runner received the complete Turbo image.
 3. Look for `Rust cache = precompiled` and the path `/tmp/timescope`.
-   If the log reports different flags, check the Cargo home and checkout path against the remappings recorded in
+   If the log reports different flags, check the Cargo home and checkout
+   path against the remappings recorded in
    `/opt/timescope/precompiled/identity.json`. A config or lockfile change
    can require a new precompiled image. Preserve the frozen dependency checks.
 4. If Cargo still recompiles dependencies after restoring them, set
@@ -102,23 +120,9 @@ If you see hundreds of `Compiling` lines, check the following.
    job and inspect the first rebuild reason. The job also writes the cache
    selection to `.qa/offline-ci/timings/quick.json`.
 
-### Smaller alternative without precompiled Rust dependencies
+### Updating the renderer
 
-On a connected Linux x86-64 machine with Git, Docker BuildKit and enough
-space for a cold release build, run this from a clean TimeScope checkout.
-
-```sh
-./ci/export-quick.sh
-```
-
-The script builds the `quick` image, then runs the actual GitLab quick job
-in a fresh container with `--network=none`. It uses only the selected Git
-commit and the image. The test installer is discarded. A failure stops
-export. On success, transfer `timescope-quick.tar` and
-`timescope-quick.tar.sha256` from the printed `.qa/exports/<commit>/`
-directory. The script leaves existing exports untouched.
-
-All Windows image targets fetch the pinned
+Turbo and the full Windows verification image fetch the pinned
 [renderer revision](https://github.com/dev1837457/Cesium-Renderer-WebGPU/tree/c50fe5306bbfaa8b865135adb52eb576254cc9c7)
 during connected preparation. A separate Docker stage runs
 `ci/prepare-renderer.mjs` in the temporary checkout and installs dependencies
@@ -143,7 +147,7 @@ Copy the reviewed lock back to `ci/renderer-lock.json`. Rebuild the renderer
 with networking disabled, compare the package contents and check the new
 SHA-256 before updating `scripts/ci_inputs.py`.
 
-The image includes Rust, MinGW-w64, Node, NSIS, the Tauri installer plugin,
+Turbo includes Rust, MinGW-w64, Node, NSIS, the Tauri installer plugin,
 locked package caches and one copy of the terrain pack. It skips Chromium,
 Clippy, source archives and the Linux desktop toolchain. Rebuild the image
 when lockfiles, the renderer package, pinned data, installer inputs or build tools change.
@@ -153,7 +157,7 @@ when lockfiles, the renderer package, pinned data, installer inputs or build too
 1. Mirror the image into the internal registry and the matching public source
    into GitLab. If transferring files instead, check the tar with
    `sha256sum -c timescope-turbo.tar.sha256`, run `docker load -i timescope-turbo.tar`
-   and import the loaded tag. Use the corresponding filenames for a smaller image.
+   and import the loaded tag into the internal registry.
 2. Set just **`TS_WINDOWS_IMAGE`** in GitLab's CI/CD variables. Use the
    internal image reference including its registry manifest digest, such as
    `registry.example.local/tools/timescope-windows-gnu@sha256:<64-hex-digits>`.
@@ -161,7 +165,7 @@ when lockfiles, the renderer package, pinned data, installer inputs or build too
 3. Give the runner access to GitLab, the internal registry, the runner helper
    and local cache and artifact storage. External network access is unnecessary.
    Allow at least 200 MiB per job artifact for this version.
-4. Start a manual pipeline with **`TS_TARGET=quick`**. In the **quick** job,
+4. Start a manual pipeline with the default **quick** job. In that job,
    browse the artifacts under `.qa/offline-ci/packages/quick/` and download
    `TimeScope_<version>_x64-setup.exe`. The adjacent `artifacts.json` records
    its SHA-256. Windows needs the WebView2 Evergreen Runtime already installed.
@@ -179,7 +183,7 @@ The pipeline also accepts a pipeline API request with the same variable.
 
 | Selection | Jobs | Result |
 | --- | --- | --- |
-| `quick` (default) | quick | Windows x64 setup EXE only |
+| `quick` (default) | quick | Windows x64 setup EXE only, using Turbo |
 | `check` | check | Test reports, timings and verified web UI |
 | `windows` | check, sources, windows | Windows x64 current-user NSIS installer in a ZIP |
 | `linux` | check, sources, linux | Ubuntu 24.04 amd64 .deb in a ZIP |
@@ -219,8 +223,8 @@ sha256sum timescope-ci.tar > timescope-ci.tar.sha256
 
 For a single platform, omit the other package image from both commands.
 These selections all require the check image. For `windows` or `both`,
-point `TS_WINDOWS_IMAGE` at the full `windows` image, which also supports
-`quick`. The `quick` and `turbo` images support only the quick job.
+override `TS_WINDOWS_IMAGE` for that pipeline with the full `windows` image.
+Keep the project default pinned to Turbo for the installer-only `quick` job.
 The prepared seed supplies the Rust
 toolchain, Node, MinGW, the terrain pack and the Tauri installer tools.
 Preparation refreshes locked caches and adds Clippy, rustfmt and Chromium for

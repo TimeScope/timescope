@@ -51,22 +51,30 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(package['version'], expected['version'])
                 self.assertEqual(package['integrity'], expected['integrity'])
 
-    def test_export_requires_a_successful_cold_offline_build(self):
-        script = self.put('ci/export-quick.sh', (ci.ROOT / 'ci/export-quick.sh').read_bytes())
+    def test_turbo_export_requires_a_successful_offline_installer_build(self):
+        script = self.put('ci/export-turbo.sh', (ci.ROOT / 'ci/export-turbo.sh').read_bytes())
+        self.put('ci/test-precompiled.sh', (ci.ROOT / 'ci/test-precompiled.sh').read_bytes())
         docker = self.put('bin/docker', b"""#!/bin/sh
 set -eu
 echo "$@" >> "$HOME/commands"
 case "$1" in
     build)
+        case "$*" in *"--target turbo --tag timescope-turbo:"*) ;; *) exit 2 ;; esac
         while [ "$1" != --iidfile ]; do shift; done
         echo sha256:fixture > "$2"
         test ! -e "$3/.qa"
         ;;
     run)
         case "$*" in
-            *--pull=never*--network=none*sha256:fixture*"python3 -B scripts/ci.py quick"*) ;;
+            *--pull=never*--network=none*TS_TARGET=quick*sha256:fixture*TIMESCOPE_TURBO*"sh ci/quick.sh"*) ;;
             *) exit 2 ;;
         esac
+        echo "All local library sources match the image."
+        echo "   Compiling timescope-desktop v1.0"
+        if [ "$RESULT" = rebuild ]; then
+            echo "   Compiling extra-library v1.0"
+            exit 0
+        fi
         exit "$RESULT" ;;
     image) echo sha256:fixture ;;
     save) echo image > "$3" ;;
@@ -87,13 +95,13 @@ esac
         git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'fixture')
         export = self.root / '.qa/exports' / git('rev-parse', 'HEAD')
         self.put('.qa/stale-file')
-        for result in (7, 0):
-            run = subprocess.run(['sh', script], env=dict(env, RESULT=str(result)), capture_output=True)
+        for mode, result in [('7', 7), ('rebuild', 1), ('0', 0)]:
+            run = subprocess.run(['sh', script], env=dict(env, RESULT=mode), capture_output=True)
             self.assertEqual(run.returncode, result, run.stderr)
             if result:
                 self.assertFalse(export.exists())
                 self.assertNotIn('save -o', (self.inputs / 'commands').read_text())
-        subprocess.run(['sha256sum', '-c', 'timescope-quick.tar.sha256'], cwd=export,
+        subprocess.run(['sha256sum', '-c', 'timescope-turbo.tar.sha256'], cwd=export,
                        check=True, capture_output=True)
 
     def test_gnu_target_and_frozen_optimized_builds(self):
@@ -227,11 +235,12 @@ esac
                 ci.verify_shared(identity, self.root, dist)
 
     def test_quick_direct_call_uses_the_primed_checkout(self):
-        with patch.dict(os.environ, TIMESCOPE_PRIMED_QUICK='1', TS_TARGET='quick'), \
+        with patch.dict(os.environ, TIMESCOPE_TURBO='1', TIMESCOPE_PRIMED_QUICK='1', TS_TARGET='quick'), \
                 patch.object(ci, 'ROOT', self.root), patch('subprocess.run') as run:
             ci.execute('quick')
             run.assert_called_once_with(['sh', 'ci/quick.sh'], cwd=self.root, check=True)
 
+    @patch.dict(os.environ, TIMESCOPE_TURBO='0')
     def test_image_cache_keeps_the_previous_quick_build_compatible(self):
         stamp = {'job': 'windows', 'image': 'image-seed', 'inputs': {'Cargo.lock': 'pinned'},
                  'config': {'Cargo.toml': 'hash', 'scripts/ci.py': ci.LEGACY_CI}, 'flags': 'same'}
@@ -303,10 +312,13 @@ esac
                 restore.assert_called_once_with(ci.ROOT, ci.GNU, self.inputs)
             self.assertNotIn('zlib', ' '.join(ci.windows_command()))
             self.assertIn('zlib', ' '.join(ci.windows_command(quick=True)))
-        self.assertNotIn('zlib', ' '.join(ci.windows_command(quick=True)))
+        with patch.dict(os.environ, TIMESCOPE_TURBO='0'):
+            self.assertNotIn('zlib', ' '.join(ci.windows_command(quick=True)))
 
+    @patch.dict(os.environ, TIMESCOPE_TURBO='0')
     def test_cross_cache_separates_host_and_target_and_omits_application(self):
-        with patch.object(ci_cache, 'ROOT', self.root), patch.object(ci, 'OUT', self.inputs):
+        with patch.object(ci_cache, 'ROOT', self.root), patch.object(ci, 'OUT', self.inputs), \
+                patch.object(ci, 'SEED', self.root / 'empty-seed'):
             host = self.put('target/release/build/serde/123/out/file')
             cross = self.put(f'target/{ci.GNU}/release/build/serde/123/out/file', b'target')
             app = self.put(f'target/{ci.GNU}/release/build/timescope-desktop/123/out/app.exe')

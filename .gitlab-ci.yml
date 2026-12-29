@@ -7,7 +7,7 @@ variables:
   TS_TARGET:
     value: "quick"
     options: ["quick", "check", "windows", "linux", "both"]
-    description: "Quick builds just the Windows installer. Other selections include verification."
+    description: "Leave quick selected to build just the Windows installer with Turbo. Other selections include verification."
   GIT_STRATEGY: clone
   CARGO_NET_OFFLINE: "true"
   npm_config_offline: "true"
