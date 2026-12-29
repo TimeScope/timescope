@@ -10,7 +10,7 @@ license = "MIT"
 [workspace]
 members = ["src-tauri"]
 default-members = ["."]
-exclude = ["vendor/calamine", "vendor/rstar", "vendor/argmin", "tests/rstar-backport"]
+exclude = ["vendor/calamine", "vendor/argmin", "vendor/zbus-secret-service-keyring-store", "tests/rstar"]
 resolver = "2"
 
 [features]
@@ -38,8 +38,8 @@ shapefile = { version = "=0.9.0", default-features = false, features = ["geo-typ
 geozero = { version = "=0.15.1", default-features = false, features = ["with-wkb", "with-geo"] }
 tiff = "=0.11.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-calamine = { version = "0.40.0", features = ["dates"] }
-chrono = { version = "0.4", features = ["serde"] }
+calamine = "0.41.0"
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 csv = "1.3"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -64,7 +64,7 @@ getrandom = "0.3"
 geographiclib-rs = { version = "0.2", default-features = false }
 mgrs-convert = "=0.1.0"
 wkt = "0.14.0"
-geo = { version = "0.31.0", default-features = false }
+geo = { version = "0.34.0", default-features = false }
 schemars = { version = "1", features = ["derive"] }
 regex = "1"
 average = { version = "=0.17.0", default-features = false, features = ["std"] }
@@ -105,8 +105,8 @@ codegen-units = 1
 strip = true
 
 [patch.crates-io]
+zbus-secret-service-keyring-store = { path = "vendor/zbus-secret-service-keyring-store" }
 calamine = { path = "vendor/calamine" }
-rstar = { path = "vendor/rstar" }
 
 argmin = { path = "vendor/argmin" }
 

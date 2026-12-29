@@ -107,7 +107,7 @@ const tips: Record<string, string> = {
   export:
     "Review counts and export all, filtered or selected events to CSV. Ctrl/Cmd+E.",
   "date-format":
-    "Optional chrono format matching the source, e.g. %d/%m/%Y %H:%M:%S. Overrides automatic parsing.",
+    "Optional strftime format matching the source, e.g. %d/%m/%Y %H:%M:%S. Overrides automatic parsing.",
   "time-offset":
     "Assumed offset from UTC, in minutes, for values without a timezone. +120 means UTC+02:00.",
   "date-order": "Resolve ambiguous numeric dates as day/month or month/day.",

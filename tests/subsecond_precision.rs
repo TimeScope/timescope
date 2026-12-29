@@ -423,3 +423,60 @@ fn signed_iso_years_keep_seconds_and_fractions_in_editor_input() {
         assert_eq!(parse(&format!("{}Z", prefix.replace(' ', "T"))), epoch);
     }
 }
+
+#[test]
+fn saved_custom_formats_keep_offsets_and_fraction_units() {
+    let custom = |input: &str, format: &str| {
+        timestamps::parse(
+            input,
+            &Options {
+                custom: format,
+                default_date: "1970-01-01",
+                offset_minutes: 60,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(
+        custom("1970-01-01T05:44:59.999999999+05:45", "%+").unwrap(),
+        -1e-9
+    );
+    assert_eq!(
+        custom("01/01/1970 05:45:00.125 +05:45", "%d/%m/%Y %T%.f %z").unwrap(),
+        0.125
+    );
+    assert_eq!(custom("1970-01-01T05:45:00+0545", "%+").unwrap(), 0.);
+    assert_eq!(custom("01:00:00.1", "%T.%f").unwrap(), 1e-9);
+    assert_eq!(custom("01:00:00.1", "%T%.f").unwrap(), 0.1);
+    assert_eq!(custom("1970-01-01T00:00:00Z", "%FT%T%#z").unwrap(), 0.);
+    assert_eq!(custom("01:00:00.1234567891", "%T%.f").unwrap(), 0.123456789);
+    assert_eq!(custom("0.125", "%s%.f").unwrap(), 0.125);
+    assert!(custom("19700101235960", "%Y%m%d%H%M%S").is_err());
+    assert!(custom("1970-01-01 23:59:60", "%F %T").is_err());
+}
+
+#[test]
+fn utc_labels_and_legacy_calendar_bounds_round_trip() {
+    for (epoch, label) in [
+        (-8_334_601_228_800., "-262143-01-01T00:00:00Z"),
+        (-62_167_219_200., "0000-01-01T00:00:00Z"),
+        (-0.000000001, "1969-12-31T23:59:59.999999999Z"),
+        (0.1, "1970-01-01T00:00:00.100Z"),
+        (0.0001, "1970-01-01T00:00:00.000100Z"),
+        (253_402_300_799., "9999-12-31T23:59:59Z"),
+        (253_402_300_800., "+10000-01-01T00:00:00Z"),
+        (8_210_266_876_799., "+262142-12-31T23:59:59Z"),
+    ] {
+        assert_eq!(parse(label), epoch, "{label}");
+        assert_eq!(timestamps::utc_time(epoch).as_deref(), Some(label));
+    }
+    assert_eq!(parse("9999-12-31 24:00"), 253_402_300_800.);
+    let (_, end) = timestamps::parse_interval("9999-12", &Options::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(end, 253_402_300_800_f64.next_down());
+    assert!(timestamps::datetime(-8_334_601_228_801.).is_none());
+    assert!(timestamps::datetime(8_210_266_876_800.).is_none());
+    assert_eq!(timestamps::utc_year(parse("-003000-02-01")), Some(-3000));
+    assert!(timestamps::parse("+012300-02-29", &Options::default()).is_err());
+}

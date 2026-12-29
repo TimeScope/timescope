@@ -22,6 +22,7 @@
 !frontend/src/release-packages.json
 !ci/prime.py
 !ci/renderer-lock.json
+!ci/prepare-renderer.mjs
 # Local library inputs for the turbo image. The desktop source stays out.
 !src/**
 !build.rs

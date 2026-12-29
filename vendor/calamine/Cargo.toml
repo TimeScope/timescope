@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.89"
 name = "calamine"
-version = "0.40.0"
+version = "0.41.0"
 authors = ["Johann Tuffe <tafia973@gmail.com>"]
 build = false
 exclude = ["tests/**/*"]
@@ -97,8 +97,21 @@ name = "read_cell_styles"
 path = "examples/read_cell_styles.rs"
 
 [[example]]
+name = "read_datetimes"
+path = "examples/read_datetimes.rs"
+required-features = ["chrono"]
+
+[[example]]
+name = "read_formulas"
+path = "examples/read_formulas.rs"
+
+[[example]]
 name = "read_hyperlinks"
 path = "examples/read_hyperlinks.rs"
+
+[[example]]
+name = "read_merged_regions"
+path = "examples/read_merged_regions.rs"
 
 [[example]]
 name = "read_picture_data"
@@ -106,8 +119,16 @@ path = "examples/read_picture_data.rs"
 required-features = ["picture"]
 
 [[example]]
+name = "read_pivot_tables"
+path = "examples/read_pivot_tables.rs"
+
+[[example]]
 name = "read_properties"
 path = "examples/read_properties.rs"
+
+[[example]]
+name = "read_vba"
+path = "examples/read_vba.rs"
 
 [[example]]
 name = "search_errors"

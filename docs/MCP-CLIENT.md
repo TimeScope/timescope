@@ -56,7 +56,7 @@ External actions are outside TimeScope Undo, its file-root restriction and works
 
 ## Protocol, bounds and current limitations
 
-The client uses the [official Rust MCP SDK](https://github.com/modelcontextprotocol/rust-sdk), pinned to rmcp 3.5.1. It supports stdio and Streamable HTTP, current **2026-07-28** discovery plus compatibility initialization for older servers, including **2025-11-25**. A thin adapter bounds response allocation while leaving negotiation, sessions and protocol messages to the SDK. See the [MCP transport specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports).
+The client uses the [official Rust MCP SDK](https://github.com/modelcontextprotocol/rust-sdk), pinned to rmcp 3.13.0. It supports stdio and Streamable HTTP, current **2026-07-28** discovery plus compatibility initialization for older servers, including **2025-11-25**. A thin adapter bounds response allocation while leaving negotiation, sessions and protocol messages to the SDK. See the [MCP transport specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports).
 
 Connections are limited to 16. Discovery is limited to 16 pages, 256 tools and 2 MiB of tool definitions per server; responses and stdio frames are bounded to 2 MiB. Four calls per connection may be in flight, with at most two HTTP posts concurrently. Operations time out after 60 seconds. SI exposes at most 128 total functions/256 KiB of schemas, counting both TimeScope and external tools, and retains its existing turn, call and context budgets. Excess data fails explicitly rather than silently executing an incomplete request. Connection/authentication errors avoid echoing credentials and server response bodies into the app log.
 

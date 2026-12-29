@@ -21,7 +21,6 @@ LIBRARIES = {
                                  'src-tauri/window-capture/build.rs', 'src-tauri/window-capture/Recording.swift'),
     'argmin': ('vendor/argmin/**/*',),
     'calamine': ('vendor/calamine/**/*',),
-    'rstar': ('vendor/rstar/**/*',),
 }
 
 

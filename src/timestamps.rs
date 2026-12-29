@@ -3,7 +3,12 @@
 //! The wire, SQLite and browser representation is IEEE 754 binary64 seconds.
 //! Resolution is magnitude dependent (~0.24 microsecond around 2026), not an
 //! arbitrary minute or second bucket. Source attributes retain the original text.
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use jiff::{
+    civil::{Date, DateTime, Time},
+    fmt::{rfc2822, strtime},
+    tz::Offset,
+    Timestamp,
+};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -34,48 +39,70 @@ pub struct Options<'a> {
     pub encoding: TimeEncoding,
     pub default_date: &'a str,
 }
-/// Convert a finite epoch to the calendar using its shortest round-trip decimal.
-/// This avoids exposing binary subtraction noise as invented nanoseconds in labels.
-pub fn datetime(epoch: f64) -> Option<DateTime<Utc>> {
-    if !epoch.is_finite() || epoch.abs() > 9_000_000_000_000. {
+// Keep the existing workspace limits (-262143 through +262142). A Gregorian
+// cycle repeats both leap years and weekdays. For expanded years outside
+// Jiff's range, carry the exact whole-cycle displacement alongside the date.
+const CALENDAR: std::ops::Range<f64> = -8_334_601_228_800.0..8_210_266_876_800.0;
+const CYCLE: i64 = 146_097 * 86_400;
+
+/// Use the shortest round-trip decimal to avoid inventing fractional digits.
+fn epoch_nanos(epoch: f64) -> Option<i128> {
+    if !CALENDAR.contains(&epoch) {
         return None;
     }
+    let whole = epoch as i128 * 1_000_000_000;
     if epoch.fract() == 0. {
-        return DateTime::from_timestamp(epoch as i64, 0);
+        return Some(whole);
     }
     let text = epoch.abs().to_string();
-    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-    let seconds = whole.parse::<i64>().ok()?;
-    let nanos = format!("{fraction:0<9}")[..9].parse::<u32>().ok()?;
-    if epoch < 0. {
-        if nanos == 0 {
-            DateTime::from_timestamp(-seconds, 0)
-        } else {
-            DateTime::from_timestamp(-seconds - 1, 1_000_000_000 - nanos)
-        }
+    let fraction = text.split_once('.')?.1;
+    let nanos = format!("{fraction:0<9}")[..9].parse::<i128>().ok()?;
+    Some(if epoch < 0. {
+        whole - nanos
     } else {
-        DateTime::from_timestamp(seconds, nanos)
-    }
+        whole + nanos
+    })
 }
-fn epoch(t: DateTime<impl chrono::TimeZone>) -> Result<f64, String> {
-    if t.timestamp_subsec_nanos() >= 1_000_000_000 {
-        return Err("Leap seconds cannot be represented by Unix timestamps".into());
+
+/// UTC civil date/time and seconds to add back for expanded years.
+pub fn datetime(epoch: f64) -> Option<(DateTime, i64)> {
+    datetime_nanos(epoch_nanos(epoch)?)
+}
+
+fn datetime_nanos(nanos: i128) -> Option<(DateTime, i64)> {
+    let seconds = i64::try_from(nanos.div_euclid(1_000_000_000)).ok()?;
+    if !CALENDAR.contains(&(seconds as f64)) {
+        return None;
     }
-    // Construct the decimal before conversion so there is only one binary64 rounding.
-    let secs = t.timestamp();
-    let nanos = t.timestamp_subsec_nanos();
-    if nanos == 0 {
-        return valid(secs as f64);
-    }
-    let text = if secs < 0 && nanos != 0 {
-        format!("-{}.{:09}", -(secs + 1), 1_000_000_000 - nanos)
+    let shift = if (-377_673_580_800..253_370_764_800).contains(&seconds) {
+        0 // Years -9998..=9998, leaving room for calendar arithmetic.
     } else {
-        format!("{secs}.{nanos:09}")
+        seconds.div_euclid(CYCLE) * CYCLE
     };
-    valid(text.parse().map_err(|_| "Invalid epoch")?)
+    let ts = Timestamp::new(seconds - shift, nanos.rem_euclid(1_000_000_000) as i32).ok()?;
+    Some((Offset::UTC.to_datetime(ts), shift))
+}
+
+fn epoch(t: DateTime, shift: i64, offset_seconds: i64) -> Result<f64, String> {
+    let origin = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+    let nanos =
+        t.duration_since(origin).as_nanos() + i128::from(shift - offset_seconds) * 1_000_000_000;
+    if nanos % 1_000_000_000 == 0 {
+        return valid((nanos / 1_000_000_000) as f64);
+    }
+    // Construct the signed decimal before conversion for one binary64 rounding.
+    let sign = if nanos < 0 { "-" } else { "" };
+    let n = nanos.abs();
+    valid(
+        format!("{sign}{}.{:09}", n / 1_000_000_000, n % 1_000_000_000)
+            .parse()
+            .map_err(|_| "Invalid epoch")?,
+    )
 }
 fn valid(timestamp: f64) -> Result<f64, String> {
-    datetime(timestamp).ok_or_else(|| "Timestamp is outside the supported calendar".to_string())?;
+    if !CALENDAR.contains(&timestamp) {
+        return Err("Timestamp is outside the supported calendar".into());
+    }
     Ok(timestamp)
 }
 fn numeric(s: &str, encoding: TimeEncoding) -> Result<f64, String> {
@@ -152,17 +179,32 @@ fn normalize(s: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
-pub fn date(s: &str, order: DateOrder) -> Result<NaiveDate, String> {
+/// Civil date and whole-cycle displacement in seconds.
+pub fn date(s: &str, order: DateOrder) -> Result<(Date, i64), String> {
     let s = s.trim();
     if s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()) {
-        if let Ok(d) = NaiveDate::parse_from_str(s, "%Y%m%d") {
-            return Ok(d);
+        if let Ok(d) = Date::strptime("%Y%m%d", s) {
+            return Ok((d, 0));
         }
     }
-    // JavaScript ISO strings use a signed, six-digit year outside 0000..9999.
+    // JavaScript ISO strings use signed six-digit years outside 0000..9999.
     if s.starts_with(['-', '+']) {
-        return NaiveDate::parse_from_str(s, "%Y-%m-%d")
-            .map_err(|_| format!("Invalid calendar date: {s}"));
+        let invalid = || format!("Invalid calendar date: {s}");
+        let (year, rest) = s[1..].split_once('-').ok_or_else(invalid)?;
+        let year = s[..year.len() + 1]
+            .parse::<i32>()
+            .ok()
+            .filter(|y| (-262143..=262142).contains(y))
+            .ok_or_else(invalid)?;
+        let (m, d) = rest.split_once('-').ok_or_else(invalid)?;
+        let cycles = (year - 2000).div_euclid(400);
+        let day = Date::new(
+            (year - cycles * 400) as i16,
+            m.parse().map_err(|_| invalid())?,
+            d.parse().map_err(|_| invalid())?,
+        )
+        .map_err(|_| invalid())?;
+        return Ok((day, i64::from(cycles) * CYCLE));
     }
     let parts: Vec<_> = s.split(['-', '/', '.', ' ']).collect();
     if parts.len() == 3
@@ -209,8 +251,13 @@ pub fn date(s: &str, order: DateOrder) -> Result<NaiveDate, String> {
                 if use_dmy { a } else { b },
             )
         };
-        return NaiveDate::from_ymd_opt(year, month, day)
-            .ok_or_else(|| format!("Invalid calendar date: {s}"));
+        return Date::new(
+            year as i16,
+            month.try_into().map_err(|_| "Invalid month")?,
+            day.try_into().map_err(|_| "Invalid day")?,
+        )
+        .map(|d| (d, 0))
+        .map_err(|_| format!("Invalid calendar date: {s}"));
     }
     let words = s
         .replace([',', '-', '/', '.'], " ")
@@ -228,13 +275,13 @@ pub fn date(s: &str, order: DateOrder) -> Result<NaiveDate, String> {
         "%b %d %y",
         "%a %b %d %Y",
     ] {
-        if let Ok(d) = NaiveDate::parse_from_str(&words, format) {
-            return Ok(d);
+        if let Ok(d) = Date::strptime(format, &words) {
+            return Ok((d, 0));
         }
     }
     for format in ["%G-W%V-%u", "%Y-%j"] {
-        if let Ok(d) = NaiveDate::parse_from_str(s, format) {
-            return Ok(d);
+        if let Ok(d) = Date::strptime(format, s) {
+            return Ok((d, 0));
         }
     }
     Err(format!("Unrecognized calendar date: {s}"))
@@ -393,34 +440,142 @@ fn split(s: &str) -> (&str, &str) {
     }
     (s, "")
 }
+pub(crate) fn rfc3339(input: &str) -> Option<(DateTime, &str)> {
+    // Require a complete RFC 3339 epoch. Jiff also accepts partial times and
+    // normalizes leap seconds to :59, which would silently change a sample.
+    static EPOCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r"^([0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-5][0-9]",
+            r"(?:\.[0-9]+)?)([Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$"
+        ))
+        .unwrap()
+    });
+    let fields = EPOCH.captures(input)?;
+    let local = &fields[1];
+    let start = local[..local.len().min(29)] // nanoseconds, ignoring further digits
+        .parse::<jiff::civil::DateTime>()
+        .ok()?;
+    let offset = match fields.get(2)?.as_str() {
+        "Z" | "z" | "-00:00" => "+00:00",
+        value => value,
+    };
+    Some((start, offset))
+}
+
+fn rfc3339_epoch(input: &str) -> Option<f64> {
+    let (dt, offset) = rfc3339(input)?;
+    let seconds = if offset == "+00:00" {
+        0
+    } else {
+        i64::from(strtime::parse("%:z", offset).ok()?.offset()?.seconds())
+    };
+    epoch(dt, 0, seconds).ok()
+}
+
+// Preserve formats stored in existing import mappings. Jiff treats bare %f as
+// a decimal fraction, whereas these mappings use it as an integer nano count.
+fn custom_fields(format: &str, input: &str) -> Option<strtime::BrokenDownTime> {
+    let mut value = std::borrow::Cow::Borrowed(input);
+    let mut format = format
+        .replace("%r", "%I:%M:%S %p")
+        .replace("%T", "%H:%M:%S");
+    // The permissive zone directive accepts Z and offsets with optional minutes.
+    if format.ends_with("%#z") {
+        format.truncate(format.len() - 3);
+        format.push_str("%:::z");
+        if input.ends_with(['Z', 'z']) {
+            value = format!("{}+00:00", &input[..input.len() - 1]).into();
+        } else if let Some(i) = input.rfind(['+', '-']) {
+            if input.len() - i == 5 {
+                format = format.replace("%:::z", "%z");
+            }
+        }
+    }
+    // Source strings may have more than nine digits. Keep the first nine
+    // without rounding into the next second.
+    if let Some((prefix, _)) = format.split_once("%.f") {
+        let (_, pos) = strtime::BrokenDownTime::parse_prefix(prefix, value.as_ref()).ok()?;
+        if let Some(fraction) = value.get(pos..)?.strip_prefix('.') {
+            let count = fraction.bytes().take_while(u8::is_ascii_digit).count();
+            if count > 9 {
+                value.to_mut().replace_range(pos + 10..pos + 1 + count, "");
+            }
+        }
+    }
+    let input = value.as_ref();
+    let mut fields = strtime::parse(&format, input)
+        .or_else(|_| strtime::parse(format.replace("%z", "%:z"), input))
+        .or_else(|_| strtime::parse(format.replace("%:z", "%z"), input))
+        .ok()?;
+    // Detect leap seconds before Jiff's normalization from 60 to 59 can
+    // turn an unrepresentable instant into a valid but incorrect timestamp.
+    if fields.second() == Some(59) && input.contains("60") {
+        if let Some((prefix, _)) = format.split_once("%S") {
+            let (_, pos) = strtime::BrokenDownTime::parse_prefix(prefix, input).ok()?;
+            if input.get(pos..)?.trim_start().starts_with("60") {
+                return None;
+            }
+        }
+    }
+    if let Some((prefix, _)) = format.split_once("%f") {
+        let (_, pos) = strtime::BrokenDownTime::parse_prefix(prefix, input).ok()?;
+        let digits = input
+            .get(pos..)?
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count()
+            .min(9);
+        let ns = input.get(pos..pos + digits)?.parse().ok()?;
+        fields.set_subsec_nanosecond(Some(ns)).ok()?;
+    }
+    Some(fields)
+}
+
 pub fn parse(s: &str, options: &Options<'_>) -> Result<f64, String> {
     let s = normalize(s);
     if s.is_empty() {
         return Err("Timestamp is empty".into());
     }
+    let assumed = i64::from(options.offset_minutes) * 60;
     if !options.custom.is_empty() {
-        if let Ok(t) = DateTime::parse_from_str(&s, options.custom) {
-            return epoch(t);
+        let mismatch = || {
+            format!(
+                "Timestamp does not match custom format {}: {s}",
+                options.custom
+            )
+        };
+        if options.custom == "%+" {
+            // Saved %+ mappings also accept offsets written as +HHMM.
+            if let Some(i) = s.rfind(['+', '-']) {
+                if s.len() - i == 5 && s[i + 1..].bytes().all(|b| b.is_ascii_digit()) {
+                    let mut normalized = s.clone();
+                    normalized.insert(i + 3, ':');
+                    return rfc3339_epoch(&normalized).ok_or_else(mismatch);
+                }
+            }
+            return rfc3339_epoch(&s).ok_or_else(mismatch);
         }
-        if let Ok(t) = NaiveDateTime::parse_from_str(&s, options.custom) {
-            return valid(epoch(t.and_utc())? - f64::from(options.offset_minutes) * 60.);
+        let fields = custom_fields(options.custom, &s).ok_or_else(mismatch)?;
+        if let Some(ts) = fields.timestamp() {
+            let dt = Offset::UTC
+                .to_datetime(ts)
+                .with()
+                .subsec_nanosecond(fields.subsec_nanosecond().unwrap_or(0))
+                .build()
+                .map_err(|_| mismatch())?;
+            return epoch(dt, 0, 0);
         }
-        if let Ok(d) = NaiveDate::parse_from_str(&s, options.custom) {
-            return valid(
-                epoch(d.and_hms_opt(0, 0, 0).unwrap().and_utc())?
-                    - f64::from(options.offset_minutes) * 60.,
-            );
-        }
-        if let Ok(t) = NaiveTime::parse_from_str(&s, options.custom) {
-            let d = date(options.default_date, DateOrder::Auto)?;
-            return valid(
-                epoch(d.and_time(t).and_utc())? - f64::from(options.offset_minutes) * 60.,
-            );
-        }
-        return Err(format!(
-            "Timestamp does not match custom format {}: {s}",
-            options.custom
-        ));
+        let (day, shift) = if fields.year().is_none()
+            && fields.iso_week_year().is_none()
+            && fields.hour().is_some()
+        {
+            date(options.default_date, DateOrder::Auto)?
+        } else {
+            (fields.to_date().map_err(|_| mismatch())?, 0)
+        };
+        let time = fields.to_time().map_err(|_| mismatch())?;
+        let offset = fields.offset().map_or(assumed, |z| i64::from(z.seconds()));
+        return epoch(day.to_datetime(time), shift, offset);
     }
     if options.encoding == TimeEncoding::TimeOfDay {
         if options.default_date.is_empty() {
@@ -446,32 +601,34 @@ pub fn parse(s: &str, options: &Options<'_>) -> Result<f64, String> {
             Ok(value)
         };
     }
-    if let Ok(t) = DateTime::parse_from_rfc3339(&s) {
-        return epoch(t);
+    if let Some(t) = rfc3339_epoch(&s) {
+        return Ok(t);
     }
-    if let Ok(t) = DateTime::parse_from_rfc2822(&s) {
-        return epoch(t);
+    if s.contains(':') && s.contains(' ') && !s.contains(":60") {
+        if let Ok(ts) = rfc2822::DateTimeParser::new().parse_timestamp(&s) {
+            return epoch(Offset::UTC.to_datetime(ts), 0, 0);
+        }
     }
     // Calendar-width integers must not silently switch units on a bad row.
     // Explicit Unix encodings are handled above, before automatic detection.
     if matches!(s.len(), 8 | 12 | 14) && s.bytes().all(|b| b.is_ascii_digit()) {
         let parsed = if s.len() == 8 {
-            NaiveDate::parse_from_str(&s, "%Y%m%d").map(|d| d.and_time(NaiveTime::MIN))
+            Date::strptime("%Y%m%d", &s).map(|d| d.to_datetime(Time::midnight()))
         } else if s.len() == 12 {
-            NaiveDateTime::parse_from_str(&s, "%Y%m%d%H%M")
+            DateTime::strptime("%Y%m%d%H%M", &s)
         } else {
-            NaiveDateTime::parse_from_str(&s, "%Y%m%d%H%M%S")
+            DateTime::strptime("%Y%m%d%H%M%S", &s)
         };
         let t = parsed.map_err(|_| format!(
             "Invalid compact calendar timestamp {s}. For Unix timestamps choose an explicit Unix encoding."
         ))?;
-        return valid(epoch(t.and_utc())? - f64::from(options.offset_minutes) * 60.);
+        if s.len() == 14 && s.ends_with("60") {
+            return Err("Invalid seconds".into());
+        }
+        return epoch(t, 0, assumed);
     }
-    if let Ok(d) = date(&s, options.order) {
-        return valid(
-            epoch(d.and_hms_opt(0, 0, 0).unwrap().and_utc())?
-                - f64::from(options.offset_minutes) * 60.,
-        );
+    if let Ok((d, shift)) = date(&s, options.order) {
+        return epoch(d.to_datetime(Time::midnight()), shift, assumed);
     }
     if !options.default_date.is_empty()
         && [4, 6].contains(&s.len())
@@ -499,22 +656,15 @@ pub fn parse(s: &str, options: &Options<'_>) -> Result<f64, String> {
     } else {
         day
     };
-    let d = date(day, options.order)?;
+    let (d, shift) = date(day, options.order)?;
     if clock_text.is_empty() {
         return Err(format!("Unrecognized timestamp: {s}. Map a date column or provide a default date for time-only values."));
     }
     let (hour, minutes, seconds, nanos, next_day) = clock(clock_text)?;
-    let d = if next_day {
-        d.succ_opt().ok_or("Date overflow")?
-    } else {
-        d
-    };
-    valid(
-        epoch(
-            d.and_hms_nano_opt(hour, minutes, seconds, nanos)
-                .ok_or("Invalid time of day")?
-                .and_utc(),
-        )? - f64::from(offset) * 60.,
+    epoch(
+        d.at(hour as i8, minutes as i8, seconds as i8, nanos as i32),
+        shift + if next_day { 86_400 } else { 0 },
+        i64::from(offset) * 60,
     )
 }
 /// Full ISO start/end intervals used by event standards such as Darwin Core.
@@ -533,12 +683,13 @@ pub fn parse_interval(s: &str, options: &Options<'_>) -> Result<Option<(f64, f64
         && bytes[..4].iter().all(u8::is_ascii_digit)
         && bytes[5..].iter().all(u8::is_ascii_digit)
     {
-        let first = date(&format!("{text}-01"), options.order)?;
-        let next = first
-            .checked_add_months(chrono::Months::new(1))
-            .ok_or("Month overflow")?;
-        let start = parse(&first.to_string(), options)?;
-        let end = previous(parse(&next.to_string(), options)?);
+        let (first, _) = date(&format!("{text}-01"), options.order)?;
+        let start = epoch(
+            first.at(0, 0, 0, 0),
+            0,
+            i64::from(options.offset_minutes) * 60,
+        )?;
+        let end = previous(start + f64::from(first.days_in_month()) * 86_400.);
         return Ok(Some((start, end)));
     }
     let Some((start, end)) = text.split_once('/') else {
@@ -573,16 +724,18 @@ pub fn parse_fields(day: &str, time: Option<&str>, options: &Options<'_>) -> Res
         }
     }
     let day_text = split(&day).0;
-    let d = if !options.custom.is_empty() {
-        NaiveDate::parse_from_str(day_text, options.custom)
-            .map_err(|_| "Date column does not match custom format")?
+    let (d, shift) = if !options.custom.is_empty() {
+        (
+            Date::strptime(options.custom, day_text)
+                .map_err(|_| "Date column does not match custom format")?,
+            0,
+        )
     } else if !matches!(
         options.encoding,
         TimeEncoding::Auto | TimeEncoding::TimeOfDay
     ) {
-        datetime(numeric(&day, options.encoding)?)
-            .unwrap()
-            .date_naive()
+        let (dt, shift) = datetime(numeric(&day, options.encoding)?).ok_or("Date overflow")?;
+        (dt.date(), shift)
     } else {
         date(day_text, options.order)?
     };
@@ -610,17 +763,10 @@ pub fn parse_fields(day: &str, time: Option<&str>, options: &Options<'_>) -> Res
     } else {
         clock(&value)?
     };
-    let d = if next_day {
-        d.succ_opt().ok_or("Date overflow")?
-    } else {
-        d
-    };
-    valid(
-        epoch(
-            d.and_hms_nano_opt(hour, minutes, seconds, nanos)
-                .ok_or("Invalid time of day")?
-                .and_utc(),
-        )? - f64::from(offset) * 60.,
+    epoch(
+        d.at(hour as i8, minutes as i8, seconds as i8, nanos as i32),
+        shift + if next_day { 86_400 } else { 0 },
+        i64::from(offset) * 60,
     )
 }
 /// Evidence from numeric D/M dates. Never resolve conflicting or ambiguous samples silently.
@@ -645,13 +791,56 @@ pub fn infer_order<'a>(values: impl Iterator<Item = &'a str>) -> DateOrder {
         _ => DateOrder::Auto,
     }
 }
+fn year(d: DateTime, shift: i64) -> i32 {
+    i32::from(d.year()) + (shift / CYCLE) as i32 * 400
+}
+
+// Retain the existing 3/6/9 fractional digits in labels and exports.
+pub(crate) fn format_datetime(d: DateTime, time_only: bool) -> String {
+    let ns = d.subsec_nanosecond();
+    let precision = if ns == 0 {
+        0
+    } else if ns % 1_000_000 == 0 {
+        3
+    } else if ns % 1000 == 0 {
+        6
+    } else {
+        9
+    };
+    let time = format!("{:.*}", precision, d.time());
+    if time_only {
+        time
+    } else {
+        format!("{} {time}", d.date())
+    }
+}
+
+pub(crate) fn label(epoch: f64, separator: char) -> Option<String> {
+    label_nanos(epoch_nanos(epoch)?, separator)
+}
+
+pub(crate) fn label_nanos(nanos: i128, separator: char) -> Option<String> {
+    let (d, shift) = datetime_nanos(nanos)?;
+    let y = year(d, shift);
+    let y = if (0..=9999).contains(&y) {
+        format!("{y:04}")
+    } else {
+        format!("{y:+05}")
+    };
+    Some(format!(
+        "{y}-{:02}-{:02}{separator}{}",
+        d.month(),
+        d.day(),
+        format_datetime(d, true)
+    ))
+}
+
 /// Canonical UTC projections; these never change source timestamps or attributes.
 pub fn utc_time(epoch: f64) -> Option<String> {
-    datetime(epoch).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))
+    label(epoch, 'T').map(|s| format!("{s}Z"))
 }
 pub fn utc_year(epoch: f64) -> Option<i32> {
-    use chrono::Datelike;
-    datetime(epoch).map(|d| d.year())
+    datetime(epoch).map(|(d, shift)| year(d, shift))
 }
 
 /// Immediately preceding representable timestamp, for inclusive calendar interval ends.
@@ -675,10 +864,8 @@ pub fn seconds_between(end: f64, start: f64) -> f64 {
     if end.fract() == 0. && start.fract() == 0. {
         return end - start;
     }
-    if let Some((a, b)) = datetime(end).zip(datetime(start)) {
-        let nanos = (i128::from(a.timestamp()) - i128::from(b.timestamp())) * 1_000_000_000
-            + i128::from(a.timestamp_subsec_nanos())
-            - i128::from(b.timestamp_subsec_nanos());
+    if let Some((a, b)) = epoch_nanos(end).zip(epoch_nanos(start)) {
+        let nanos = a - b;
         if nanos != 0 || end == start {
             return nanos as f64 / 1_000_000_000.;
         }

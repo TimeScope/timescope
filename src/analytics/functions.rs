@@ -1,6 +1,6 @@
 //! Shared disk-backed calculation primitives for charts and analytics.
 use accurate::{sum::Neumaier, traits::SumAccumulator};
-use chrono::{Datelike, Timelike};
+use jiff::{tz::Offset, ToSpan};
 use rusqlite::{
     functions::{Aggregate, Context, FunctionFlags},
     Connection,
@@ -94,22 +94,23 @@ pub(crate) fn register(c: &Connection) -> rusqlite::Result<()> {
         }
         // Floor before conversion so negative subnanosecond instants stay in
         // their original second/day/month, without SQLite date rounding.
-        let d = crate::timestamps::datetime(time.floor())
+        let (d, shift) = crate::timestamps::datetime(time.floor())
             .ok_or_else(|| range_error("calendar instant"))?;
+        let outside = || range_error("calendar bucket outside supported range");
         let date = match kind.as_str() {
-            "year" => chrono::NaiveDate::from_ymd_opt(d.year(), 1, 1),
-            "month" => chrono::NaiveDate::from_ymd_opt(d.year(), d.month(), 1),
-            "week" => d.date_naive().checked_sub_signed(chrono::Duration::days(
-                d.weekday().num_days_from_monday() as i64,
-            )),
-            "day" | "hour" | "minute" | "second" => Some(d.date_naive()),
+            "year" => d.date().first_of_year(),
+            "month" => d.date().first_of_month(),
+            "week" => d
+                .date()
+                .checked_sub(d.weekday().to_monday_zero_offset().days())
+                .map_err(|_| outside())?,
+            "day" | "hour" | "minute" | "second" => d.date(),
             _ => {
                 return Err(rusqlite::Error::UserFunctionError(
                     "INVALID_ARGUMENT: unsupported UTC bucket".into(),
                 ))
             }
-        }
-        .ok_or_else(|| range_error("calendar bucket outside supported range"))?;
+        };
         let hour = if matches!(kind.as_str(), "hour" | "minute" | "second") {
             d.hour()
         } else {
@@ -121,12 +122,15 @@ pub(crate) fn register(c: &Connection) -> rusqlite::Result<()> {
             0
         };
         let second = if kind == "second" { d.second() } else { 0 };
-        Ok(Some(
-            date.and_hms_opt(hour, minute, second)
-                .unwrap()
-                .and_utc()
-                .timestamp() as f64,
-        ))
+        let start = Offset::UTC
+            .to_timestamp(date.at(hour, minute, second, 0))
+            .map_err(|_| outside())?;
+        let seconds = (start.as_second() + shift) as f64;
+        // Monday can precede the minimum supported year after restoring a cycle.
+        if kind == "week" && shift < 0 && crate::timestamps::datetime(seconds).is_none() {
+            return Err(outside());
+        }
+        Ok(Some(seconds))
     })?;
     c.create_scalar_function("an_quantile_rank", 2, flags, |ctx| {
         Ok(quantile_rank(ctx.get(0)?, ctx.get(1)?))
@@ -155,4 +159,40 @@ pub(crate) fn register(c: &Connection) -> rusqlite::Result<()> {
         }))
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_buckets_floor_before_epoch_and_preserve_gregorian_cycles() {
+        let c = Connection::open_in_memory().unwrap();
+        register(&c).unwrap();
+        let first = crate::timestamps::parse("-262143-01-01", &Default::default()).unwrap();
+        assert!(c
+            .query_row("SELECT an_bucket(?1, 'week')", [first], |row| row
+                .get::<_, f64>(0))
+            .is_err());
+        let bucket = |time: f64, kind: &str| {
+            c.query_row("SELECT an_bucket(?1, ?2)", (time, kind), |row| {
+                row.get::<_, f64>(0)
+            })
+            .unwrap()
+        };
+        for (kind, start) in [
+            ("second", -1.),
+            ("minute", -60.),
+            ("hour", -3600.),
+            ("day", -86400.),
+            ("week", -3. * 86400.), // Monday, 1969-12-29
+            ("month", -31. * 86400.),
+            ("year", -365. * 86400.),
+        ] {
+            assert_eq!(bucket(-1e-12, kind), start, "{kind}");
+            // A whole number of 400-year cycles preserves leap days and weekdays.
+            let shift = 25. * 146097. * 86400.;
+            assert_eq!(bucket(shift - 0.5, kind), shift + start, "{kind}");
+        }
+    }
 }

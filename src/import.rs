@@ -448,25 +448,36 @@ pub fn read_file(path: &Path, delimiter: u8) -> Result<RawImport, String> {
         delimiter: (["csv", "tsv"].contains(&ext.as_str())).then_some(delimiter),
     })
 }
-fn cell_string(cell: &Data) -> String {
-    if let Data::DateTime(dt) = cell {
-        if let Some(rounded) = dt.as_datetime() {
-            use chrono::Timelike;
-            let fraction = dt.as_f64().rem_euclid(1.);
-            let nanos = (fraction * 86_400_000_000_000.).round() as u64;
-            let mut day = rounded.date();
-            if rounded.num_seconds_from_midnight() == 0 && fraction > 0.5 {
-                day = day.pred_opt().unwrap_or(day);
-            }
-            let t = day.and_hms_opt(0, 0, 0).unwrap() + chrono::Duration::nanoseconds(nanos as i64);
-            if (0. ..1.).contains(&dt.as_f64()) {
-                return t.format("%H:%M:%S%.f").to_string();
-            }
-            return t.format("%Y-%m-%d %H:%M:%S%.f").to_string();
-        }
+fn excel_datetime(dt: &calamine::ExcelDateTime) -> Option<jiff::civil::DateTime> {
+    use jiff::{civil::date, SignedDuration, Span};
+
+    let serial = dt.as_f64();
+    if !serial.is_finite() {
+        return None;
     }
+    // Normalize whole days only. Calamine's component conversion rounds to
+    // milliseconds and can advance the date just before midnight.
+    let days = (serial.floor() as i64).checked_add(if dt.is_1904() { 1462 } else { 0 })?;
+    // Preserve the workbook import convention for Excel's fictitious leap
+    // day. Both serials 59 and 60 map to 1900-02-28.
+    let base = if days < 60 {
+        date(1899, 12, 31)
+    } else {
+        date(1899, 12, 30)
+    };
+    let day = base.checked_add(Span::new().try_days(days).ok()?).ok()?;
+    let nanos = (serial.rem_euclid(1.) * 86_400_000_000_000.).round() as i64;
+    day.at(0, 0, 0, 0)
+        .checked_add(SignedDuration::from_nanos(nanos))
+        .ok()
+}
+
+fn cell_string(cell: &Data) -> String {
     match cell {
         Data::Empty => String::new(),
+        Data::DateTime(dt) => excel_datetime(dt)
+            .map(|t| crate::timestamps::format_datetime(t, (0. ..1.).contains(&dt.as_f64())))
+            .unwrap_or_else(|| cell.to_string()),
         _ => cell.to_string(),
     }
 }
@@ -808,6 +819,35 @@ pub fn convert_reporting(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn excel_cell(serial: f64, is_1904: bool) -> String {
+        cell_string(&Data::DateTime(calamine::ExcelDateTime::new(
+            serial,
+            calamine::ExcelDateTimeType::DateTime,
+            is_1904,
+        )))
+    }
+
+    #[test]
+    fn workbook_cells_preserve_date_system_and_leap_day_compatibility() {
+        assert_eq!(excel_cell(-0.25, false), "1899-12-30 18:00:00");
+        assert_eq!(excel_cell(59., false), "1900-02-28 00:00:00");
+        assert_eq!(excel_cell(60., false), "1900-02-28 00:00:00");
+        assert_eq!(excel_cell(61., false), "1900-03-01 00:00:00");
+        assert_eq!(excel_cell(1., true), "1904-01-02 00:00:00");
+        assert_eq!(excel_cell(24107.5, true), excel_cell(25569.5, false));
+    }
+
+    #[test]
+    fn workbook_cells_preserve_time_only_and_submillisecond_values() {
+        assert_eq!(excel_cell(0.5, true), "12:00:00");
+        assert_eq!(excel_cell(1. / 65536., false), "00:00:01.318359375");
+        assert_eq!(
+            excel_cell(25569.999999999, false),
+            "1970-01-01 23:59:59.999913562"
+        );
+    }
+
     #[test]
     fn import_rejects_bad_coordinates_and_preserves_unlocated() {
         let t = RawTable {

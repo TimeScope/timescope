@@ -985,8 +985,8 @@
   },
   {
     "name": "dompurify",
-    "version": "3.5.1",
-    "archive_sha256": "a13c474a366d6541480de303d81602ee7c5c2f1f4f343e8ccb0cc004a4e9e7ca",
+    "version": "3.5.2",
+    "archive_sha256": "a246b080ef20370b5700c0c6aa49290c31b16ac71fe4a5d4eac84db691d363a0",
     "notices": [
       {
         "path": "package/LICENSE",

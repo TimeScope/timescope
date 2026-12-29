@@ -158,7 +158,7 @@ class ValidationRunnerTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('fixed build input')
             inputs = ['frontend/scripts/patches/terrain-picker.mjs', 'frontend/si.html',
-                      'frontend/tables.html', 'vendor/calamine/src/lib.rs', 'vendor/rstar/Cargo.toml',
+                      'frontend/tables.html', 'vendor/calamine/src/lib.rs', 'vendor/zbus-secret-service-keyring-store/Cargo.toml',
                       'vendor/argmin/src/lib.rs', 'samples/example.chronoscope',
                       'samples/example.timescope.zip', 'assets/coastlines.json',
                       'browser/webmcp-extension/page-adapter.js']

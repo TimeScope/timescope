@@ -525,6 +525,50 @@ fn new_install_has_streets_and_fractional_edits_keep_mgrs_accuracy() {
     );
 }
 #[test]
+fn excel_preserves_cdata_and_bounds_sparse_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.xlsx");
+    let workbook = |row: u32| {
+        let sheet = format!(
+            r#"<worksheet><sheetData>
+                <row r="1"><c r="A1" t="str"><v>label</v></c></row>
+                <row r="{row}"><c r="A{row}" t="str"><v>north<![CDATA[ & west]]>!</v></c></row>
+            </sheetData></worksheet>"#
+        );
+        zip_file(
+            &path,
+            vec![
+                (
+                    "_rels/.rels",
+                    br#"<Relationships><Relationship Id="rId1" Target="xl/workbook.xml"
+                        Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/>
+                    </Relationships>"#.to_vec(),
+                ),
+                (
+                    "xl/workbook.xml",
+                    br#"<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                        <sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>
+                    </workbook>"#.to_vec(),
+                ),
+                (
+                    "xl/_rels/workbook.xml.rels",
+                    br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"
+                        Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/>
+                    </Relationships>"#.to_vec(),
+                ),
+                ("xl/worksheets/sheet1.xml", sheet.into_bytes()),
+            ],
+        );
+        import::read_file(&path, 0)
+    };
+    let raw = workbook(2).unwrap();
+    assert_eq!(raw.tables[0].rows[0][0], "north & west!");
+    // Two actual cells, but one more row than the dense worksheet budget.
+    assert!(workbook(250_002)
+        .unwrap_err()
+        .contains("Worksheet exceeds row, column, or workbook cell limits"));
+}
+#[test]
 fn excel_native_separate_clocks_preserve_submillisecond_times() {
     let raw = import::read_file(&sample("import/flexible-import.xlsx"), 0).unwrap();
     for table in &raw.tables {

@@ -796,23 +796,15 @@ fn sample_time(v: &Value, epoch: Option<&str>) -> Result<String, String> {
     }
     let delta = number(v)?;
     let epoch = epoch.ok_or("CZML numeric sample times require epoch")?;
-    let t = chrono::DateTime::parse_from_rfc3339(epoch).map_err(|_| "Invalid CZML epoch")?;
-    if !delta.is_finite() || delta.abs() > i64::MAX as f64 {
-        return Err("CZML time offset out of range".into());
-    }
-    // Split whole seconds from fractions: an i64 total-nanosecond offset would
-    // unnecessarily reduce the supported span to roughly 292 years.
-    let duration = chrono::Duration::try_seconds(delta.trunc() as i64)
-        .and_then(|whole| {
-            whole.checked_add(&chrono::Duration::nanoseconds(
-                (delta.fract() * 1_000_000_000.).round() as i64,
-            ))
-        })
-        .ok_or("CZML time offset out of range")?;
-    let out = t
-        .checked_add_signed(duration)
-        .ok_or("CZML sample time out of range")?;
-    Ok(out.to_rfc3339())
+    let (start, offset) = crate::timestamps::rfc3339(epoch).ok_or("Invalid CZML epoch")?;
+    // A fixed offset does not change during the sample. Add in local civil
+    // time so the original offset and fractional precision both survive.
+    let duration = jiff::SignedDuration::try_from_secs_f64(delta)
+        .map_err(|_| "CZML time offset out of range")?;
+    let unix = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+    let nanos = start.duration_since(unix).as_nanos() + duration.as_nanos();
+    let time = crate::timestamps::label_nanos(nanos, 'T').ok_or("CZML sample time out of range")?;
+    Ok(format!("{time}{offset}"))
 }
 fn czml(
     v: &Value,
@@ -1224,4 +1216,35 @@ pub(super) fn render_json(
         return Err("Normalized GIS document exceeds 64 MiB".into());
     }
     Ok(Some(result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn czml_sample_times_preserve_fixed_offsets_and_nanoseconds() {
+        let epoch = Some("2000-03-01T00:00:00.000000001+05:45");
+        assert_eq!(
+            sample_time(&json!(-0.25), epoch).unwrap(),
+            "2000-02-29T23:59:59.750000001+05:45"
+        );
+        assert_eq!(
+            sample_time(&json!(0.125), Some("1969-12-31T23:59:59.975Z")).unwrap(),
+            "1970-01-01T00:00:00.100+00:00"
+        );
+        assert_eq!(
+            sample_time(&json!(1), Some("9999-12-31T23:59:59.000000001Z")).unwrap(),
+            "+10000-01-01T00:00:00.000000001+00:00"
+        );
+        for invalid in [
+            "2000-01-01T00:00:00",
+            "2000-01-01T00:00Z",
+            "2000-01-01T00:00:00+24:00",
+            "2000-01-01T00:00:60Z",
+        ] {
+            assert!(sample_time(&json!(1), Some(invalid)).is_err(), "{invalid}");
+        }
+        assert!(sample_time(&json!(1e30), epoch).is_err());
+    }
 }

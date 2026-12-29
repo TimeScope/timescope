@@ -15,6 +15,7 @@
       "terrain-picking-test.mjs",
       "controllers-test.mjs",
       "release-updates-test.mjs",
+      "external-links-test.mjs",
       "display-math-test.mjs",
       "filter-intent-test.mjs",
       "packet-test.mjs",
@@ -431,7 +432,7 @@
       "test_native_glib.py",
       "test_workarounds.py",
       "test_release_preflight.py",
-      "test_rstar_backport.py",
+      "test_spatial_dependencies.py",
       "test_macro_migrations.py"
     ],
     "packaging": [
@@ -452,6 +453,7 @@
     ],
     "manual": [
       "test_app_capture.py",
+      "test_linux_credential_migration.py",
       "test_native_pki.py"
     ]
   },
@@ -463,6 +465,7 @@
   ],
   "manual_checks": {
     "native_focused_ai_qa.py": "Requires an explicitly launched disposable profile and an available on-device model.",
+    "test_linux_credential_migration.py": "Opt-in cross-version test with a private D-Bus and GNOME Keyring.",
     "test_native_pki.py": "Opt-in native certificate test; changes temporary trust/keychain state.",
     "test_app_capture.py": "Linux Xvfb native app capture; needs installed native display prerequisites."
   }

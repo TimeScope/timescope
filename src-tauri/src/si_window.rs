@@ -73,9 +73,13 @@ pub async fn si_window(
 }
 
 #[tauri::command]
-pub async fn si_open_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
-    let parsed = tauri::Url::parse(&url).map_err(|_| "Invalid link")?;
+pub async fn si_open_link(url: String) -> Result<(), String> {
+    let parsed = source_url(&url)?;
+    open::that_detached(parsed.as_str()).map_err(|e| e.to_string())
+}
+
+fn source_url(url: &str) -> Result<tauri::Url, String> {
+    let parsed = tauri::Url::parse(url).map_err(|_| "Invalid link")?;
     if url.len() > 4096
         || !matches!(parsed.scheme(), "https" | "http")
         || parsed.host_str().is_none()
@@ -84,7 +88,30 @@ pub async fn si_open_link(app: tauri::AppHandle, url: String) -> Result<(), Stri
     {
         return Err("Only HTTP(S) source links are supported".into());
     }
-    app.opener()
-        .open_url(parsed.to_string(), None::<&str>)
-        .map_err(|e| e.to_string())
+    Ok(parsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::source_url;
+
+    #[test]
+    fn external_links_allow_only_web_urls_without_credentials() {
+        for url in ["http://example.test", "https://example.test/a?b=1#section"] {
+            assert!(source_url(url).is_ok());
+        }
+        for url in [
+            "file:///etc/hosts",
+            "javascript:alert(1)",
+            "data:text/plain,hello",
+            "mailto:user@example.test",
+            "https://user:password@example.test/",
+            "https://user@example.test/",
+            "https://",
+            "relative",
+        ] {
+            assert!(source_url(url).is_err(), "{url}");
+        }
+        assert!(source_url(&format!("https://example.test/{}", "a".repeat(4096))).is_err());
+    }
 }

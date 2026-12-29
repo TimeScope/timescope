@@ -21,8 +21,9 @@ APP_NOTICES = 'usr/share/chronoscope/third-party'
 NATIVE_MANIFEST = 'usr/share/chronoscope/NATIVE-NOTICE-MANIFEST.json'
 REQUIRED_FILES = {
     'vendor/argmin/LICENSE-MIT', 'vendor/argmin/LICENSE-APACHE', 'vendor/argmin/BACKPORT.md',
-    'vendor/rstar/LICENSE-MIT', 'vendor/rstar/LICENSE-APACHE', 'vendor/rstar/BACKPORT.md',
   'vendor/calamine/LICENSE-MIT.md', 'vendor/calamine/BACKPORT.md',
+  'vendor/zbus-secret-service-keyring-store/LICENSE-MIT', 'vendor/zbus-secret-service-keyring-store/LICENSE-APACHE',
+  'vendor/zbus-secret-service-keyring-store/BACKPORT.md',
     'LICENSE', 'THIRD_PARTY.md', 'docs/DATA-ATTRIBUTION.md', 'docs/DISTRIBUTION.md',
     'assets/NOTICE.md', 'frontend/src/assets/egm96-15-NOTICE.txt',
     'assets/terrain/README.md',

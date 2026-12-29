@@ -31,7 +31,7 @@ Results are included in the portable `.chronoscope` SQLite project, with content
 | `outliers` | IQR or population z-score candidate thresholds and exact Event IDs | SQLite, average |
 | `correlation` | Pairwise complete Pearson correlations and denominators | average |
 | `compare` | Counts/measurement means and changes by group across explicit UTC windows | SQLite |
-| `time_series` | UTC minute/hour/day/week/month/year counts/means, lag changes, rolling means | SQLite windows, chrono |
+| `time_series` | UTC minute/hour/day/week/month/year counts/means, lag changes, rolling means | SQLite windows, Jiff |
 | `one_sample_t` | Two-sided mean test and difference confidence interval | average, accurate, statrs Student-t |
 | `welch_t` | Two independent cohort means, unequal variances, confidence interval | average, accurate, statrs Student-t |
 | `chi_square` | Contingency independence, expected-cell diagnostics, Cramér's V | SQLite, statrs Chi-squared |

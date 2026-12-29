@@ -68,6 +68,7 @@ import { guide, shortcutGroups } from "./help";
 import type { TrackPoint } from "./spectate-track";
 import { installTooltips } from "./tooltips";
 import { call, chooseFile, CommandError, native } from "./bridge";
+import { externalLinkClick } from "./external-links";
 import { SpaceTimeView } from "./view";
 import type { TerrainTileSource } from "./cesium-resources";
 import { mapLayers, layerVisible, MapStack } from "./map-stack";
@@ -403,17 +404,24 @@ const notifications = new NotificationCenter(
   $("#notifications") as HTMLButtonElement,
   icon("close"),
 );
-async function openReleasePage(url: string) {
+async function openExternalPage(url: string) {
   if (native) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("si_open_link", { url });
   } else window.open(url, "_blank", "noopener,noreferrer");
 }
+// Map credits use ordinary anchors. SI markdown handles its own clicks.
+if (native) {
+  window.addEventListener("click", (event) => {
+    const url = externalLinkClick(event);
+    if (url) void openExternalPage(url).catch(() => toast("Could not open this link", true));
+  });
+}
 const releaseUpdates = new ReleaseUpdates(appVersion, {
   fetch: (...args) => window.fetch(...args),
   storage: { getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
   notify: notices => notifications.replace("updates", notices),
-  open: openReleasePage,
+  open: openExternalPage,
 });
 const tables = createAttributeTables($("#table-panel"), {
   snapshot: () => snapshot,
@@ -4775,7 +4783,7 @@ async function checkForUpdates() {
   const message = result.error || (release ? `You’re using TimeScope ${appVersion}. ${newer ? "Available" : "Latest app download for this platform"}: ${release.version}${release.preview ? " (experimental preview)" : ""}.` : `You’re using TimeScope ${appVersion}. No app download for this platform was found in recent releases. The archive may still contain source code and verification records.`);
   modal(`${head(title)}<p role="status">${esc(message)}</p><p class="description">Checks recent GitHub releases for app packages, including experimental previews. Release notes and downloads open in your browser.</p><footer><button id="updates-retry">Check again</button><span class="spacer"></span><button id="updates-release" class="${newer ? "primary" : "secondary"}">${newer ? "View release" : "GitHub releases"}</button><button data-close>Close</button></footer>`, true);
   on("#updates-retry", checkForUpdates);
-  on("#updates-release", () => openReleasePage(newer && release ? release.url : releasesPage));
+  on("#updates-release", () => openExternalPage(newer && release ? release.url : releasesPage));
 }
 async function demoDatasets() {
   const { demos } = await call("demo_catalog");

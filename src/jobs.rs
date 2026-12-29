@@ -188,7 +188,7 @@ pub fn invoke(engine: &Engine, command: &str, args: Value) -> Result<Value, Stri
                 receipt: None,
                 error: None,
                 scope: scope.clone(),
-                created: chrono::Utc::now().to_rfc3339(),
+                created: jiff::Timestamp::now().to_string(),
             },
         );
         let response = metadata(&id, jobs.get(&id).unwrap());

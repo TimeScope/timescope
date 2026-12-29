@@ -3233,8 +3233,8 @@
   },
   {
     "name": "field-offset",
-    "version": "0.3.6",
-    "archive_sha256": "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f",
+    "version": "0.3.8",
+    "archive_sha256": "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c",
     "notices": [
       {
         "path": "LICENSE-APACHE",
@@ -3329,15 +3329,15 @@
   },
   {
     "name": "float_next_after",
-    "version": "1.0.0",
-    "archive_sha256": "8bf7cc16383c4b8d58b9905a8509f02926ce3058053c056376248d958c9df1e8",
+    "version": "2.0.0",
+    "archive_sha256": "37007738a80ea34f969af54a3390dd72cacdef654974cfd449c9f6f72dbaac10",
     "notices": [
       {
         "path": "LICENSE",
         "sha256": "0604d5817110dacc5c7d9b7de6b58b962794603d4823c357157bd5dec4198bc5"
       }
     ],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "fluent-uri",
@@ -3773,22 +3773,8 @@
   },
   {
     "name": "geo",
-    "version": "0.31.0",
-    "archive_sha256": "2fc1a1678e54befc9b4bcab6cd43b8e7f834ae8ea121118b0fd8c42747675b4a",
-    "notices": [],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
-  },
-  {
-    "name": "geo-traits",
-    "version": "0.3.0",
-    "archive_sha256": "2e7c353d12a704ccfab1ba8bfb1a7fe6cb18b665bf89d37f4f7890edcd260206",
-    "notices": [],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
-  },
-  {
-    "name": "geo-types",
-    "version": "0.7.20",
-    "archive_sha256": "777d18aa0f12f8b285331cd867133ee14422b3f023f6d388034c47d43e28786a",
+    "version": "0.34.0",
+    "archive_sha256": "43cad1d88f3185936357649ac8f332585d859b2cda6725ba362afb1ccfc25452",
     "notices": [
       {
         "path": "LICENSE-APACHE",
@@ -3799,7 +3785,30 @@
         "sha256": "2f8267b247fd81e9555a2e196e119a5b341bcae21011cd93985c312f1312f727"
       }
     ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
+  },
+  {
+    "name": "geo-traits",
+    "version": "0.3.0",
+    "archive_sha256": "2e7c353d12a704ccfab1ba8bfb1a7fe6cb18b665bf89d37f4f7890edcd260206",
+    "notices": [],
     "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "geo-types",
+    "version": "0.7.21",
+    "archive_sha256": "c180387602f8ab649c98dd5e9540e42cdb40a62455fc4790f4d80e15d31daac5",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "2f8267b247fd81e9555a2e196e119a5b341bcae21011cd93985c312f1312f727"
+      }
+    ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "geographiclib-rs",
@@ -4260,6 +4269,22 @@
     "scope": "egui migration; conservative full lock inventory including inactive optional/platform entries"
   },
   {
+    "name": "hash32",
+    "version": "0.3.1",
+    "archive_sha256": "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "c986bcdb83103d4ddf58aeb7b5302359782e54dc4eea14a0cc27c62dcbd50729"
+      }
+    ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
+  },
+  {
     "name": "hashbrown",
     "version": "0.12.3",
     "archive_sha256": "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888",
@@ -4338,6 +4363,22 @@
       }
     ],
     "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "heapless",
+    "version": "0.9.4",
+    "archive_sha256": "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "035e70219855119df4273b3c5b97543ae82e0dd60c520416e759107c602f651b"
+      }
+    ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "heck",
@@ -4569,58 +4610,70 @@
   },
   {
     "name": "i_float",
-    "version": "1.15.0",
-    "archive_sha256": "010025c2c532c8d82e42d0b8bb5184afa449fa6f06c709ea9adcb16c49ae405b",
+    "version": "5.0.0",
+    "archive_sha256": "9ecaff1ce29bcacd72cdf581ba6fce636ef4c4e0b2da7e7846dd0137d98141e2",
     "notices": [
       {
         "path": "LICENSE",
         "sha256": "260cc580f53a756821a0f35475e2cd6da790f8fed0efc058252fe1bed8f2689e"
       }
     ],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "i_key_sort",
-    "version": "0.6.0",
-    "archive_sha256": "9190f86706ca38ac8add223b2aed8b1330002b5cdbbce28fb58b10914d38fc27",
+    "version": "0.12.0",
+    "archive_sha256": "14269ee362009550495e20650ff3c2bca14a8147fe251e216760381ffed90b6f",
     "notices": [
       {
         "path": "LICENSE",
-        "sha256": "47e00f18b265d350a2860d3899f17dd1c7689b966545e929df8ffa7033f5acdc"
+        "sha256": "47e00f18b265d350a2860d3899f17dd1c7689b966545e929df8ffa7033f5acdc",
+        "source_url": "https://codeload.github.com/iShape-Rust/iKeySort/tar.gz/688424e09b7758d04e62e350160d164c7384f54b"
       }
     ],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "i_overlay",
-    "version": "4.0.7",
-    "archive_sha256": "413183068e6e0289e18d7d0a1f661b81546e6918d5453a44570b9ab30cbed1b3",
-    "notices": [],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "version": "9.4.0",
+    "archive_sha256": "4ffb12fa208a33ee7d5f02b46af34ee3d98518f11bd86cc10a842c8660970a25",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
+        "source_url": "https://codeload.github.com/iShape-Rust/iOverlay/tar.gz/a1f449f75043758153305634a6a908f024ed892a"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "260cc580f53a756821a0f35475e2cd6da790f8fed0efc058252fe1bed8f2689e",
+        "source_url": "https://codeload.github.com/iShape-Rust/iOverlay/tar.gz/a1f449f75043758153305634a6a908f024ed892a"
+      }
+    ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "i_shape",
-    "version": "1.14.0",
-    "archive_sha256": "1ea154b742f7d43dae2897fcd5ead86bc7b5eefcedd305a7ebf9f69d44d61082",
+    "version": "5.0.0",
+    "archive_sha256": "fa1878f91ef7921feaf1b2346253ebc5e661878b22d5715195c1d5dcf0f20ae5",
     "notices": [
       {
         "path": "LICENSE",
         "sha256": "260cc580f53a756821a0f35475e2cd6da790f8fed0efc058252fe1bed8f2689e"
       }
     ],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "i_tree",
-    "version": "0.16.0",
-    "archive_sha256": "35e6d558e6d4c7b82bc51d9c771e7a927862a161a7d87bf2b0541450e0e20915",
+    "version": "0.20.0",
+    "archive_sha256": "048af31de955890c62a8506fec511335a5089e91e1c516537add16f96c507d84",
     "notices": [
       {
         "path": "LICENSE",
         "sha256": "47e00f18b265d350a2860d3899f17dd1c7689b966545e929df8ffa7033f5acdc"
       }
     ],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "iana-time-zone",
@@ -5415,8 +5468,8 @@
   },
   {
     "name": "libc",
-    "version": "0.2.190",
-    "archive_sha256": "ce5d3ddc6d3fa000eb1536d85e147bfe31aacaba692ed6a876f95cb7c855be78",
+    "version": "0.2.192",
+    "archive_sha256": "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308",
     "notices": [
       {
         "path": "LICENSE-APACHE",
@@ -7709,8 +7762,8 @@
   },
   {
     "name": "rand_pcg",
-    "version": "0.10.2",
-    "archive_sha256": "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a",
+    "version": "0.10.3",
+    "archive_sha256": "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df",
     "notices": [
       {
         "path": "COPYRIGHT",
@@ -7725,7 +7778,7 @@
         "sha256": "2234e3cefee876aeb686ad89e978bdb07bf118a1186ab1cf161bcdf69d4b4f57"
       }
     ],
-    "scope": "conservative entire lock inventory; may not be linked on this target"
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "rand_xoshiro",
@@ -8148,6 +8201,24 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "rstar",
+    "version": "0.14.0",
+    "archive_sha256": "d95c33d01e9acee7be3363f99e9ef88b1a587186e81e03843fbe39d77d9a0c1f",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "source_url": "https://codeload.github.com/georust/rstar/tar.gz/8094985a951e62ba6a5e9db4ee2efde2a674f11a"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "9b3a76c27bac8f3e0ff2d1f64f65941c50310ae3ff69318cea230bd4a36822c5",
+        "source_url": "https://codeload.github.com/georust/rstar/tar.gz/8094985a951e62ba6a5e9db4ee2efde2a674f11a"
+      }
+    ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
+  },
+  {
     "name": "rusqlite",
     "version": "0.41.1",
     "archive_sha256": "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594",
@@ -8567,6 +8638,22 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "secret-service",
+    "version": "6.0.0",
+    "archive_sha256": "02ce5a46d499a2841b922de2d0f11f190efe0013dbd3b9d0fd0fc2bf5a0c24d8",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "074585dbaf488db540c26f7b20f36053a157d7580bb1c390dc9f6afdb017c83a"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "security-framework",
     "version": "3.7.0",
     "archive_sha256": "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d",
@@ -8831,8 +8918,8 @@
   },
   {
     "name": "serde_with",
-    "version": "3.24.0",
-    "archive_sha256": "df9adc193c780ef8f159aee8b61e2d5801aaa555e6eb0947fe45530ec506296f",
+    "version": "3.25.0",
+    "archive_sha256": "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204",
     "notices": [
       {
         "path": "LICENSE-APACHE",
@@ -8847,8 +8934,8 @@
   },
   {
     "name": "serde_with_macros",
-    "version": "3.24.0",
-    "archive_sha256": "3e17bbc68e28663bbbb90df47e058aa7eda4fb445b89fe70457bb94fbccf6e49",
+    "version": "3.25.0",
+    "archive_sha256": "cff15a7c864bbec77d9586ca6822bc7c369bdf19e9243134a62b0b51ce26b31f",
     "notices": [
       {
         "path": "LICENSE-APACHE",
@@ -8968,6 +9055,22 @@
       }
     ],
     "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "sif-itree",
+    "version": "0.4.1",
+    "archive_sha256": "d7f45b8998ced5134fb1d75732c77842a3e888f19c1ff98481822e8fbfbf930b",
+    "notices": [
+      {
+        "path": "LICENSE-APACHE",
+        "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "sha256": "cf6287cf93399cbc46a241bdbafb2d4b6e42956046a886550883a7056f1914eb"
+      }
+    ],
+    "scope": "Geo 0.34 upgrade, including transitive dependencies"
   },
   {
     "name": "signal-hook-registry",
@@ -9754,8 +9857,8 @@
   },
   {
     "name": "tauri-utils",
-    "version": "2.11.0",
-    "archive_sha256": "4b3bb2217a2c5632f25a375c305f5a1f9b3beaa7b0614a21e79f297b6b3cbc92",
+    "version": "2.11.1",
+    "archive_sha256": "08abe4436b8c4f1e616aa25f54e226bb51342fe490472cdf65465c814ab62015",
     "notices": [
       {
         "path": "LICENSE-APACHE-2.0",
@@ -11434,6 +11537,22 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "windows-link",
+    "version": "0.101.0",
+    "archive_sha256": "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4",
+    "notices": [
+      {
+        "path": "license-apache-2.0",
+        "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+      },
+      {
+        "path": "license-mit",
+        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "windows-native-keyring-store",
     "version": "1.1.0",
     "archive_sha256": "063426e76fdec7438d56bb777f67e318a84a25c707b07e575cb8b78e10c028f8",
@@ -11565,6 +11684,22 @@
     "name": "windows-sys",
     "version": "0.61.2",
     "archive_sha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+    "notices": [
+      {
+        "path": "license-apache-2.0",
+        "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+      },
+      {
+        "path": "license-mit",
+        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "windows-sys",
+    "version": "0.101.0",
+    "archive_sha256": "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c",
     "notices": [
       {
         "path": "license-apache-2.0",
@@ -12294,6 +12429,18 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "zbus",
+    "version": "6.10.0",
+    "archive_sha256": "864b30029321e952c93213b115aa6d5f66380f0ae60d2b754acabcf5917cec74",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "260e4ff3fc493695880c90774283eb1e3d018f898fabe655bbd52dd2cbd2fcad"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "zbus-secret-service-keyring-store",
     "version": "1.0.1",
     "archive_sha256": "74801d001b9e7729adb4f1825b67b398185fed424749aa3d8bacf70417137d9a",
@@ -12322,6 +12469,18 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "zbus_macros",
+    "version": "6.10.0",
+    "archive_sha256": "f55c0c0c70a7ac72d0d9ce68feec806e52223157877989ec2ad2367500962b99",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "260e4ff3fc493695880c90774283eb1e3d018f898fabe655bbd52dd2cbd2fcad"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "zbus_names",
     "version": "4.3.4",
     "archive_sha256": "d8bf88b4a3ff53e883001e0e0115b297a9d53c31b9c1edd2bfdd853e3428624e",
@@ -12334,9 +12493,33 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "zbus_utils",
+    "version": "6.2.1",
+    "archive_sha256": "a7e8e49bed430910cae6500b5908ba2ed2cecdcf7a1a545a28cf0b7b31bc7434",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "260e4ff3fc493695880c90774283eb1e3d018f898fabe655bbd52dd2cbd2fcad"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "zcheapstr",
     "version": "1.1.0",
     "archive_sha256": "d1afec51604565183aeb5c54c20aeab286120d4e4460f7f76e3e8bb8c0d99473",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "59871bb1612f8a0569655c10b995636827eceab42c6578cebdc45ad2922e0142"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "zcheapstr",
+    "version": "1.4.0",
+    "archive_sha256": "2da34e7164b75d803c3197b86e6cf61b874106fbd472c5082575a8bc5fbd0907",
     "notices": [
       {
         "path": "LICENSE",
@@ -12514,6 +12697,18 @@
     "scope": "conservative entire lock inventory; may not be linked on this target"
   },
   {
+    "name": "zocket",
+    "version": "0.2.3",
+    "archive_sha256": "23027b21d353bf1a7f8cad440bd361e40c1c408d240053e94aafb6fc44a45102",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "b4c00db7dba80e6f08a72c5343bb560a21318f561b742fff9597ba168e3f8171"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
     "name": "zopfli",
     "version": "0.8.4",
     "archive_sha256": "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11",
@@ -12521,6 +12716,30 @@
       {
         "path": "COPYING",
         "sha256": "018b1cb87efdf7a04c2fcc13d57ed63f62149113fb207b27ea13430d64f13513"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "zruntime",
+    "version": "0.2.4",
+    "archive_sha256": "ac67096b97c00742108c4674db6bb6178adb78c4b66a506b0e4a7a9593aa5d9e",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "ec2e030f7cd75edbe3e981d10b458a100a90a6c6056334538ab933f8db71654e"
+      }
+    ],
+    "scope": "conservative entire lock inventory; may not be linked on this target"
+  },
+  {
+    "name": "zruntime",
+    "version": "0.3.0",
+    "archive_sha256": "1b214ddfea2e1470ce2df7c276e778b459c2b5421da8d5164e30b19ebb8d3a9b",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "sha256": "37b53ea2c31ebb1b841bbf250b2b945eaff91dfbdbe340164eb3f92cb5e1140a"
       }
     ],
     "scope": "conservative entire lock inventory; may not be linked on this target"

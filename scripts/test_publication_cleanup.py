@@ -179,7 +179,7 @@ class PublicationCleanup(unittest.TestCase):
         self.assertEqual(text.count(marker), 1)
         step = text.split(marker)[1]
         self.assertIn('        if: always()\n', step)
-        self.assertIn('uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', step)
+        self.assertIn('uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', step)
         paths = step.split('          path: |\n')[1].split('          if-no-files-found:')[0]
         expected = ['            target/cargo-timings/*.html'] + ['            ${{ runner.temp }}/'+group+'-validation/'+suffix
                     for group in ['source', 'contracts']

@@ -15,7 +15,7 @@ For “Which entities became more active this year?”, the engine should group 
 | What columns are here; which values are missing or duplicated? | Schema, profiles, missingness, exact distinct/duplicate groups, value frequencies | SQLite indexes/grouping and existing Rust schema/type validation |
 | Who/what appears most often; compare these groups | Group-by, ranking, cross-tabs, pivots, cohort comparisons | SQLite execution; library-backed numeric summaries |
 | What is typical, unusual or related? | Quantiles, distributions, robust outliers, correlation, confidence intervals, appropriate statistical tests | average/accurate; statrs for inference building blocks |
-| What changes through time? | Calendar buckets, gaps, rolling windows, growth rates, trend/change candidates, regular-sampled periodicity | SQLite windows, chrono, streaming accumulators; RustFFT for spectral methods |
+| What changes through time? | Calendar buckets, gaps, rolling windows, growth rates, trend/change candidates, regular-sampled periodicity | SQLite windows, Jiff, streaming accumulators; RustFFT for spectral methods |
 | Which records/entities behave alike? | Feature preparation, scaling, clustering, PCA, regression | Linfa's selected algorithm crates; ndarray/nalgebra where needed |
 | What happens near this place or along these tracks? | Geographic predicates, distances, dwell/proximity, spatial/temporal grouping, trajectory features | Existing GeoRust, GeographicLib and SQLite R-tree; validated metric/projection adapters |
 | Which entities are connected? | Relationship graphs, components, paths and selected graph metrics | petgraph with explicit domain definitions of nodes/edges/time windows |

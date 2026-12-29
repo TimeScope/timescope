@@ -273,7 +273,7 @@ impl Engine {
                         let path = status.autosave_path.clone().unwrap_or_else(|| {
                             directory.join(format!(
                                 "Autosaved-{}-{}-{}.timescope",
-                                chrono::Utc::now().format("%Y%m%d-%H%M%S"),
+                                jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S"),
                                 self.lifecycle.session,
                                 status.document
                             ))
@@ -407,7 +407,7 @@ fn checkpoint(lifecycle: &Lifecycle, state: &Mutex<State>, dir: &Path) -> Result
         database: relative,
         revision: s.revision,
         name: project.dataset.name.chars().take(256).collect(),
-        updated: chrono::Utc::now().to_rfc3339(),
+        updated: jiff::Timestamp::now().to_string(),
         source: status.source.clone(),
     };
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;

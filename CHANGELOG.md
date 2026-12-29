@@ -4,6 +4,11 @@ TimeScope is experimental. Source versions and downloadable builds can differ; [
 
 ## Unreleased
 
+- Update Linux credential storage for [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html) and replace the withdrawn GTK dependency field-offset 0.3.6.
+- Update Calamine to 0.41.0 for safer workbook parsing and preserve text in Excel cells that contain CDATA sections.
+- Update DOMPurify to 3.5.2 in rich chat and both renderers. Remove vulnerable dependencies from the offline WebGPU build.
+- Upgrade Geo to 0.34 and use upstream Rstar 0.14 for spatial indexing. Retire the local workaround for Heapless 0.8.
+
 ## 26.12.130 — Source update, 2026-12-13
 
 - Choose WebGPU from the toolbar on supported systems. WebGL2 remains the default, and switching renderers preserves the workspace.

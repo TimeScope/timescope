@@ -421,9 +421,7 @@ pub fn parse_time(s: &str, custom: &str, offset_minutes: i32) -> Result<f64, Str
     )
 }
 pub fn time_label(t: f64) -> String {
-    crate::timestamps::datetime(t)
-        .map(|d| d.format("%Y-%m-%d %H:%M:%S%.f").to_string())
-        .unwrap_or_else(|| "Invalid time".into())
+    crate::timestamps::label(t, ' ').unwrap_or_else(|| "Invalid time".into())
 }
 
 #[cfg(test)]

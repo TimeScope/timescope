@@ -40,10 +40,12 @@ RUN --network=none --mount=type=bind,from=dependencies,source=/opt/timescope,tar
 # and keep the source, dev tools and npm cache out of both Windows images.
 FROM seed AS renderer
 RUN --mount=type=bind,source=ci/renderer-lock.json,target=/renderer-lock.json \
+    --mount=type=bind,source=ci/prepare-renderer.mjs,target=/prepare-renderer.mjs \
     mkdir /renderer && cd /renderer && git init -q && \
     revision=c50fe5306bbfaa8b865135adb52eb576254cc9c7 && \
     git fetch --depth=1 https://github.com/dev1837457/Cesium-Renderer-WebGPU.git "$revision" && \
     git checkout -q --detach "$revision" && \
+    node /prepare-renderer.mjs && \
     cp /renderer-lock.json package-lock.json && \
     npm_config_offline=false npm ci --package-lock=true --ignore-scripts --no-audit --no-fund
 RUN --network=none cd /renderer && node_modules/.bin/gulp prepare && npm run pack-webgpu && \

@@ -186,7 +186,6 @@ fn main() {
     });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .manage(engine.clone())
         .manage(icon_appearance::IconAppearance::new(icon_theme))
         .manage(AgentState {

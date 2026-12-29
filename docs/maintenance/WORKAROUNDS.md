@@ -14,7 +14,6 @@ still match; a dependency update must review each affected entry.
 | Cesium engine backports | Preserve imagery picking after a planar globe miss, batch sparse point uploads, and read camera angles without mutating the pose. | [Backported revisions and checksums](../../frontend/scripts/patches/cesium-backports.json) and [regression tests](../../frontend/scripts/cesium-backports-test.mjs). |
 | Cesium Knockout/CSP | Find the global object without eval and retain the desktop CSP. | [Narrow Vite transform](../../frontend/vite.config.ts), CSP-enabled browser parity and native packaging/launch checks. |
 | Argmin token macros | Replace retired paste with pinned, reviewed pastey through manifest-only aliases. | Per-file provenance and removal gates in vendor/argmin; statistics checks. The egui migration removed Metal and its patch. |
-| Rstar nearest-neighbor heap | Remove affected heapless while retaining geographic APIs. | [Provenance, allocation tradeoff and removal gate](../../vendor/rstar/BACKPORT.md); spatial correctness and performance harness. |
 
 For each dependency upgrade: inspect the upstream source, run the existing guard
 and owning regression checks, and record whether the workaround remains required.

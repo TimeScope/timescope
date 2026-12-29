@@ -39,6 +39,18 @@ class PipelineTests(unittest.TestCase):
                     ci_inputs.main(shlex.split(line.split('scripts/ci_inputs.py ', 1)[1]))
             self.assertCountEqual(freeze.call_args_list, [call('quick'), call('common'), call('windows')])
 
+    def test_webgpu_uses_the_same_sanitizer_as_the_frontend(self):
+        frontend = json.loads((ci.ROOT / 'frontend/package-lock.json').read_text())
+        renderer = json.loads((ci.ROOT / 'ci/renderer-lock.json').read_text())
+        expected = frontend['packages']['node_modules/dompurify']
+        for lock in (frontend, renderer):
+            packages = [p for name, p in lock['packages'].items()
+                        if name.split('/')[-1] == 'dompurify']
+            self.assertTrue(packages)
+            for package in packages:
+                self.assertEqual(package['version'], expected['version'])
+                self.assertEqual(package['integrity'], expected['integrity'])
+
     def test_export_requires_a_successful_cold_offline_build(self):
         script = self.put('ci/export-quick.sh', (ci.ROOT / 'ci/export-quick.sh').read_bytes())
         docker = self.put('bin/docker', b"""#!/bin/sh
@@ -62,7 +74,7 @@ case "$1" in
 esac
 """)
         docker.chmod(0o755)
-        env = dict(os.environ, HOME=str(self.inputs), PATH=f"{docker.parent}:{os.environ['PATH']}")
+        env = dict(os.environ, HOME=str(self.inputs), PATH=str(docker.parent) + os.pathsep + os.environ['PATH'])
         self.inputs.mkdir()
         # Keep the fake Docker log outside the tracked working tree.
         self.put('.gitignore', b'.qa/\ninputs/\n')
@@ -235,11 +247,15 @@ esac
             self.assertEqual(ci.restore_cache(dict(key, inputs={'Cargo.lock': 'changed'})), 'cold')
             self.assertEqual(ci.restore_cache(dict(key, config={'cargo-profile': 'v2'})), 'cold')
 
+    def test_turbo_has_inputs_for_every_local_library(self):
+        for package, files in ci_turbo.sources(ci.ROOT).items():
+            self.assertTrue(files, f'No local sources for {package}')
+
     def test_turbo_reuses_only_identical_local_libraries(self):
         core = self.put('src/lib.rs')
         self.put('samples/demo.chronoscope')
         self.put('src-tauri/window-capture/src/lib.rs')
-        for package in ('argmin', 'calamine', 'rstar'):
+        for package in ('argmin', 'calamine'):
             self.put(f'vendor/{package}/src/lib.rs')
         self.put('inputs/objects/release/build/host')
         stamp = ci_turbo.sources(self.root)
@@ -250,15 +266,15 @@ esac
         self.put('samples/demo.chronoscope', b'edited')
         self.put('src-tauri/src/main.rs', b'new desktop')
         self.put('vendor/argmin/src/new.rs')
-        (self.root / 'vendor/rstar/src/lib.rs').unlink()
+        (self.root / 'vendor/calamine/src/lib.rs').unlink()
         os.utime(core, (123, 123))
         with patch('subprocess.run') as run:
             ci_turbo.restore(self.root, ci.GNU, self.inputs)
         run.assert_called_once_with(
             ['cargo', 'clean', '--frozen', '--release', '--target', ci.GNU,
-             '-p', 'timescope', '-p', 'argmin', '-p', 'rstar'], cwd=self.root, check=True)
+             '-p', 'timescope', '-p', 'argmin', '-p', 'calamine'], cwd=self.root, check=True)
         self.assertEqual(core.stat().st_mtime, 123)
-        self.assertEqual((self.root / 'vendor/calamine/src/lib.rs').stat().st_mtime, 1)
+        self.assertEqual((self.root / 'src-tauri/window-capture/src/lib.rs').stat().st_mtime, 1)
         self.assertTrue((self.root / 'target/release/build/host').is_file())
 
     def test_turbo_does_not_export_desktop_outputs_or_linked_inputs(self):

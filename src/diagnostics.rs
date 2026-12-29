@@ -24,7 +24,7 @@ pub fn record(dir: &Path, command: &str, revision: u64, elapsed: Duration, ok: b
         let mut file = options.open(path)?;
         // Formatting directly into the file performs many small writes, which
         // can interleave when native requests finish on different threads.
-        let mut line = serde_json::to_vec(&serde_json::json!({"time":chrono::Utc::now().to_rfc3339(),"command":command,"revision":revision,"duration_ms":elapsed.as_millis(),"ok":ok})).map_err(std::io::Error::other)?;
+        let mut line = serde_json::to_vec(&serde_json::json!({"time":jiff::Timestamp::now().to_string(),"command":command,"revision":revision,"duration_ms":elapsed.as_millis(),"ok":ok})).map_err(std::io::Error::other)?;
         line.push(b'\n');
         file.write_all(&line)?;
         Ok(())

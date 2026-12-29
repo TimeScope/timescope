@@ -248,7 +248,7 @@ impl Engine {
             excluded_count: output.excluded,
             sampled: false,
             algorithm_version: analytics::ALGORITHM_VERSION,
-            created_utc: chrono::Utc::now().to_rfc3339(),
+            created_utc: jiff::Timestamp::now().to_string(),
             parameters: plan.parameters,
             preparation: plan.prepare,
             summary: output.summary,

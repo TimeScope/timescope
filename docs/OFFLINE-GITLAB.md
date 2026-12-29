@@ -120,15 +120,28 @@ directory. The script leaves existing exports untouched.
 
 All Windows image targets fetch the pinned
 [renderer revision](https://github.com/dev1837457/Cesium-Renderer-WebGPU/tree/c50fe5306bbfaa8b865135adb52eb576254cc9c7)
-during connected preparation. A separate Docker stage installs dependencies
-from `ci/renderer-lock.json` and runs the renderer preparation and packaging
-tasks without network access. Only the resulting `1.148.1-webgpu.b404ae728dc16` tarball enters the image.
+during connected preparation. A separate Docker stage runs
+`ci/prepare-renderer.mjs` in the temporary checkout and installs dependencies
+from `ci/renderer-lock.json`. It then runs the renderer preparation and packaging
+tasks without network access. Only the resulting `1.148.1-webgpu.b3a1a592034b2` tarball enters the image.
 No separate renderer checkout, archive transfer or GitLab credential is needed.
 The image build and quick job check the SHA-256 in `scripts/ci_inputs.py`.
-When updating the renderer, review the commit, dependency lock and package
-digest together. The upstream project disables lockfiles. To refresh the lock
-in a fresh renderer checkout, run `npm install --package-lock=true --package-lock-only --ignore-scripts`
-and copy the resulting package-lock.json to `ci/renderer-lock.json`.
+Review the commit, build dependencies, lock and package digest together.
+The upstream project disables lockfiles. In a fresh Linux renderer checkout
+with LF line endings, set `TIMESCOPE` to the absolute TimeScope checkout path.
+Start with the existing lock to limit unrelated changes.
+
+```sh
+node "$TIMESCOPE/ci/prepare-renderer.mjs"
+cp "$TIMESCOPE/ci/renderer-lock.json" package-lock.json
+npm install --package-lock=true --package-lock-only --ignore-scripts
+npm audit --package-lock=true --package-lock-only
+npm ci --package-lock=true --ignore-scripts --no-audit --no-fund
+```
+
+Copy the reviewed lock back to `ci/renderer-lock.json`. Rebuild the renderer
+with networking disabled, compare the package contents and check the new
+SHA-256 before updating `scripts/ci_inputs.py`.
 
 The image includes Rust, MinGW-w64, Node, NSIS, the Tauri installer plugin,
 locked package caches and one copy of the terrain pack. It skips Chromium,

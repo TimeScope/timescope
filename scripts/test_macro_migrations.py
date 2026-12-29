@@ -24,6 +24,31 @@ class MacroMigrations(unittest.TestCase):
         self.assertIn('pastey', names)
         self.assertIn('netlib-src', names)
         self.assertFalse({'paste', 'intel-mkl-src', 'ocipkg'} & names)
+    def test_calendar_dependencies(self):
+        packages = tomllib.loads((ROOT / 'Cargo.lock').read_text())['package']
+        self.assertNotIn('chrono', {p['name'] for p in packages})
+        engine = next(p for p in packages if p['name'] == 'timescope')
+        self.assertIn('jiff', {dep.split()[0] for dep in engine['dependencies']})
+
+    def test_serde_with_uses_upstream_registry(self):
+        manifest = tomllib.loads((ROOT / 'Cargo.toml').read_text())
+        self.assertNotIn('serde_with', manifest.get('patch', {}).get('crates-io', {}))
+        packages = tomllib.loads((ROOT / 'Cargo.lock').read_text())['package']
+        for package in packages:
+            if package['name'] == 'serde_with':
+                self.assertEqual(package.get('source'), 'registry+https://github.com/rust-lang/crates.io-index')
+
+    def test_secret_service_uses_integrated_zbus_types(self):
+        packages = tomllib.loads((ROOT / 'Cargo.lock').read_text())['package']
+        names = {p['name'] for p in packages}
+        self.assertFalse({'zbus_names', 'zvariant', 'zvariant_derive'} & names)
+        for name in ('zbus', 'secret-service'):
+            self.assertEqual([p['version'].split('.')[0] for p in packages
+                              if p['name'] == name], ['6'])
+        # Keep the unknown-header and unknown-message fixes from zbus 6.9/6.10.
+        zbus = next(p for p in packages if p['name'] == 'zbus')
+        self.assertGreaterEqual(tuple(map(int, zbus['version'].split('.')[:2])), (6, 10))
+
     def test_lock_excludes_retired_macro_and_rejected_fork(self):
         packages=tomllib.loads((ROOT/'Cargo.lock').read_text())['package']
         self.assertFalse(any(p['name'] in ['paste','proc-macro-error2'] for p in packages))

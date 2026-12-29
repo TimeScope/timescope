@@ -156,7 +156,7 @@ Auto detection treats unsigned integers with 8, 12 or 14 digits as compact calen
 
 Values such as `03/04/2026` are ambiguous. Unambiguous sampled dates may determine day/month order; otherwise select **Day first** or **Month first**. Two-digit years 00–68 represent 2000–2068; 69–99 represent 1969–1999. Time-only columns require a date column or a default date. The time-of-day encoding also recognises Excel fractional-day clocks. Unknown timezone abbreviations and invalid calendars are rejected instead of guessed.
 
-Use a custom chrono format for specialised inputs: `%d/%m/%Y %H:%M:%S` or `%Y-%m-%d %H:%M`. A custom format takes priority and must match the source, including seconds if present. For fractions use `%Y-%m-%d %H:%M:%S%.f`. For separate columns, supply a combined format or a date-only format. Decimal commas in numeric fields can be enabled. All display times and exact filter ranges are UTC.
+Use a custom strftime format for specialised inputs: `%d/%m/%Y %H:%M:%S` or `%Y-%m-%d %H:%M`. A custom format takes priority and must match the source, including seconds if present. For fractions use `%Y-%m-%d %H:%M:%S%.f`. For separate columns, supply a combined format or a date-only format. Decimal commas in numeric fields can be enabled. All display times and exact filter ranges are UTC.
 
 ## Coordinates and MGRS accuracy
 

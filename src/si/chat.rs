@@ -363,7 +363,7 @@ impl Assistant {
         let id = crate::analytics::hash(
             &json!({"data":data,"title":title,"revision":snapshot["revision"]}),
         )?;
-        let block = json!({"type":"image","image_id":id,"title":title,"width":width,"height":height,"captured_utc":chrono::Utc::now().to_rfc3339(),"project_name":snapshot["name"],"source_revision":snapshot["revision"]});
+        let block = json!({"type":"image","image_id":id,"title":title,"width":width,"height":height,"captured_utc":jiff::Timestamp::now().to_string(),"project_name":snapshot["name"],"source_revision":snapshot["revision"]});
         let connection = self.connection.lock().map_err(|_| "SI unavailable")?;
         crate::operation::check()?;
         let session = connection.as_ref().map(|c| c.session);
